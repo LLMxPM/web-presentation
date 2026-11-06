@@ -167,12 +167,12 @@
 ### 未闭环项
 
 - 真实截图链证据已闭环（2026-11-04）：`test:render-e2e` 通过，并在 `page-screenshot.spec.ts` 增补 DOM 断言——PNG 内文字不可机读，改在同一捕获宿主的 iframe 上断言页脚文本，路由换序后从 `2 / 2` 变 `1 / 2`，证明页码来自当前路由目录而非源码常量。原计划的「人工证据对」不再单独执行，需要复核像素时直接看该用例的截图附件。
-- WP5 批量重截：2026-11-04 已在开发库执行到可执行范围（105/128/129 共 54 页），生产发布与生产库重截仍未执行，见第 9 节执行记录。同批发布理由见 R4。
+- WP5 批量重截：2026-11-04 已在开发库执行到可执行范围（105/128/129 共 54 页）；三件套已随 `v0.4.6` 发布，腾讯云 Demo 实例已升级到该版本，但生产库批量重截仍未执行，见第 9 节执行记录。同批发布理由见 R4。
 - R6 现状：主写入方 `project_route_service.py:513` 的 `@/views/<code>.<file_type>` 已被 `backend/tests/integration/test_preview_manifest.py:507` 逐字段钉住；模板写入方 `project_template_package_service.py:1286`（固定 `.vue`）没有等价断言。Runtime 侧 `normalizeViewModulePath` 已兼容 `@/`、`/src/`、`src/`、`views/` 四种形态，并在入口不是 `src/views/` 时直接放弃反查，不会误命中。未在 render-ready 增加断言：未挂路由与格式漂移在捕获侧不可区分，加断言会把合法状态也判失败。
 - 顺带发现：`projectRouteCatalog`/`buildRouteCatalogProjection`/`RouteCatalogItem` 在 WP2 之后只被契约测试消费（生产链路是 `assignPageNumbers` → `getAllRouteInfos`）。按计划保留 fixture 对 Runtime 的约束；若要按「确认无用即整链删除」处理，需要把 fixture 的期望改为页码分配结果，属另一次决策。
 - `docs/developer/runtime-integration/playback-redesign/work-packages/b0-static-presentation.md:21` 仍写着「路由仍按现有可达性门控和页码目录投影纳入」，是当时的验收记录而非现行规范，未改写历史记录。
 
-## 9. WP5 执行清单与本地执行记录（发布步骤未执行）
+## 9. WP5 执行清单与执行记录
 
 ### 同批发布范围（缺一不可）
 
@@ -219,3 +219,12 @@
 - 真实页码抽查：项目 105 第 2 页截图页脚为 `2 / 18`、末页为 `18 / 18`，封面按设计不放页码；128/129 与 105 是同一 deck 的副本，对应截图字节完全一致（md5 相同）。
 - 稳定性：同参数诊断连续两次「同版本出现多个 config_hash」均为 3，未随时间增长；「路由变更不判旧」用 `test_page_screenshot.py` 的 4 个用例复跑通过（4 passed），未在开发库真实改动路由。
 - 清理：未新建验收账号或工作空间，无需回收；只删除了本地会话 cookie。截图与备份留在 `.tmp/` 作证据，不入库。
+
+### 生产执行记录（2026-11-06，v0.4.6 发布与腾讯云 Demo 实例）
+
+- 同批三件套已随 [Release v0.4.6](https://github.com/LLMxPM/web-presentation/releases/tag/v0.4.6) 发布，发布提交 `a198b2a`。门禁 `platform-test` 在 attempt 2 全绿（首 attempt 的 `renderer-tests` 与 `backend-integration` 在 CI 侧静默挂起、分别跑满 15/30 分钟上限，重跑失败作业后 24 秒与 6.9 分钟通过）；`platform-release` 四作业通过，四类镜像在 Docker Hub 与 ACR 的逐架构摘要一致。
+- 腾讯云 `platform-lite` 由 `sqlite-lite-v0.4.3` 升级到 `sqlite-lite-v0.4.6`：升级前用 `scripts/sqlite-demo-backup.sh` 另存 `backups/pre-v0.4.6-20261106.tar.gz`（177 MB，未覆盖 2026-10-27 基线），compose 改动前备份 `compose.yaml.bak-v0.4.6-20261106`；服务器拉取到的镜像摘要 `sha256:1ed3107bac3e…` 与 Hub `sqlite-lite-v0.4.6` 索引摘要相同。
+- 迁移事实：启动日志 `Running upgrade 20261030_0100 -> 20261101_0100`，本机 `alembic_version` 现为 `20261101_0100`。22 个项目的 `slideshow_config_json` 已是 schema 4 形态（`advance.mode=manual`、`completion_delay_ms=300`、无 `auto_start`），`GET /api/projects` 返回 200，未复现 v0.4.3 时期的 409 `SLIDESHOW_CONFIG_UNSUPPORTED`。
+- 现场核对：`/healthz` 本机与公网均 200；`https://wp-preview.inputloom.com/` 200 且 `/runtime/__preview` 无票据返回 401，源站隔离仍生效；`/api/system/slideshow-capabilities` 声明 `schema_version=4` 与 `manual`/`timer`/`scene_end`。启动窗口有 3 条 `runtime.build.worker.poll_failed`（Backend 尚未监听所致，之后不再出现），另有 1 条 `PREVIEW_CONTEXT_REQUIRED` 来自本次无票据探针。
+- 重截现状（对应上面第 2、3 步）：只读诊断 `diagnose_screenshot_freshness --format summary --max-pages 25 --no-probe` 的命中桶是 `no_screenshot=24 / hash_mismatch=1`，唯一失配为 page 19「封面：Attention Is All You Need」，stored `a9a25d828f88`（2026-10-03 任务）对当前重算 `59867ac956bc` 无候选可复现，属指纹公式变更的历史遗留。API 侧同样显示演示项目里仅 1 页带 `screenshot_url`、`screenshot_is_latest` 全为 false。也就是说本实例需要的是**首次生成**截图而不是刷新陈旧截图，与开发库「54 页待重截」的口径不同；批量入口尚未调用，等授权后再按第 3～6 步逐项目执行并复核。
+- 仍未闭环：生产库批量重截、R6 模板写入方的形态断言、`b0-static-presentation.md` 的历史措辞，以及飞牛实例的升级与重截。
