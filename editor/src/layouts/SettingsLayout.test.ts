@@ -30,8 +30,8 @@ const routerMock = vi.hoisted(() => ({
 vi.mock('vue-router', async () => {
   const { defineComponent, h, reactive } = await vi.importActual<typeof import('vue')>('vue')
   routerMock.route = reactive({
-    path: '/settings/account/ai',
-    name: 'accountAiSettings',
+    path: '/settings/account/models',
+    name: 'accountAiModels',
     query: {},
   })
 
@@ -73,8 +73,8 @@ describe('SettingsLayout', () => {
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     setActivePinia(createPinia())
     if (routerMock.route) {
-      routerMock.route.path = '/settings/account/ai'
-      routerMock.route.name = 'accountAiSettings'
+      routerMock.route.path = '/settings/account/models'
+      routerMock.route.name = 'accountAiModels'
       routerMock.route.query = {}
     }
   })

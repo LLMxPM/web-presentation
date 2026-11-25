@@ -95,10 +95,6 @@ const routes = [
         component: () => import('@/views/NotFoundView.vue'),
       },
       {
-        path: 'account/ai-settings',
-        redirect: (to: RouteLocation) => ({ path: '/settings/account/ai', query: to.query }),
-      },
-      {
         path: 'account/access-tokens',
         redirect: (to: RouteLocation) => ({ path: '/settings/account/tokens', query: to.query }),
       },
@@ -116,12 +112,6 @@ const routes = [
         component: () => import('@/layouts/SettingsLayout.vue'),
         meta: { hideSidebars: true, fullHeight: true, globalPageTitle: '设置与管理' },
         children: [
-          {
-            path: 'account/ai',
-            name: 'accountAiSettings',
-            component: () => import('@/views/AccountAiSettingsView.vue'),
-            meta: { hideSidebars: true, fullHeight: true, globalPageTitle: '设置与管理' },
-          },
           {
             path: 'account/models',
             name: 'accountAiModels',

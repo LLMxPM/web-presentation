@@ -3,7 +3,7 @@
  */
 import type { RouteLocationRaw } from 'vue-router'
 
-const globalPagePaths = new Set(['/account/ai-settings', '/account/access-tokens', '/admin/users', '/admin/settings'])
+const globalPagePaths = new Set(['/account/access-tokens', '/admin/users', '/admin/settings'])
 
 /**
  * 判断指定路径是否属于全局管理或设置页面。
@@ -48,7 +48,6 @@ export function parseWorkspaceIdFromPath(path: string | null): number | null {
  */
 export function buildGlobalPageLocation(
   name:
-    | 'accountAiSettings'
     | 'accountAiModels'
     | 'accountAiPrompt'
     | 'accountAiCodeStandards'

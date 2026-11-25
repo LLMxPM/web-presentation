@@ -89,5 +89,4 @@
 
 | 旧路径 | 新路径 |
 | :--- | :--- |
-| `/account/ai-settings` | `/settings/account/ai` |
 | `/admin/users` | `/settings/platform/users` |

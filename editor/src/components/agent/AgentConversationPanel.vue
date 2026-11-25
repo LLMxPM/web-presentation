@@ -1125,6 +1125,6 @@ function removeDraftPatch(patch: AgentSuggestedPatch) {
  * 跳转到 AI 设置页，供用户创建或维护个人模型。
  */
 function goToAiSettings() {
-  router.push(buildGlobalPageLocation('accountAiSettings', route.fullPath))
+  router.push(buildGlobalPageLocation('accountAiModels', route.fullPath))
 }
 </script>

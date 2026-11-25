@@ -946,6 +946,26 @@ function getCatalogProviderType(provider: LlmProviderCatalogItem): AiModelType {
 }
 
 watch(
+  () => [allProviderConfigs.value, providersQuery.data.value, modelDialogOpen.value, modelPanelMode.value] as const,
+  async () => {
+    if (!modelDialogOpen.value || modelPanelMode.value !== 'create' || modelForm.provider_config_id) return
+    const matchingProviderConfigs = allProviderConfigs.value.filter(
+      c => c.scope === modelForm.scope && (c.provider_type ?? 'chat') === modelForm.model_type,
+    )
+    const defaultProviderConfig = matchingProviderConfigs[0] ?? null
+    if (!defaultProviderConfig) return
+    modelForm.provider_config_id = defaultProviderConfig.id
+    const provider = providersQuery.data.value?.find(p => p.provider_key === defaultProviderConfig.provider_key) ?? null
+    modelForm.model_id = modelForm.model_type === 'image_generation'
+      ? provider?.default_image_generation_model_id ?? ''
+      : provider?.default_model_id ?? ''
+    modelForm.supports_image_input = Boolean(provider?.default_supports_image_input)
+    await nextTick()
+    modelDialogBaseline.value = serializeModelForm()
+  },
+)
+
+watch(
   () => [modelForm.provider_config_id, modelForm.model_id, modelForm.model_type] as const,
   async ([providerConfigId, modelId, modelType]) => {
     const sequence = ++capabilityRequestSequence

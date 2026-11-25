@@ -14,7 +14,6 @@ vi.mock('@/views/ComponentsView.vue', () => ({ default: { template: '<div />' } 
 vi.mock('@/views/AssetsView.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/views/ThemesView.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/views/WorkspaceStylesView.vue', () => ({ default: { template: '<div />' } }))
-vi.mock('@/views/AccountAiSettingsView.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/views/AccountAiModelsView.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/views/AccountAiPromptView.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/views/AccountAiCodeStandardsView.vue', () => ({ default: { template: '<div />' } }))
@@ -79,7 +78,7 @@ describe('router guard', () => {
     expect(router.currentRoute.value.fullPath).toBe('/')
   })
 
-  it('已登录时应允许进入 AI 设置页', async () => {
+  it('旧 AI 设置路径与子路径应进入 404 兜底页', async () => {
     const store = useAuthStore()
     vi.spyOn(store, 'ensureLoaded').mockResolvedValue()
     store.user = {
@@ -93,23 +92,10 @@ describe('router guard', () => {
     }
 
     await router.push('/account/ai-settings')
+    expect(router.currentRoute.value.name).toBe('notFound')
 
-    expect(router.currentRoute.value.name).toBe('accountAiSettings')
-    expect(router.currentRoute.value.meta.fullHeight).toBe(true)
-  })
-
-  it('旧 AI 设置子路径应进入 404 兜底页', async () => {
-    const store = useAuthStore()
-    vi.spyOn(store, 'ensureLoaded').mockResolvedValue()
-    store.user = {
-      id: 1,
-      username: 'admin',
-      display_name: '平台系统管理员',
-      role: 'platform_admin',
-      status: 'active',
-      last_login_at: null,
-      preview_size_presets: [],
-    }
+    await router.push('/settings/account/ai')
+    expect(router.currentRoute.value.name).toBe('notFound')
 
     await router.push('/account/ai-models')
     expect(router.currentRoute.value.name).toBe('notFound')
@@ -318,6 +304,7 @@ describe('router guard', () => {
 
     await router.push('/settings/account/models')
     expect(router.currentRoute.value.name).toBe('accountAiModels')
+    expect(router.currentRoute.value.meta.fullHeight).toBe(true)
 
     await router.push('/settings/account/prompt')
     expect(router.currentRoute.value.name).toBe('accountAiPrompt')

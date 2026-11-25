@@ -7,11 +7,11 @@ test('聊天模型配置应支持创建、编辑、重开与清理', async ({ pa
   const modelName = `E2E 聊天模型 ${Date.now()}`
   const updatedModelName = `${modelName} 已编辑`
 
-  await page.goto('/account/ai-settings?section=chat')
-  await expect(page.getByRole('heading', { name: '聊天模型' })).toBeVisible()
-  await page.getByRole('button', { name: '新建模型' }).click()
+  await page.goto('/settings/account/models?tab=models')
+  await expect(page.getByRole('heading', { name: '模型连接' })).toBeVisible()
+  await page.getByRole('button', { name: '新建聊天模型' }).click()
 
-  const createDialog = page.getByRole('dialog', { name: '新建模型' })
+  const createDialog = page.getByRole('dialog', { name: '新建聊天模型' })
   await expect(createDialog).toBeVisible()
   await createDialog.getByRole('textbox', { name: '模型名称', exact: true }).fill(modelName)
   // 等待异步供应商配置落定；切换供应商会重置模型 ID，不能与模型选择并行操作。
@@ -23,22 +23,22 @@ test('聊天模型配置应支持创建、编辑、重开与清理', async ({ pa
   await expect(createButton).toBeEnabled()
   await createButton.click()
 
+  await expect(createDialog).toBeHidden()
+  const createdRow = page.getByRole('row', { name: new RegExp(modelName) })
+  await createdRow.getByRole('button', { name: '查看' }).click()
+
   let modelDialog = page.getByRole('dialog', { name: modelName })
   await expect(modelDialog).toBeVisible()
   await expect(modelDialog.getByText('平台可用输入窗口')).toBeVisible()
   await expect(modelDialog.getByText('发起会话时按模型能力选择')).toBeVisible()
 
   await modelDialog.getByRole('button', { name: '编辑', exact: true }).click()
-  const editDialog = page.getByRole('dialog', { name: '编辑模型' })
+  const editDialog = page.getByRole('dialog', { name: `编辑模型：${modelName}` })
   await expect(editDialog).toBeVisible()
   await editDialog.getByRole('textbox', { name: '模型名称', exact: true }).fill(updatedModelName)
   await editDialog.getByRole('button', { name: '保存模型' }).click()
 
-  modelDialog = page.getByRole('dialog', { name: updatedModelName })
-  await expect(modelDialog).toBeVisible()
-  await expect(modelDialog.getByRole('heading', { name: updatedModelName })).toBeVisible()
-
-  await modelDialog.getByRole('button', { name: '关闭', exact: true }).click()
+  await expect(editDialog).toBeHidden()
   const modelRow = page.getByRole('row', { name: new RegExp(updatedModelName) })
   await modelRow.getByRole('button', { name: '查看' }).click()
   modelDialog = page.getByRole('dialog', { name: updatedModelName })
@@ -46,6 +46,6 @@ test('聊天模型配置应支持创建、编辑、重开与清理', async ({ pa
   await expect(modelDialog.getByText('聊天 / 图片理解模型')).toBeVisible()
 
   await modelDialog.getByRole('button', { name: '删除', exact: true }).click()
-  await page.getByRole('dialog', { name: '删除模型' }).getByRole('button', { name: '确定' }).click()
+  await page.getByRole('dialog', { name: '确认删除' }).getByRole('button', { name: '确定' }).click()
   await expect(page.getByRole('row', { name: new RegExp(updatedModelName) })).toHaveCount(0)
 })

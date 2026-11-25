@@ -110,8 +110,7 @@ const authStore = useAuthStore()
 const isPlatformAdmin = computed(() => authStore.user?.role === 'platform_admin')
 const isPlatformRoute = computed(() => route.path.startsWith('/settings/platform') || route.path.startsWith('/admin'))
 const isFixedFullHeightRoute = computed(() => (
-  route.name === 'accountAiSettings'
-  || route.name === 'accountAiPrompt'
+  route.name === 'accountAiPrompt'
   || route.name === 'accountAiCodeStandards'
 ))
 
@@ -160,9 +159,6 @@ function isActive(path: string): boolean {
   if (path === '/settings/account/models' && (
     route.name === 'accountAiModels'
     || route.path === '/settings/account/models'
-    || route.name === 'accountAiSettings'
-    || route.path === '/settings/account/ai'
-    || route.path === '/account/ai-settings'
   )) {
     return true
   }

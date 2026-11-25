@@ -188,7 +188,7 @@ describe('AdminLayout', () => {
     renderLayout()
 
     setRoute({
-      name: 'accountAiSettings',
+      name: 'accountAiModels',
       params: {},
       query: { returnTo: '/workspaces/1/projects/2/pages/3' },
       meta: { hideSidebars: true, globalPageTitle: 'AI 设置' },
@@ -281,7 +281,7 @@ describe('AdminLayout', () => {
 
   it('AI 设置页顶部应展示来源空间并可返回原页面', async () => {
     setRoute({
-      name: 'accountAiSettings',
+      name: 'accountAiModels',
       params: {},
       query: { returnTo: '/workspaces/1/projects/2/pages/3' },
       meta: { hideSidebars: true, globalPageTitle: 'AI 设置' },

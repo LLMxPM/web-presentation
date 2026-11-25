@@ -11,8 +11,8 @@ import {
 
 describe('global page navigation', () => {
   it('应携带当前工作空间页面作为全局页面返回来源', () => {
-    expect(buildGlobalPageLocation('accountAiSettings', '/workspaces/7/projects/3/pages/9?mode=preview')).toEqual({
-      name: 'accountAiSettings',
+    expect(buildGlobalPageLocation('accountAiModels', '/workspaces/7/projects/3/pages/9?mode=preview')).toEqual({
+      name: 'accountAiModels',
       query: { returnTo: '/workspaces/7/projects/3/pages/9?mode=preview' },
     })
   })
@@ -20,7 +20,7 @@ describe('global page navigation', () => {
   it('应拒绝站外、协议相对和全局页面循环返回路径', () => {
     expect(resolveGlobalReturnPath('https://example.com')).toBeNull()
     expect(resolveGlobalReturnPath('//example.com/path')).toBeNull()
-    expect(resolveGlobalReturnPath('/account/ai-settings?section=models')).toBeNull()
+    expect(resolveGlobalReturnPath('/settings/account/models?tab=models')).toBeNull()
     expect(resolveGlobalReturnPath('/admin/users')).toBeNull()
   })
 
