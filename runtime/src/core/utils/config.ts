@@ -12,7 +12,6 @@ import { assertSlideshowConfig, SlideshowConfigError } from '@/core/shared/slide
 import { resolvePageAdvance, resolvePageTransition } from './page-transition'
 import { assignPageNumbers } from './page-numbers'
 import type { PageAdvanceConfig, PageTransitionConfig } from '../types/page-transition'
-import { parse } from 'yaml'
 import type { RouteRecordRaw } from 'vue-router'
 
 import type { RouteConfig } from '@/core/types/navigation'
@@ -191,6 +190,15 @@ function isPreviewMode(): boolean {
 }
 
 /**
+ * 按需加载 YAML 解析器，避免在已预加载配置的预览首屏中提前下载解析依赖。
+ * @returns YAML parse 函数
+ */
+async function loadYamlParser(): Promise<typeof import('yaml')['parse']> {
+  const { parse } = await import('yaml')
+  return parse
+}
+
+/**
  * 读取 YAML 配置文件，可选使用内存缓存。
  * @param url 配置 URL
  * @param useCache 是否使用缓存
@@ -207,7 +215,8 @@ export async function loadYamlFromUrl<T>(url: string, useCache = true): Promise<
   }
 
   const yamlText = await response.text()
-  const config = parse(yamlText) as T
+  const parseYaml = await loadYamlParser()
+  const config = parseYaml(yamlText) as T
   if (useCache) {
     configCache.set(url, config)
   }
