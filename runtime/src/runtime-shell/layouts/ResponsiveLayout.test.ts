@@ -392,16 +392,6 @@ vi.mock('@runtime-kit/public/composables/theme/useTheme.v1', async () => {
   }
 })
 
-vi.mock('@/core/services/PDFExportService', () => ({
-  PDFExportService: {
-    getInstance() {
-      return {
-        setRouter: vi.fn(),
-      }
-    },
-  },
-}))
-
 vi.mock('@lucide/vue', async () => {
   const { defineComponent, h } = await import('vue')
 

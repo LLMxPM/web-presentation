@@ -33,21 +33,16 @@ describe('Core 模块对外接口 (External API)', () => {
     expect(CoreAPI.iconConfig).toBeDefined()
   })
 
-  it('应正确导出核心功能服务实例 (Services)', () => {
-    // 验证 pdfExportService
-    expect(CoreAPI.pdfExportService).toBeDefined()
-    expect(CoreAPI.pdfExportService.exportCurrentPage).toBeTypeOf('function')
-    expect(CoreAPI.pdfExportService.exportAllPages).toBeTypeOf('function')
-
-    // 验证 browserPrintService
-    expect(CoreAPI.browserPrintService).toBeDefined()
-    expect(CoreAPI.browserPrintService.printCurrentPage).toBeTypeOf('function')
-    expect(CoreAPI.browserPrintService.printAllPages).toBeTypeOf('function')
-
-    // 验证 pageCaptureService
-    expect(CoreAPI.pageCaptureService).toBeDefined()
-    expect(CoreAPI.pageCaptureService.captureElement).toBeTypeOf('function')
-    expect(CoreAPI.pageCaptureService.captureCurrentPage).toBeTypeOf('function')
+  it('不应通过公共入口静态重导出重型导出与截图服务', () => {
+    const exportedKeys = Object.keys(CoreAPI)
+    expect(exportedKeys).not.toContain('pdfExportService')
+    expect(exportedKeys).not.toContain('browserPrintService')
+    expect(exportedKeys).not.toContain('pageCaptureService')
+    expect(exportedKeys).not.toContain('pptxExportService')
+    expect(exportedKeys).not.toContain('PDFExportService')
+    expect(exportedKeys).not.toContain('BrowserPrintService')
+    expect(exportedKeys).not.toContain('PageCaptureService')
+    expect(exportedKeys).not.toContain('PPTXExportService')
   })
 
   it('应正确导出图标系统相关方法与注册表 (Icon)', () => {

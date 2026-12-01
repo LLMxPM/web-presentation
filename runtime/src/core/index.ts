@@ -8,8 +8,8 @@
 export * from './composables'
 
 // ==================== Services ====================
-// 业务逻辑和数据处理服务
-export * from './services'
+// 导出与截图服务依赖 jspdf / pptxgenjs / snapdom 等重型浏览器库，
+// 禁止经公共入口静态汇总拉入首屏；请按需从 `@/core/services/*` 动态导入。
 
 // ==================== Types ====================
 // TypeScript 类型定义
@@ -43,12 +43,6 @@ export {
   resolveAppPageConfig,
   // 路由信息获取函数
 } from './utils/config'
-
-// 服务实例
-export { pdfExportService } from './services/PDFExportService'
-export { browserPrintService } from './services/BrowserPrintService'
-export { pageCaptureService } from './services/PageCaptureService'
-export { pptxExportService } from './services/PPTXExportService'
 
 // 图标系统
 export { iconRegistry, getIcon, hasIcon } from './utils/icon-registry'

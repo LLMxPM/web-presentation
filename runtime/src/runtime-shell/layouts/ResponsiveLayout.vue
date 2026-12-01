@@ -40,10 +40,10 @@ class="main-content" :class="{
 
       <!-- 页面导航按钮（仅预览态；视图切换与卡片入口在缩略图栏内） -->
       <div v-if="!isFullscreen && shouldShowTopRightPageControls" class="page-navigation-buttons">
-        <!-- PDF导出按钮 -->
+        <!-- 导出按钮 -->
         <button
 v-if="shouldShowPdfExportButton" class="nav-button nav-button--export"
-          title="导出" @click.stop="showExportDialog">
+          title="导出" :aria-busy="exportDialogLoadState === 'loading'" @click.stop="showExportDialog">
           <FileDown :size="16" />
         </button>
 
@@ -126,8 +126,54 @@ v-if="isBottomPreviewMode && !isFullscreen" class="bottom-preview-wrapper" :clas
         @toggle-menu-mode="toggleMenuMode" @open-card-mode="openCardMode" />
     </div>
 
-    <!-- 导出对话框 -->
-    <ExportDialog v-if="!isFullscreen" v-model:visible="isExportDialogVisible" @export-error="handleExportError" />
+    <!-- 导出对话框（首次点击导出时按需加载） -->
+    <component
+      :is="exportDialogComponent"
+      v-if="!isFullscreen && exportDialogComponent && hasMountedExportDialog"
+      v-model:visible="isExportDialogVisible"
+      @export-error="handleExportError"
+    />
+    <div
+      v-else-if="!isFullscreen && isExportDialogVisible && !exportDialogComponent"
+      class="export-dialog-loading-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="export-dialog-loading-title"
+      @click.self="closeExportDialogFallback"
+    >
+      <div class="export-dialog-loading-card">
+        <template v-if="exportDialogLoadState === 'error'">
+          <h3 id="export-dialog-loading-title" class="export-dialog-loading-title">
+            导出面板加载失败
+          </h3>
+          <p class="export-dialog-loading-message export-dialog-loading-message--error">
+            {{ exportDialogLoadError || '请检查网络连接后重试' }}
+          </p>
+          <div class="export-dialog-loading-actions">
+            <button type="button" class="export-dialog-btn export-dialog-btn--secondary" @click="closeExportDialogFallback">
+              关闭
+            </button>
+            <button type="button" class="export-dialog-btn export-dialog-btn--primary" @click="retryLoadExportDialog">
+              重试
+            </button>
+          </div>
+        </template>
+        <template v-else>
+          <div class="export-dialog-loading-spinner" aria-hidden="true"></div>
+          <h3 id="export-dialog-loading-title" class="export-dialog-loading-title">
+            正在加载导出面板...
+          </h3>
+          <p class="export-dialog-loading-message">
+            首次打开需要加载导出组件，请稍候
+          </p>
+          <div class="export-dialog-loading-actions">
+            <button type="button" class="export-dialog-btn export-dialog-btn--secondary" @click="closeExportDialogFallback">
+              取消
+            </button>
+          </div>
+        </template>
+      </div>
+    </div>
 
     <transition name="card-mode-fade">
       <CardModePanel
@@ -142,7 +188,7 @@ v-if="isBottomPreviewMode && !isFullscreen" class="bottom-preview-wrapper" :clas
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, shallowRef, computed, onMounted, onUnmounted, watch, type Component } from 'vue'
 import { useRouter } from 'vue-router'
 import { getRuntimeSession, switchRuntimeMode } from '@/core/router/runtime-session'
 import { executionAttributes, provideRuntimeExecutionScope } from '@/core/execution/execution-scope'
@@ -159,14 +205,12 @@ import SidePreviewStrip from '@/runtime-shell/layouts/SidePreviewStrip.vue'
 import BottomPreviewStrip from '@/runtime-shell/layouts/BottomPreviewStrip.vue'
 import CardModePanel from '@/runtime-shell/layouts/CardModePanel.vue'
 import ScaledCanvasViewport from '@runtime-kit/internal/components/viewport/ScaledCanvasViewport.vue'
-import ExportDialog from '@/runtime-shell/export/ExportDialog.vue'
 import PlaybackHostBridge from '@/runtime-shell/playback/PlaybackHostBridge.vue'
 import RuntimePageStage from '@/runtime-shell/transitions/RuntimePageStage.vue'
 import { useAudioCues } from '@/runtime-shell/audio/useAudioCues'
 import ErrorBoundary from '@/runtime-shell/feedback/ErrorBoundary.vue'
 import { useMenu } from '@/core/composables/useMenu'
 import { usePageNavigation } from '@/core/composables/usePageNavigation'
-import { PDFExportService } from '@/core/services/PDFExportService'
 import { appConfig as runtimeAppConfig, appPageConfig, playbackConfig, routeConfigs, type RuntimeMenuMode } from '@/core/utils/config'
 import { useTheme } from '@runtime-kit/public/composables/theme/useTheme.v1'
 import {
@@ -187,6 +231,11 @@ import type { TransitionStartedEvent } from '@/core/types/page-transition'
 /**
  * 响应式状态
  */
+const props = defineProps<{
+  /** 仅用于测试注入受控的导出弹窗按需加载器；生产环境走默认动态 import。 */
+  exportDialogLoader?: () => Promise<{ default: Component }>
+}>()
+
 const router = useRouter()
 const session = getRuntimeSession(router)
 const isCollapsed = session.collapsed
@@ -194,6 +243,11 @@ const isCollapsed = session.collapsed
 const isFullscreen = ref(document.fullscreenElement === document.documentElement)
 // 缩放容器已抽取到独立组件处理窗口尺寸
 const isExportDialogVisible = ref(false)
+const exportDialogComponent = shallowRef<Component | null>(null)
+const hasMountedExportDialog = ref(false)
+const exportDialogLoadState = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
+const exportDialogLoadError = ref('')
+let exportDialogLoadPromise: Promise<void> | null = null
 const isCardModeVisible = computed({
   get: () => session.mode.value === 'cards',
   set: value => { void switchRuntimeMode(router, value ? 'cards' : 'normal') },
@@ -668,6 +722,12 @@ const handleKeydown = (event: KeyboardEvent): void => {
     return
   }
 
+  if (event.key === 'Escape' && isExportDialogVisible.value && !exportDialogComponent.value) {
+    event.preventDefault()
+    closeExportDialogFallback()
+    return
+  }
+
   const command = resolveKeyboardCommand(event, keyboardContext.value)
   if (!command) {
     return
@@ -744,10 +804,70 @@ const handleFullscreenChange = (): void => {
 }
 
 /**
+ * 按需加载导出弹窗；失败时不缓存 rejected Promise，确保用户可重试。
+ */
+const loadExportDialog = async (): Promise<void> => {
+  if (exportDialogComponent.value) {
+    exportDialogLoadState.value = 'ready'
+    return
+  }
+  if (exportDialogLoadPromise) {
+    return exportDialogLoadPromise
+  }
+
+  exportDialogLoadState.value = 'loading'
+  exportDialogLoadError.value = ''
+  const loader = props.exportDialogLoader ?? (() => import('@/runtime-shell/export/ExportDialog.vue'))
+  exportDialogLoadPromise = loader()
+    .then((mod) => {
+      exportDialogComponent.value = mod.default
+      exportDialogLoadState.value = 'ready'
+    })
+    .catch((error) => {
+      const normalized = error instanceof Error ? error : new Error('导出面板加载失败')
+      exportDialogLoadState.value = 'error'
+      exportDialogLoadError.value = normalized.message
+      handleExportError(normalized)
+    })
+    .finally(() => {
+      exportDialogLoadPromise = null
+    })
+  return exportDialogLoadPromise
+}
+
+watch([exportDialogComponent, isExportDialogVisible, isFullscreen], ([component, visible, fullscreen]) => {
+  if (component && visible && !fullscreen) {
+    hasMountedExportDialog.value = true
+  }
+})
+
+/**
  * 显示导出对话框
  */
 const showExportDialog = (): void => {
+  if (isFullscreen.value) {
+    return
+  }
   isExportDialogVisible.value = true
+  if (!exportDialogComponent.value) {
+    void loadExportDialog()
+  }
+}
+
+/**
+ * 关闭加载中或失败状态的导出弹窗占位遮罩。
+ */
+const closeExportDialogFallback = (): void => {
+  isExportDialogVisible.value = false
+}
+
+/**
+ * 首次加载导出弹窗失败后重新尝试加载。
+ */
+const retryLoadExportDialog = (): void => {
+  if (!isFullscreen.value) {
+    void loadExportDialog()
+  }
 }
 
 /**
@@ -813,9 +933,6 @@ const handleExportError = (error: Error): void => {
  * 组件挂载
  */
 onMounted(() => {
-  // 设置PDF导出服务的路由实例
-  const pdfExportService = PDFExportService.getInstance()
-  pdfExportService.setRouter(router)
   document.addEventListener('fullscreenchange', handleFullscreenChange)
   document.addEventListener('keydown', handleKeydown)
 
@@ -1145,6 +1262,99 @@ const scaleRatio = computed(() => {
 .card-mode-fade-enter-from,
 .card-mode-fade-leave-to {
   opacity: 0;
+}
+
+/* 导出弹窗首次加载/失败占位遮罩 */
+.export-dialog-loading-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: rgba(2, 6, 23, 0.55);
+  backdrop-filter: blur(4px);
+}
+
+.export-dialog-loading-card {
+  width: 100%;
+  max-width: 380px;
+  padding: 1.75rem 1.5rem;
+  border-radius: 10px;
+  background: #ffffff;
+  text-align: center;
+  box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.25);
+}
+
+.export-dialog-loading-spinner {
+  width: 36px;
+  height: 36px;
+  margin: 0 auto 1rem;
+  border: 3px solid #e2e8f0;
+  border-top-color: #2563eb;
+  border-radius: 9999px;
+  animation: export-dialog-spin 0.8s linear infinite;
+}
+
+@keyframes export-dialog-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.export-dialog-loading-title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.export-dialog-loading-message {
+  margin: 0.5rem 0 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: #64748b;
+}
+
+.export-dialog-loading-message--error {
+  color: #dc2626;
+}
+
+.export-dialog-loading-actions {
+  margin-top: 1.25rem;
+  display: flex;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.export-dialog-btn {
+  height: 38px;
+  padding: 0 1rem;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.export-dialog-btn--secondary {
+  background: #ffffff;
+  color: #334155;
+  border-color: #cbd5e1;
+}
+
+.export-dialog-btn--secondary:hover {
+  background: #f8fafc;
+}
+
+.export-dialog-btn--primary {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.export-dialog-btn--primary:hover {
+  background: #1d4ed8;
 }
 
 /* 响应式设计 */

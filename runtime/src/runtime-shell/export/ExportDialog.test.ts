@@ -75,6 +75,13 @@ function mountDialog() {
   }
 }
 
+async function waitForUiUpdate(rounds = 3): Promise<void> {
+  for (let index = 0; index < rounds; index += 1) {
+    await Promise.resolve()
+    await nextTick()
+  }
+}
+
 afterEach(() => {
   vi.clearAllMocks()
   document.body.innerHTML = ''
@@ -114,12 +121,13 @@ describe('ExportDialog', () => {
 
     const button = Array.from(host.querySelectorAll('button')).find(item => item.textContent?.includes('开始导出')) as HTMLButtonElement
     button.click()
-    await nextTick()
-    await nextTick()
 
-    expect(serviceSpies.exportPptxCurrentPage).toHaveBeenCalledWith(expect.objectContaining({
-      mode: 'current',
-    }))
+    await vi.waitFor(() => {
+      expect(serviceSpies.exportPptxCurrentPage).toHaveBeenCalledWith(expect.objectContaining({
+        mode: 'current',
+      }))
+    })
+    await waitForUiUpdate()
     expect(serviceSpies.exportCurrentPage).not.toHaveBeenCalled()
     expect(serviceSpies.printCurrentPage).not.toHaveBeenCalled()
 
@@ -148,13 +156,14 @@ describe('ExportDialog', () => {
 
     const button = Array.from(host.querySelectorAll('button')).find(item => item.textContent?.includes('打开打印')) as HTMLButtonElement
     button.click()
-    await nextTick()
-    await nextTick()
 
-    expect(serviceSpies.printCurrentPage).toHaveBeenCalledWith(expect.objectContaining({
-      mode: 'current',
-      method: 'browser-print',
-    }))
+    await vi.waitFor(() => {
+      expect(serviceSpies.printCurrentPage).toHaveBeenCalledWith(expect.objectContaining({
+        mode: 'current',
+        method: 'browser-print',
+      }))
+    })
+    await waitForUiUpdate()
     expect(serviceSpies.exportCurrentPage).not.toHaveBeenCalled()
 
     app.unmount()
@@ -211,13 +220,13 @@ describe('ExportDialog', () => {
 
     const button = Array.from(host.querySelectorAll('button')).find(item => item.textContent?.includes('开始导出')) as HTMLButtonElement
     button.click()
-    await nextTick()
-    await nextTick()
-    await nextTick()
 
-    expect(serviceSpies.exportPptxCurrentPage).toHaveBeenCalledWith(expect.objectContaining({
-      mode: 'current',
-    }))
+    await vi.waitFor(() => {
+      expect(serviceSpies.exportPptxCurrentPage).toHaveBeenCalledWith(expect.objectContaining({
+        mode: 'current',
+      }))
+    })
+    await waitForUiUpdate()
     expect(serviceSpies.exportCurrentPage).not.toHaveBeenCalled()
     expect(serviceSpies.printCurrentPage).not.toHaveBeenCalled()
     expect(host.textContent).toContain('PPTX 导出报告')

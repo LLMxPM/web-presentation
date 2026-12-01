@@ -1,15 +1,12 @@
 /**
- * 文件用途：封装导出弹窗的任务执行、进度上报、取消与服务路由注入，隔离三种导出服务的分派细节。
+ * 文件用途：封装导出弹窗的任务执行、进度上报、取消与按需服务加载，隔离三种导出服务的分派细节。
  *
- * 取消语义：cancelExport 会推进内部运行序号，在飞的服务调用之后 settle 时被判定为过期并整体丢弃 ——
- * 既不覆盖已写入的取消结果，也不补发 export-complete / export-error。
+ * 取消语义：cancelExport 会推进内部运行序号，在飞的服务加载或调用之后 settle 时被判定为过期并整体丢弃 ——
+ * 既不注入路由或启动未开始的服务，也不覆盖已写入的取消结果或补发 export-complete / export-error。
  */
 
-import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { browserPrintService } from '@/core/services/BrowserPrintService'
-import { pdfExportService } from '@/core/services/PDFExportService'
-import { pptxExportService } from '@/core/services/PPTXExportService'
+import { ref } from 'vue'
+import { useRouter, type Router } from 'vue-router'
 import type { ExportMode, ExportProgress } from '@/core/types/export-common'
 import type { ExportMethod, ExportOptions } from '@/core/types/pdf-export'
 import type { PptxExportOptions } from '@/core/types/pptx-export'
@@ -45,6 +42,31 @@ type ExportInvoker = (
   onProgress: (progress: ExportProgress) => void,
 ) => Promise<DialogExportResult>
 
+/**
+ * 单个导出方式的统一运行时适配器，按需动态导入后构造。
+ */
+export interface ExportServiceAdapter {
+  /** 为导出服务注入当前路由实例 */
+  setRouter: (router: Router) => void
+  /** 按范围发起导出 */
+  invoke: (
+    mode: ExportMode,
+    request: ExportRunRequest,
+    onProgress: (progress: ExportProgress) => void,
+  ) => Promise<DialogExportResult>
+  /** 取消正在进行的导出 */
+  cancel: () => void
+}
+
+/** 各导出方式的按需加载器表；不得缓存失败结果，确保首次导入失败后可重试。 */
+export type ExportServiceLoaders = Record<DialogExportMethod, () => Promise<ExportServiceAdapter>>
+
+/** 运行器可选配置，主要用于测试注入受控的动态加载器。 */
+export interface UseExportRunnerOptions {
+  /** 覆盖默认按需导入表 */
+  serviceLoaders?: Partial<ExportServiceLoaders>
+}
+
 const EMPTY_PROGRESS: ExportProgress = {
   current: 0,
   total: 0,
@@ -79,27 +101,44 @@ function toPptxOptions(request: ExportRunRequest): PptxExportOptions {
   }
 }
 
-/** 方式 × 范围的服务分派表；新增导出方式只需在此登记，不必改动执行流程。 */
-const RUNNERS: Record<DialogExportMethod, Record<ExportMode, ExportInvoker>> = {
-  'pptx-editable': {
-    current: request => pptxExportService.exportCurrentPage(toPptxOptions(request)),
-    all: (request, onProgress) => pptxExportService.exportAllPages(toPptxOptions(request), onProgress),
+/** 默认按需导入实现：使用字面量 import() 供 Vite 独立分包，并在每次调用时按需加载。 */
+const DEFAULT_EXPORT_SERVICE_LOADERS: ExportServiceLoaders = {
+  'pptx-editable': async () => {
+    const { pptxExportService } = await import('@/core/services/PPTXExportService')
+    const runners: Record<ExportMode, ExportInvoker> = {
+      current: request => pptxExportService.exportCurrentPage(toPptxOptions(request)),
+      all: (request, onProgress) => pptxExportService.exportAllPages(toPptxOptions(request), onProgress),
+    }
+    return {
+      setRouter: router => pptxExportService.setRouter(router),
+      invoke: (mode, request, onProgress) => runners[mode](request, onProgress),
+      cancel: () => pptxExportService.cancelExport(),
+    }
   },
-  'browser-print': {
-    current: request => browserPrintService.printCurrentPage(toPdfOptions(request, 'browser-print')),
-    all: (request, onProgress) => browserPrintService.printAllPages(toPdfOptions(request, 'browser-print'), onProgress),
+  'browser-print': async () => {
+    const { browserPrintService } = await import('@/core/services/BrowserPrintService')
+    const runners: Record<ExportMode, ExportInvoker> = {
+      current: request => browserPrintService.printCurrentPage(toPdfOptions(request, 'browser-print')),
+      all: (request, onProgress) => browserPrintService.printAllPages(toPdfOptions(request, 'browser-print'), onProgress),
+    }
+    return {
+      setRouter: router => browserPrintService.setRouter(router),
+      invoke: (mode, request, onProgress) => runners[mode](request, onProgress),
+      cancel: () => browserPrintService.cancelPrint(),
+    }
   },
-  'canvas-pdf': {
-    current: request => pdfExportService.exportCurrentPage(toPdfOptions(request, 'canvas-pdf')),
-    all: (request, onProgress) => pdfExportService.exportAllPages(toPdfOptions(request, 'canvas-pdf'), onProgress),
+  'canvas-pdf': async () => {
+    const { pdfExportService } = await import('@/core/services/PDFExportService')
+    const runners: Record<ExportMode, ExportInvoker> = {
+      current: request => pdfExportService.exportCurrentPage(toPdfOptions(request, 'canvas-pdf')),
+      all: (request, onProgress) => pdfExportService.exportAllPages(toPdfOptions(request, 'canvas-pdf'), onProgress),
+    }
+    return {
+      setRouter: router => pdfExportService.setRouter(router),
+      invoke: (mode, request, onProgress) => runners[mode](request, onProgress),
+      cancel: () => pdfExportService.cancelExport(),
+    }
   },
-}
-
-/** 各导出方式的取消入口。 */
-const CANCELLERS: Record<DialogExportMethod, () => void> = {
-  'pptx-editable': () => pptxExportService.cancelExport(),
-  'browser-print': () => browserPrintService.cancelPrint(),
-  'canvas-pdf': () => pdfExportService.cancelExport(),
 }
 
 /**
@@ -125,24 +164,29 @@ function buildFailureResult(method: DialogExportMethod, message: string): Dialog
 }
 
 /**
- * 导出运行器：持有导出态、进度与结果，并在 setup 期间把当前路由注入三个导出服务单例。
+ * 导出运行器：持有导出态、进度与结果，在用户发起导出时按所选方式按需导入对应服务并注入当前路由。
  * @param listener 运行事件回调
+ * @param options 运行器选项
  * @returns 导出态与执行、取消、重置入口
  */
-export function useExportRunner(listener: ExportRunListener = {}) {
+export function useExportRunner(
+  listener: ExportRunListener = {},
+  options: UseExportRunnerOptions = {},
+) {
   const router = useRouter()
   const isExporting = ref(false)
   const exportResult = ref<DialogExportResult | null>(null)
   const progress = ref<ExportProgress>({ ...EMPTY_PROGRESS })
 
-  /** 单调递增的运行序号；取消或发起新任务都会推进它，用于识别并丢弃迟到的 settle 结果。 */
-  let activeRunId = 0
+  const serviceLoaders: ExportServiceLoaders = {
+    ...DEFAULT_EXPORT_SERVICE_LOADERS,
+    ...options.serviceLoaders,
+  }
 
-  onMounted(() => {
-    pdfExportService.setRouter(router)
-    browserPrintService.setRouter(router)
-    pptxExportService.setRouter(router)
-  })
+  /** 单调递增的运行序号；取消或发起新任务都会推进它，用于识别并丢弃迟到的加载或 settle 结果。 */
+  let activeRunId = 0
+  /** 当前已导入并启动的服务取消函数；仍在模块加载阶段时为 null，避免取消动作反而触发导入。 */
+  let activeCanceller: (() => void) | null = null
 
   /**
    * 清空上一次运行的结果与进度，回到可再次发起导出的状态。
@@ -162,12 +206,22 @@ export function useExportRunner(listener: ExportRunListener = {}) {
     }
 
     const runId = ++activeRunId
+    activeCanceller = null
     isExporting.value = true
     exportResult.value = null
     listener.onStart?.()
 
     try {
-      const result = await RUNNERS[request.method][request.mode](request, data => {
+      const adapter = await serviceLoaders[request.method]()
+      // 导入期间如果已取消或被新任务取代，不得注入 router 或启动过期服务。
+      if (runId !== activeRunId) {
+        return
+      }
+
+      adapter.setRouter(router)
+      activeCanceller = adapter.cancel
+
+      const result = await adapter.invoke(request.mode, request, data => {
         if (runId === activeRunId) {
           progress.value = data
         }
@@ -190,13 +244,14 @@ export function useExportRunner(listener: ExportRunListener = {}) {
     } finally {
       // 过期运行的 finally 不得回写运行态：取消路径已经把 isExporting 置回 false。
       if (runId === activeRunId) {
+        activeCanceller = null
         isExporting.value = false
       }
     }
   }
 
   /**
-   * 取消当前导出，并让在飞的服务调用结果整体作废。
+   * 取消当前导出，并让在飞的服务加载或执行结果整体作废。
    * @param method 正在执行的导出方式
    */
   function cancelExport(method: DialogExportMethod): void {
@@ -204,10 +259,12 @@ export function useExportRunner(listener: ExportRunListener = {}) {
       return
     }
 
-    CANCELLERS[method]()
+    const cancelActive = activeCanceller
+    activeCanceller = null
     activeRunId += 1
     isExporting.value = false
     exportResult.value = buildFailureResult(method, '用户取消导出')
+    cancelActive?.()
   }
 
   return {
