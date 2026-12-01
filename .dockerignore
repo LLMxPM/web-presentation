@@ -24,6 +24,7 @@
 **/dist/
 **/.vite/
 **/.preview-shell-css/
+**/.preview-shell-dist/
 **/*.tsbuildinfo
 
 *.log
