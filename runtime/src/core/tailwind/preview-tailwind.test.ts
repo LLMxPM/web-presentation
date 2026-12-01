@@ -59,6 +59,25 @@ describe('preview tailwind utilities', () => {
     expect(css).toContain('line-height: calc(var(--tw-font-size-base) * 2.5)')
   })
 
+  it('应支持 prose 排版插件类与带透明度的默认调色板工具类按需编译', async () => {
+    const css = await compilePreviewTailwindUtilities([
+      {
+        logicalPath: 'src/views/RichArticlePage.vue',
+        content: `
+          <template>
+            <article class="prose bg-emerald-500/80 from-fuchsia-400/50">
+              <p>正文段落</p>
+            </article>
+          </template>
+        `,
+      },
+    ])
+
+    expect(css).toContain('.prose')
+    expect(css).toContain('.bg-emerald-500\\/80')
+    expect(css).toContain('.from-fuchsia-400\\/50')
+  })
+
   it('无远程模块时应返回空 CSS 注释', async () => {
     await expect(compilePreviewTailwindUtilities([])).resolves.toContain('no remote modules')
   })

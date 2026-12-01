@@ -4,6 +4,7 @@
 
 import { createHash } from 'crypto'
 
+import typography from '@tailwindcss/typography'
 import postcss from 'postcss'
 import tailwindcss from 'tailwindcss'
 import type { Config } from 'tailwindcss'
@@ -159,7 +160,7 @@ function getManifestModuleHash(manifestEntry: string | RuntimeReleaseManifestMod
 }
 
 /**
- * 用 Tailwind/PostCSS 从远程源码 raw content 中只编译 utilities 层。
+ * 用 Tailwind/PostCSS 从远程源码 raw content 中编译 components（如 typography prose）与 utilities 层。
  * @param sources 远程页面与工作空间组件源码
  * @returns CSS 文本；无远程源码时返回空 CSS 注释
  */
@@ -179,9 +180,9 @@ export async function compilePreviewTailwindUtilities(sources: PreviewTailwindSo
     corePlugins: {
       preflight: false,
     },
-    plugins: [],
+    plugins: [typography],
   }
-  const result = await postcss([tailwindcss(config)]).process('@tailwind utilities;', {
+  const result = await postcss([tailwindcss(config)]).process('@tailwind components;\n@tailwind utilities;', {
     from: undefined,
   })
   return `/* preview tailwind: ${effectiveSources.length} remote modules */\n${result.css}`

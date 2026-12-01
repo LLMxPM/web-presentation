@@ -18,6 +18,52 @@ export const PREVIEW_SHELL_CSS_PREFIX = '/__preview-shell/'
 export const PREVIEW_SHELL_CSS_ARTIFACT_DIR = '.preview-shell-css'
 export const PREVIEW_SHELL_CSS_MANIFEST_NAME = 'manifest.json'
 
+const DEFAULT_PALETTE_COLORS = new Set([
+  'slate', 'gray', 'zinc', 'neutral', 'stone', 'red', 'orange', 'amber', 'yellow',
+  'lime', 'green', 'emerald', 'teal', 'cyan', 'sky', 'blue', 'indigo', 'violet',
+  'purple', 'fuchsia', 'pink', 'rose',
+])
+const VISUAL_EDIT_PALETTE_COLORS = new Set(['slate', 'red', 'amber', 'green', 'blue', 'violet'])
+const VISUAL_EDIT_PALETTE_SCALES = new Set(['50', '100', '500', '700', '900'])
+const VISUAL_EDIT_COLOR_PREFIXES = new Set(['text', 'bg', 'border'])
+
+/**
+ * 为预览壳生成裁剪后的 safelist：保留全部基础布局、主题语义色、accent 色阶及可视化编辑色阶，
+ * 剔除 22 色默认调色板与透明度的笛卡尔积（由 preview-tailwind 按页面/组件源码按需编译）。
+ * @returns {string[]} 收窄后的预览壳 safelist
+ */
+export function buildPreviewShellSafelist() {
+  return runtimeTailwindSafelist.filter((candidate) => {
+    const cls = String(candidate)
+    const opacityScaleMatch = cls.match(/^(text|bg|border|from|via|to)-([a-z0-9]+)-(\d+)\/(\d+)$/)
+    if (opacityScaleMatch) {
+      const colorName = opacityScaleMatch[2]
+      if (DEFAULT_PALETTE_COLORS.has(colorName) || /^accent[1-6]$/.test(colorName)) {
+        return false
+      }
+      return true
+    }
+
+    const scaleMatch = cls.match(/^(text|bg|border|from|via|to)-([a-z0-9]+)-(\d+)$/)
+    if (!scaleMatch) {
+      return true
+    }
+
+    const [, prefix, colorName, scale] = scaleMatch
+    if (/^accent[1-6]$/.test(colorName)) {
+      return VISUAL_EDIT_COLOR_PREFIXES.has(prefix)
+    }
+    if (DEFAULT_PALETTE_COLORS.has(colorName)) {
+      return (
+        VISUAL_EDIT_COLOR_PREFIXES.has(prefix)
+        && VISUAL_EDIT_PALETTE_COLORS.has(colorName)
+        && VISUAL_EDIT_PALETTE_SCALES.has(scale)
+      )
+    }
+    return true
+  })
+}
+
 /**
  * 将路径转为 POSIX 斜杠格式，避免 Tailwind/fast-glob 在 Windows 下无法匹配反斜杠路径。
  * @param {string} targetPath 原始文件系统路径
@@ -90,19 +136,29 @@ export function buildPreviewShellStylesheetHref(assetBase, hrefPath) {
  * @param {{ runtimeRoot: string, mode?: 'full' | 'narrow' }} params 编译参数
  * @returns {Promise<{ hash: string, fileName: string, hrefPath: string, css: string, rawBytes: number }>} 样式产物描述
  */
-export async function compilePreviewShellCss({ runtimeRoot, mode = 'full' }) {
+export async function compilePreviewShellCss({ runtimeRoot, mode = 'narrow' }) {
   const resolvedRoot = resolve(runtimeRoot)
   const globalCssPath = join(resolvedRoot, 'src', 'styles', 'global.css')
   const rawGlobalCss = readFileSync(globalCssPath, 'utf8')
 
-  const contentFiles = [
-    toPosixPath(join(resolvedRoot, 'index.html')),
-    toPosixPath(join(resolvedRoot, 'src', '**', '*.{js,ts,vue}')),
-  ]
+  const isFull = mode === 'full'
+  const contentFiles = isFull
+    ? [
+        toPosixPath(join(resolvedRoot, 'index.html')),
+        toPosixPath(join(resolvedRoot, 'src', '**', '*.{js,ts,vue}')),
+      ]
+    : [
+        toPosixPath(join(resolvedRoot, 'index.html')),
+        toPosixPath(join(resolvedRoot, 'src', 'App.vue')),
+        toPosixPath(join(resolvedRoot, 'src', 'BuildReleaseApp.vue')),
+        toPosixPath(join(resolvedRoot, 'src', 'runtime-shell', '**', '*.{js,ts,vue}')),
+        toPosixPath(join(resolvedRoot, 'src', 'runtime-kit', '**', '*.{js,ts,vue}')),
+        toPosixPath(join(resolvedRoot, 'src', 'views', '**', '*.{js,ts,vue}')),
+      ]
 
   const tailwindConfig = {
     content: contentFiles,
-    safelist: mode === 'full' ? runtimeTailwindSafelist : runtimeTailwindSafelist,
+    safelist: isFull ? runtimeTailwindSafelist : buildPreviewShellSafelist(),
     theme: runtimeTailwindTheme,
     plugins: [typography],
   }
@@ -192,7 +248,7 @@ export async function writePrebuiltPreviewShellCss(runtimeRoot, options = {}) {
 
   const asset = await compilePreviewShellCss({
     runtimeRoot: resolvedRoot,
-    mode: options.mode || 'full',
+    mode: options.mode || 'narrow',
   })
 
   writeFileSync(join(artifactDir, asset.fileName), asset.css, 'utf8')

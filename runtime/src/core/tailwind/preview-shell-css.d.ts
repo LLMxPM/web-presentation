@@ -16,6 +16,7 @@ export interface PreviewShellCssAsset {
   rawBytes: number
 }
 
+export function buildPreviewShellSafelist(): string[]
 export function createCssMinifyPlugin(): Plugin
 export function computePreviewShellCssHash(css: string): string
 export function buildPreviewShellStylesheetHref(assetBase: string, hrefPath: string): string

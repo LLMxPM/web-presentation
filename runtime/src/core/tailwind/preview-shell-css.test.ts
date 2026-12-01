@@ -6,10 +6,13 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { gzipSync } from 'node:zlib'
 import postcss from 'postcss'
 import { afterEach, describe, expect, it } from 'vitest'
 
+import { runtimeVisualTailwindCatalog } from '../visual-edit/tailwind/catalog'
 import {
+  buildPreviewShellSafelist,
   buildPreviewShellStylesheetHref,
   compilePreviewShellCss,
   computePreviewShellCssHash,
@@ -70,6 +73,29 @@ describe('preview shell css', () => {
     expect(buildPreviewShellStylesheetHref('/__runtime_version/v1.abc/', asset.hrefPath)).toBe(
       `/__runtime_version/v1.abc/__preview-shell/preview-shell.${asset.hash}.css`,
     )
+  }, 30_000)
+
+  it('narrow 模式应覆盖全部可视化编辑目录、主题语义类并显著缩减体积', async () => {
+    const safelistSet = new Set(buildPreviewShellSafelist())
+    for (const group of runtimeVisualTailwindCatalog.groups) {
+      for (const option of group.options) {
+        expect(safelistSet.has(option.className), `缺少可视化编辑类：${option.className}`).toBe(true)
+      }
+    }
+
+    const runtimeRoot = resolve(process.cwd())
+    const asset = await compilePreviewShellCss({ runtimeRoot })
+    const gzipBytes = gzipSync(Buffer.from(asset.css, 'utf8'), { level: 6 }).length
+
+    expect(asset.rawBytes).toBeLessThan(700 * 1024)
+    expect(gzipBytes).toBeLessThan(80 * 1024)
+    expect(asset.css).toContain('--tw-font-size-base:16px')
+    expect(asset.css).toContain('.text-primary')
+    expect(asset.css).toContain('.bg-accent1-100')
+    expect(asset.css).toContain('.bg-slate-100')
+    expect(asset.css).toContain('.grid-cols-3')
+    expect(asset.css).toContain('.pt-16')
+    expect(asset.css).toContain('.text-4xl')
   }, 30_000)
 
   it('writePrebuiltPreviewShellCss 与 loadPrebuiltPreviewShellCss 应支持磁盘往返与篡改校验', async () => {
