@@ -81,7 +81,7 @@ export function sanitizeProbeHeaders(headers = {}) {
  * @param {string} rawUrl 原始请求 URL
  * @param {string} [mimeType] 响应 MIME 类型
  * @param {string} [entryModuleHint] 当前预览入口页面模块路径提示
- * @returns {'yaml'|'global-css'|'preview-tailwind'|'export'|'entry-page'|'non-entry-page'|'shell-js'|'other-css'|'other'} 请求类别
+ * @returns {'yaml'|'global-css'|'preview-shell-css'|'preview-tailwind'|'export'|'entry-page'|'non-entry-page'|'shell-js'|'other-css'|'other'} 请求类别
  */
 export function classifyWaterfallRequest(rawUrl, mimeType = '', entryModuleHint = '') {
   const rawLower = String(rawUrl || '').toLowerCase()
@@ -98,6 +98,9 @@ export function classifyWaterfallRequest(rawUrl, mimeType = '', entryModuleHint 
   }
   if (pathOnly.includes('src/styles/global.css')) {
     return 'global-css'
+  }
+  if (pathOnly.includes('/__preview-shell/')) {
+    return 'preview-shell-css'
   }
   if (pathOnly.includes('__preview-tailwind.css')) {
     return 'preview-tailwind'

@@ -58,6 +58,7 @@ dist/
 coverage/
 *.tsbuildinfo
 runtime/.runtime-build-id
+runtime/.preview-shell-css/
 playwright-report/
 test-results/
 

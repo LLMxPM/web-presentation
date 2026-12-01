@@ -143,4 +143,16 @@ describe('首屏冷启动静态依赖守卫', () => {
     )
     expect(leakedLocals).toEqual([])
   })
+
+  it('预览主入口 main.ts 不应静态导入 styles/global.css（build-release-main 保持静态导入）', () => {
+    const previewClosure = collectStaticClosure([
+      'main.ts',
+      'core/router/index.ts',
+      'runtime-shell/layouts/RuntimeProjectShell.vue',
+    ])
+    expect(previewClosure.localFiles).not.toContain('styles/global.css')
+
+    const buildClosure = collectStaticClosure(['build-release-main.ts'])
+    expect(buildClosure.localFiles).toContain('styles/global.css')
+  })
 })

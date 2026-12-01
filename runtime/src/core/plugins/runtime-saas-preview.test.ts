@@ -115,6 +115,40 @@ describe('runtime saas preview helpers', () => {
     expect(html.indexOf(href)).toBeLessThan(html.indexOf('/src/main.ts'))
   })
 
+  it('预览 HTML 注入独立预览壳 CSS 时应位于 /@vite/client 之后且在 __preview-tailwind.css 之前', () => {
+    const context: RuntimePreviewContext = {
+      artifactId: 'artifact-1',
+      tenantId: 'tenant_1',
+      previewKind: 'project',
+      scopeType: 'project',
+      workspaceId: '1',
+      projectId: '2',
+      entryDescriptor: { entry_type: 'route', route: '/welcome' },
+      assetBaseUrl: 'https://backend.example.com/assets/1',
+      traceId: 'req-shell-css',
+    }
+    const shellCssPath = '/__preview-shell/preview-shell.deadbeef1234.css'
+    const html = buildPreviewHtml({
+      assetBase: withRuntimeVersionBase('https://runtime.example.com'),
+      publicContext: context,
+      previewToken: 'preview-token',
+      previewShellCssPath: shellCssPath,
+      configBundle: {},
+    })
+
+    const versionBase = withRuntimeVersionBase('https://runtime.example.com')
+    const shellCssHref = `${versionBase}${shellCssPath}`
+    const tailwindHref = buildPreviewTailwindStylesheetHref({
+      assetBase: versionBase,
+      artifactId: 'artifact-1',
+      previewToken: 'preview-token',
+    })
+
+    expect(html).toContain(`<link rel="stylesheet" data-runtime-shell-css href="${shellCssHref}" />`)
+    expect(html.indexOf(shellCssHref)).toBeGreaterThan(html.indexOf('/@vite/client'))
+    expect(html.indexOf(shellCssHref)).toBeLessThan(html.indexOf(tailwindHref))
+  })
+
   it('整项目预览 HTML 应沿用 Runtime 公开基址加载 Vite 模块', () => {
     const context: RuntimePreviewContext = {
       artifactId: 'artifact-project',
@@ -390,6 +424,13 @@ describe('runtime saas preview 服务令牌可恢复', () => {
       jwksUrl: 'https://backend.example.com/.well-known/jwks.json',
       previewAudience: 'runtime-preview',
       backendApiBaseUrl: 'http://backend:8000',
+      loadPreviewShellCss: async () => ({
+        hash: 'test00000001',
+        fileName: 'preview-shell.test00000001.css',
+        hrefPath: '/__preview-shell/preview-shell.test00000001.css',
+        css: ':root{--tw-font-size-base:16px}',
+        rawBytes: 31,
+      }),
     })
   }
 
@@ -754,5 +795,67 @@ describe('runtime saas preview 服务令牌可恢复', () => {
 
     // 计算缓存身份是 artifact + 内容，不含 token：换票后命中同一 manifest 缓存
     expect(manifestFetchCount.value).toBe(1)
+  })
+
+  it('预览壳 CSS 中间件对精确哈希返回 200+immutable，对失配哈希返回 404+no-store', async () => {
+    const loadPreviewShellCss = vi.fn().mockResolvedValue({
+      hash: '123456abcdef',
+      fileName: 'preview-shell.123456abcdef.css',
+      hrefPath: '/__preview-shell/preview-shell.123456abcdef.css',
+      css: ':root{--tw-font-size-base:16px}',
+      rawBytes: 31,
+    })
+
+    const plugin = runtimeSaaSPreview({
+      jwksUrl: 'https://backend.example.com/.well-known/jwks.json',
+      previewAudience: 'runtime-preview',
+      backendApiBaseUrl: 'http://backend:8000',
+      loadPreviewShellCss,
+    })
+    const configResolved = plugin.configResolved as ((config: { root: string; base: string }) => void) | undefined
+    configResolved?.({ root: process.cwd(), base: '/' })
+
+    let middleware: ((req: { method?: string; url?: string; headers?: Record<string, string> }, res: { statusCode: number; setHeader: (n: string, v: string) => void; end: (b?: string) => void }, next: () => void) => Promise<void>) | undefined
+    const configureServer = plugin.configureServer as ((server: { middlewares: { use: (fn: NonNullable<typeof middleware>) => void } }) => void) | undefined
+    configureServer?.({
+      middlewares: {
+        use(fn) {
+          middleware = fn
+        },
+      },
+    })
+    expect(middleware).toBeTypeOf('function')
+
+    const invokeMiddleware = async (method: string, url: string) => {
+      const headers: Record<string, string> = {}
+      let endedBody: string | undefined
+      const res = {
+        statusCode: 200,
+        setHeader(name: string, value: string) {
+          headers[name.toLowerCase()] = value
+        },
+        end(body?: string) {
+          endedBody = body
+        },
+      }
+      const next = vi.fn()
+      await middleware!({ method, url, headers: {} }, res, next)
+      return { statusCode: res.statusCode, headers, body: endedBody, next }
+    }
+
+    const hit = await invokeMiddleware('GET', '/__preview-shell/preview-shell.123456abcdef.css')
+    expect(hit.statusCode).toBe(200)
+    expect(hit.headers['content-type']).toBe('text/css; charset=utf-8')
+    expect(hit.headers['cache-control']).toBe('public, max-age=31536000, immutable')
+    expect(hit.body).toBe(':root{--tw-font-size-base:16px}')
+
+    const headHit = await invokeMiddleware('HEAD', '/__preview-shell/preview-shell.123456abcdef.css')
+    expect(headHit.statusCode).toBe(200)
+    expect(headHit.body).toBeUndefined()
+
+    const miss = await invokeMiddleware('GET', '/__preview-shell/preview-shell.stale0000000.css')
+    expect(miss.statusCode).toBe(404)
+    expect(miss.headers['cache-control']).toBe('no-store')
+    expect(loadPreviewShellCss).toHaveBeenCalledTimes(1)
   })
 })

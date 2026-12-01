@@ -28,6 +28,7 @@ const RUNTIME_PLATFORM_EXACT_PATHS = new Set([
   RUNTIME_SNAPDOM_RESOURCE_PROXY_PATH,
 ])
 const RUNTIME_PLATFORM_PATH_PREFIXES = [
+  '/__preview-shell/',
   '/__runtime_internal/',
   '/@',
   '/src/',

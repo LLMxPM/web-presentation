@@ -28,8 +28,6 @@ import {
 } from './core/utils/render-ready'
 import { installRuntimeClientLogger, reportRuntimeClientError } from './core/utils/client-logger'
 
-import './styles/global.css'
-
 /**
  * 写入编辑器截图使用的运行时就绪标记。
  * @param ready 当前预览是否已稳定可截图
@@ -86,6 +84,9 @@ async function initializeApp(): Promise<void> {
   import.meta.hot?.dispose(disposePreviewSceneBridge)
 
   try {
+    if (typeof document === 'undefined' || !document.querySelector('link[data-runtime-shell-css]')) {
+      await import('./styles/global.css')
+    }
     await initializeConfig()
     initializeRuntimeFontRegistry()
     await loadThemeConfigs()

@@ -81,6 +81,7 @@ describe('runtime standalone preview gate', () => {
   it('关闭时放行平台预览、内部工具、诊断与 Vite 资源路径', () => {
     const allowedUrls = [
       '/__preview',
+      '/__preview-shell/preview-shell.abc123def456.css',
       '/__preview-tailwind.css',
       '/__runtime-snapdom-resource-proxy?artifactId=artifact-1&token=token&url=https%3A%2F%2Fexample.com%2Fasset.png',
       '/__runtime_internal/v1/visual-edit/analyze',
@@ -105,6 +106,7 @@ describe('runtime standalone preview gate', () => {
   it('关闭时应放行带 Runtime 挂载前缀的平台资源路径', () => {
     const allowedUrls = [
       '/runtime/__preview',
+      '/runtime/__preview-shell/preview-shell.abc123def456.css',
       '/runtime/__preview-tailwind.css',
       '/runtime/__runtime-snapdom-resource-proxy?artifactId=artifact-1&token=token&url=https%3A%2F%2Fexample.com%2Fasset.png',
       '/runtime/__runtime_internal/v1/visual-edit/analyze',

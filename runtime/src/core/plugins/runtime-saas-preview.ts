@@ -16,6 +16,13 @@ import {
   normalizePreviewTailwindEndpointPath,
 } from '../tailwind/preview-tailwind'
 import {
+  PREVIEW_SHELL_CSS_PREFIX,
+  buildPreviewShellStylesheetHref,
+  compilePreviewShellCss,
+  loadPrebuiltPreviewShellCss,
+  type PreviewShellCssAsset,
+} from '../tailwind/preview-shell-css.mjs'
+import {
   buildRemoteModuleId,
   attachRemoteModulePreviewToken,
   isPreviewEntryModuleRequest,
@@ -83,6 +90,7 @@ interface RuntimeSaaSPreviewOptions {
   backendApiBaseUrl?: string
   jwksTimeoutMs?: number
   backendRequestTimeoutMs?: number
+  loadPreviewShellCss?: () => Promise<PreviewShellCssAsset>
 }
 
 interface PreviewTokenClaims extends JWTPayload {
@@ -152,6 +160,36 @@ export default function runtimeSaaSPreview(options: RuntimeSaaSPreviewOptions = 
   let basePath = ''
   let assetBase = ''
   let runtimeRoot = ''
+  let cachedShellCssAsset: PreviewShellCssAsset | null = null
+  let inflightShellCssPromise: Promise<PreviewShellCssAsset> | null = null
+
+  /** 解析并缓存预览壳压缩 CSS：优先读取构建期磁盘产物，缺失时退回内存编译一次。 */
+  async function resolvePreviewShellCss(): Promise<PreviewShellCssAsset> {
+    if (cachedShellCssAsset) {
+      return cachedShellCssAsset
+    }
+    if (inflightShellCssPromise) {
+      return inflightShellCssPromise
+    }
+    inflightShellCssPromise = (async () => {
+      if (options.loadPreviewShellCss) {
+        const asset = await options.loadPreviewShellCss()
+        cachedShellCssAsset = asset
+        return asset
+      }
+      const prebuilt = runtimeRoot ? loadPrebuiltPreviewShellCss(runtimeRoot) : null
+      if (prebuilt) {
+        cachedShellCssAsset = prebuilt
+        return prebuilt
+      }
+      const compiled = await compilePreviewShellCss({ runtimeRoot: runtimeRoot || process.cwd() })
+      cachedShellCssAsset = compiled
+      return compiled
+    })().finally(() => {
+      inflightShellCssPromise = null
+    })
+    return inflightShellCssPromise
+  }
 
   /** 只使用本次模块 ID 携带的票据恢复访问；缓存不能替代验签或 artifact 归属校验。 */
   async function accessRemoteArtifact(artifactId: string, previewToken: string) {
@@ -209,6 +247,19 @@ export default function runtimeSaaSPreview(options: RuntimeSaaSPreviewOptions = 
       assetBase = resolvedConfig.server?.origin ? resolvedConfig.server.origin + basePath : basePath
     },
 
+    handleHotUpdate(ctx) {
+      const normalized = ctx.file.replace(/\\/g, '/')
+      if (
+        normalized.endsWith('/src/styles/global.css')
+        || normalized.endsWith('/tailwind.config.js')
+        || normalized.endsWith('/src/core/tailwind/runtime-safelist.js')
+        || normalized.endsWith('/src/core/tailwind/runtime-tailwind-theme.js')
+        || normalized.endsWith('/src/core/tailwind/preview-shell-css.mjs')
+      ) {
+        cachedShellCssAsset = null
+      }
+    },
+
     configureServer(server: ViteDevServer) {
       server.middlewares.use(async (req, res, next) => {
         const rawUrl = req.url || ''
@@ -233,7 +284,36 @@ export default function runtimeSaaSPreview(options: RuntimeSaaSPreviewOptions = 
             return sendPreviewError(res, error)
           }
         }
-        if (getPathname(strippedUrl) === RUNTIME_SNAPDOM_RESOURCE_PROXY_PATH) {
+        const requestPathname = getPathname(strippedUrl)
+        if (requestPathname.startsWith(PREVIEW_SHELL_CSS_PREFIX)) {
+          try {
+            if (req.method && req.method !== 'GET' && req.method !== 'HEAD') {
+              res.statusCode = 405
+              res.setHeader('Content-Type', 'text/plain; charset=utf-8')
+              res.setHeader('Cache-Control', 'no-store')
+              res.end('Method Not Allowed')
+              return
+            }
+            const shellCssAsset = await resolvePreviewShellCss()
+            if (requestPathname !== shellCssAsset.hrefPath) {
+              res.statusCode = 404
+              res.setHeader('Content-Type', 'text/plain; charset=utf-8')
+              res.setHeader('Cache-Control', 'no-store')
+              res.end('Preview shell stylesheet not found')
+              return
+            }
+            res.statusCode = 200
+            res.setHeader('Content-Type', 'text/css; charset=utf-8')
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+            res.setHeader('X-Runtime-Version-Fingerprint', formatRuntimeVersionFingerprint())
+            res.end(req.method === 'HEAD' ? undefined : shellCssAsset.css)
+            return
+          } catch (error) {
+            return sendPreviewError(res, error)
+          }
+        }
+
+        if (requestPathname === RUNTIME_SNAPDOM_RESOURCE_PROXY_PATH) {
           return handleSnapdomResourceProxyRequest(req, res, {
             strippedUrl,
             jwksUrl: options.jwksUrl || process.env.RUNTIME_PREVIEW_JWKS_URL || '',
@@ -316,9 +396,10 @@ export default function runtimeSaaSPreview(options: RuntimeSaaSPreviewOptions = 
             requestTimeoutMs: backendRequestTimeoutMs,
           })
 
-          const [manifest, configBundle] = await Promise.all([
+          const [manifest, configBundle, shellCssAsset] = await Promise.all([
             fetchArtifactManifest(verified.publicContext.artifactId, backendClient, manifestCache, caches),
             backendClient.fetchConfigBundle(verified.publicContext.artifactId),
+            resolvePreviewShellCss(),
           ])
 
           assertManifestMatchesContext(manifest, verified.publicContext)
@@ -333,6 +414,7 @@ export default function runtimeSaaSPreview(options: RuntimeSaaSPreviewOptions = 
             publicContext: verified.publicContext,
             previewToken,
             previewTailwindPath,
+            previewShellCssPath: shellCssAsset.hrefPath,
             configBundle: {
               ...configBundle,
               manifest,
@@ -1376,11 +1458,15 @@ export function buildPreviewHtml(params: {
   publicContext: RuntimePreviewContext
   previewToken: string
   previewTailwindPath?: string
+  previewShellCssPath?: string
   configBundle: RuntimePreloadedConfigBundle
 }): string {
   const versionBase = withRuntimeVersionBase(params.assetBase)
   const viteClientPath = `${versionBase}/@vite/client`
   const mainEntryPath = `${versionBase}/src/main.ts`
+  const previewShellCssTag = params.previewShellCssPath
+    ? `\n    <link rel="stylesheet" data-runtime-shell-css href="${buildPreviewShellStylesheetHref(versionBase, params.previewShellCssPath)}" />`
+    : ''
   const previewTailwindHref = buildPreviewTailwindStylesheetHref({
     assetBase: versionBase,
     artifactId: params.publicContext.artifactId,
@@ -1408,7 +1494,7 @@ export function buildPreviewHtml(params: {
       window.__RUNTIME_PRELOADED_CONFIG__ = ${serializedConfig};
       window.__RUNTIME_PUBLIC_BASE_URL__ = ${serializedRuntimePublicBaseUrl};
     </script>
-    <script type="module" src="${viteClientPath}"></script>
+    <script type="module" src="${viteClientPath}"></script>${previewShellCssTag}
     <link rel="stylesheet" href="${previewTailwindHref}" />
     <script type="module" src="${mainEntryPath}"></script>
   </head>

@@ -39,6 +39,7 @@ describe('preview cold start probe helpers', () => {
   it('classifyWaterfallRequest 应准确归类 YAML、全局样式、预览 Tailwind、导出库与入口/非入口页面', () => {
     expect(classifyWaterfallRequest('https://host/__v/1/node_modules/.vite/deps/yaml.js?v=123', 'text/javascript')).toBe('yaml')
     expect(classifyWaterfallRequest('https://host/__v/1/src/styles/global.css?import', 'text/javascript')).toBe('global-css')
+    expect(classifyWaterfallRequest('https://host/__v/1/__preview-shell/preview-shell.abc123def456.css', 'text/css')).toBe('preview-shell-css')
     expect(classifyWaterfallRequest('https://host/__v/1/__preview-tailwind.css?artifactId=1&token=t', 'text/css')).toBe('preview-tailwind')
     expect(classifyWaterfallRequest('https://host/__v/1/src/runtime-shell/export/ExportDialog.vue', 'text/javascript')).toBe('export')
     expect(classifyWaterfallRequest('https://host/__v/1/node_modules/.vite/deps/pptxgenjs.js?v=123', 'text/javascript')).toBe('export')

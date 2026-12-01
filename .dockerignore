@@ -23,6 +23,7 @@
 **/.npm/
 **/dist/
 **/.vite/
+**/.preview-shell-css/
 **/*.tsbuildinfo
 
 *.log
