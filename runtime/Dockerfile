@@ -32,9 +32,11 @@ ENV RUNTIME_RELEASE_ID_REQUIRED=true
 # deploy 产出可独立拷贝的 node_modules，避免 workspace 符号链接失效
 RUN node runtime/scripts/write-runtime-build-id.mjs \
     && node runtime/scripts/build-preview-shell-css.mjs \
+    && node runtime/scripts/build-preview-shell.mjs \
     && pnpm --filter web-runtime-vue deploy --legacy --prod /app/runtime-dist \
     && cp /app/runtime/.runtime-build-id /app/runtime-dist/.runtime-build-id \
     && cp -r /app/runtime/.preview-shell-css /app/runtime-dist/.preview-shell-css \
+    && cp -r /app/runtime/.preview-shell-dist /app/runtime-dist/.preview-shell-dist \
     && mv /app/runtime-dist /opt/runtime \
     && rm -rf /app/runtime /app/editor /app/node_modules /app/package.json /app/pnpm-lock.yaml /app/pnpm-workspace.yaml
 

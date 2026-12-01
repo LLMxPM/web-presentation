@@ -2,6 +2,7 @@
  * 文件用途：提供无状态预览入口、PreviewContextToken 验签、artifact 预加载与远程虚拟模块解析能力。
  */
 
+import { readFile } from 'node:fs/promises'
 import { posix } from 'path'
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose'
 import type { Plugin, ViteDevServer } from 'vite'
@@ -78,6 +79,13 @@ import { assertRuntimeVersion, withRuntimeVersionBase } from './runtime-version-
 import { prepareRemoteSfcSubrequest } from './runtime-remote-sfc'
 import { stripRuntimeRequestBase as stripBasePath } from './runtime-request-path'
 import { buildPreviewErrorDocument } from './runtime-preview-error-page'
+import {
+  PREVIEW_SHELL_BUNDLE_PREFIX,
+  isPreviewShellBundleEnabled,
+  loadPrebuiltPreviewShellBundle,
+  rewritePrebundledRemoteModuleCode,
+  type PreviewShellBundle,
+} from './preview-shell-bundle.mjs'
 
 interface RuntimeSaaSPreviewOptions {
   previewPath?: string
@@ -91,6 +99,7 @@ interface RuntimeSaaSPreviewOptions {
   jwksTimeoutMs?: number
   backendRequestTimeoutMs?: number
   loadPreviewShellCss?: () => Promise<PreviewShellCssAsset>
+  loadPreviewShellBundle?: () => PreviewShellBundle | null
 }
 
 interface PreviewTokenClaims extends JWTPayload {
@@ -123,6 +132,7 @@ const DEFAULT_PREVIEW_AUDIENCE = 'runtime-preview'
 const DEFAULT_JWKS_TIMEOUT_MS = 5000
 const DEFAULT_BACKEND_REQUEST_TIMEOUT_MS = 10000
 const DISALLOWED_REMOTE_IMPORT_PREFIX = '\0runtime-preview-disallowed:'
+const PREVIEW_CACHE_IDENTITY_PREBUNDLE = 'prebundle-eligible'
 
 /**
  * 无状态 SaaS 预览插件：
@@ -148,12 +158,14 @@ export default function runtimeSaaSPreview(options: RuntimeSaaSPreviewOptions = 
   const serviceTokenCache: ServiceTokenCache = new PreviewBoundedCache<ServiceTokenCacheEntry>()
   const tailwindCssCache = new PreviewBoundedCache<string>()
   const kitGateCache = new PreviewBoundedCache<RuntimeKitImportGate>()
+  const artifactPrebundleEligibilityCache = new PreviewBoundedCache<boolean>()
   const caches: PreviewCacheBundle = {
     manifestCache,
     previewTokenCache,
     serviceTokenCache,
     tailwindCssCache,
     kitGateCache,
+    artifactPrebundleEligibilityCache,
   }
   const jwksTimeoutMs = normalizePositiveInteger(options.jwksTimeoutMs, DEFAULT_JWKS_TIMEOUT_MS)
   const backendRequestTimeoutMs = normalizePositiveInteger(options.backendRequestTimeoutMs, DEFAULT_BACKEND_REQUEST_TIMEOUT_MS)
@@ -162,6 +174,7 @@ export default function runtimeSaaSPreview(options: RuntimeSaaSPreviewOptions = 
   let runtimeRoot = ''
   let cachedShellCssAsset: PreviewShellCssAsset | null = null
   let inflightShellCssPromise: Promise<PreviewShellCssAsset> | null = null
+  let cachedShellBundle: PreviewShellBundle | null | undefined
 
   /** 解析并缓存预览壳压缩 CSS：优先读取构建期磁盘产物，缺失时退回内存编译一次。 */
   async function resolvePreviewShellCss(): Promise<PreviewShellCssAsset> {
@@ -232,7 +245,64 @@ export default function runtimeSaaSPreview(options: RuntimeSaaSPreviewOptions = 
     assertManifestMatchesContext(manifest, verified.publicContext)
     const gate = createRuntimeKitGateFromModuleResolver(bundle.module_resolver, runtimeRoot)
     kitGateCache.set(cacheKey, gate, { artifactId })
+    const prebundleKey = buildPreviewCacheKey(artifactId, PREVIEW_CACHE_IDENTITY_PREBUNDLE)
+    if (artifactPrebundleEligibilityCache.get(prebundleKey) === undefined) {
+      artifactPrebundleEligibilityCache.set(
+        prebundleKey,
+        isPrebundleEligiblePreview(verified.publicContext, manifest),
+        { artifactId },
+      )
+    }
     return gate
+  }
+
+  /** 解析并缓存生产预打包预览壳；环境变量关闭、缺失或校验失败时返回 null。 */
+  function resolvePreviewShellBundle(): PreviewShellBundle | null {
+    if (!isPreviewShellBundleEnabled()) {
+      return null
+    }
+    if (cachedShellBundle !== undefined) {
+      return cachedShellBundle
+    }
+    if (options.loadPreviewShellBundle) {
+      cachedShellBundle = options.loadPreviewShellBundle()
+      return cachedShellBundle
+    }
+    cachedShellBundle = runtimeRoot
+      ? loadPrebuiltPreviewShellBundle(runtimeRoot, formatRuntimeVersionFingerprint())
+      : null
+    return cachedShellBundle
+  }
+
+  /** 判断并缓存当前 artifact 是否适用预打包壳，冷副本首击远程模块时结合 manifest 复核。 */
+  async function resolveRemotePrebundleBundle(
+    artifactId: string,
+    previewToken: string,
+    publicContextHint?: RuntimePreviewContext,
+  ): Promise<PreviewShellBundle | null> {
+    const bundle = resolvePreviewShellBundle()
+    if (!bundle) {
+      return null
+    }
+    const cacheKey = buildPreviewCacheKey(artifactId, PREVIEW_CACHE_IDENTITY_PREBUNDLE)
+    const cached = artifactPrebundleEligibilityCache.get(cacheKey)
+    if (cached !== undefined) {
+      return cached ? bundle : null
+    }
+    if (publicContextHint && !isPrebundleEligiblePreview(publicContextHint)) {
+      artifactPrebundleEligibilityCache.set(cacheKey, false, { artifactId })
+      return null
+    }
+    const { verified, backendClient } = await accessRemoteArtifact(artifactId, previewToken)
+    if (!isPrebundleEligiblePreview(verified.publicContext)) {
+      artifactPrebundleEligibilityCache.set(cacheKey, false, { artifactId })
+      return null
+    }
+    const manifest = await fetchArtifactManifest(artifactId, backendClient, manifestCache, caches)
+    assertManifestMatchesContext(manifest, verified.publicContext)
+    const eligible = isPrebundleEligiblePreview(verified.publicContext, manifest)
+    artifactPrebundleEligibilityCache.set(cacheKey, eligible, { artifactId })
+    return eligible ? bundle : null
   }
 
   return {
@@ -279,12 +349,75 @@ export default function runtimeSaaSPreview(options: RuntimeSaaSPreviewOptions = 
             if (verified.publicContext.artifactId !== remote.artifactId) {
               throw new PreviewGatewayError(403, 'ARTIFACT_MISMATCH', '预览票据与模块 artifact 不一致。')
             }
+            const prebundle = await resolveRemotePrebundleBundle(
+              remote.artifactId,
+              remote.previewToken,
+              verified.publicContext,
+            )
             await prepareRemoteSfcSubrequest(server, strippedUrl)
+            if (prebundle) {
+              if (req.method && req.method !== 'GET' && req.method !== 'HEAD') {
+                res.statusCode = 405
+                res.setHeader('Content-Type', 'text/plain; charset=utf-8')
+                res.setHeader('Cache-Control', 'no-store')
+                res.end('Method Not Allowed')
+                return
+              }
+              const transformed = await server.transformRequest(strippedUrl)
+              if (!transformed) {
+                res.statusCode = 404
+                res.setHeader('Content-Type', 'text/plain; charset=utf-8')
+                res.setHeader('Cache-Control', 'no-store')
+                res.end('Remote preview module not found')
+                return
+              }
+              const rewritten = rewritePrebundledRemoteModuleCode(transformed.code, {
+                basePath,
+                sfcRuntimePath: `${PREVIEW_SHELL_BUNDLE_PREFIX}${prebundle.sharedEntries.sfcRuntime}`,
+              })
+              res.statusCode = 200
+              res.setHeader('Content-Type', 'text/javascript; charset=utf-8')
+              res.setHeader('Cache-Control', 'no-store')
+              res.setHeader('X-Runtime-Version-Fingerprint', formatRuntimeVersionFingerprint())
+              res.end(req.method === 'HEAD' ? undefined : rewritten)
+              return
+            }
           } catch (error) {
             return sendPreviewError(res, error)
           }
         }
         const requestPathname = getPathname(strippedUrl)
+        // 优先匹配 `/__preview-shell/bundle/`，避免被前缀相同的 PREVIEW_SHELL_CSS_PREFIX 拦截
+        if (requestPathname.startsWith(PREVIEW_SHELL_BUNDLE_PREFIX)) {
+          try {
+            if (req.method && req.method !== 'GET' && req.method !== 'HEAD') {
+              res.statusCode = 405
+              res.setHeader('Content-Type', 'text/plain; charset=utf-8')
+              res.setHeader('Cache-Control', 'no-store')
+              res.end('Method Not Allowed')
+              return
+            }
+            const shellBundle = resolvePreviewShellBundle()
+            const relativePath = requestPathname.slice(PREVIEW_SHELL_BUNDLE_PREFIX.length)
+            const fileEntry = shellBundle?.fileMap.get(relativePath)
+            if (!fileEntry) {
+              res.statusCode = 404
+              res.setHeader('Content-Type', 'text/plain; charset=utf-8')
+              res.setHeader('Cache-Control', 'no-store')
+              res.end('Preview shell bundle asset not found')
+              return
+            }
+            const body = req.method === 'HEAD' ? undefined : await readFile(fileEntry.absPath)
+            res.statusCode = 200
+            res.setHeader('Content-Type', fileEntry.contentType)
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+            res.setHeader('X-Runtime-Version-Fingerprint', formatRuntimeVersionFingerprint())
+            res.end(body)
+            return
+          } catch (error) {
+            return sendPreviewError(res, error)
+          }
+        }
         if (requestPathname.startsWith(PREVIEW_SHELL_CSS_PREFIX)) {
           try {
             if (req.method && req.method !== 'GET' && req.method !== 'HEAD') {
@@ -408,6 +541,13 @@ export default function runtimeSaaSPreview(options: RuntimeSaaSPreviewOptions = 
             createRuntimeKitGateFromModuleResolver(configBundle.module_resolver, runtimeRoot),
             { artifactId: verified.publicContext.artifactId },
           )
+          const prebundleEligible = isPrebundleEligiblePreview(verified.publicContext, manifest)
+          artifactPrebundleEligibilityCache.set(
+            buildPreviewCacheKey(verified.publicContext.artifactId, PREVIEW_CACHE_IDENTITY_PREBUNDLE),
+            prebundleEligible,
+            { artifactId: verified.publicContext.artifactId },
+          )
+          const shellBundle = prebundleEligible ? resolvePreviewShellBundle() : null
 
           sendHtml(res, buildPreviewHtml({
             assetBase: resolvedAssetBase,
@@ -415,6 +555,7 @@ export default function runtimeSaaSPreview(options: RuntimeSaaSPreviewOptions = 
             previewToken,
             previewTailwindPath,
             previewShellCssPath: shellCssAsset.hrefPath,
+            previewShellBundle: shellBundle,
             configBundle: {
               ...configBundle,
               manifest,
@@ -491,8 +632,45 @@ export default function runtimeSaaSPreview(options: RuntimeSaaSPreviewOptions = 
       const kitPath = normalizeRuntimeKitImportPath(source, runtimeRoot, importerInfo.modulePath)
       if (kitPath || normalizeRuntimeLocalModulePath(source, runtimeRoot, importerInfo.modulePath)) {
         const gate = await resolveArtifactKitGate(importerInfo.artifactId, importerInfo.previewToken || '')
-        assertRuntimeKitImportAllowed(source, gate, importerInfo.modulePath)
-        if (kitPath) return null
+        let allowedKitPath: string
+        try {
+          allowedKitPath = assertRuntimeKitImportAllowed(source, gate, importerInfo.modulePath)
+        } catch (error) {
+          if ((error as { code?: string } | null)?.code === 'RUNTIME_LOCAL_IMPORT_FORBIDDEN') {
+            throw new PreviewGatewayError(
+              403,
+              'RUNTIME_LOCAL_IMPORT_FORBIDDEN',
+              error instanceof Error ? error.message : '禁止导入未开放的 Runtime 本地模块。',
+            )
+          }
+          throw error
+        }
+        if (kitPath) {
+          const bundle = await resolveRemotePrebundleBundle(importerInfo.artifactId, importerInfo.previewToken || '')
+          const mappedKitFile = bundle?.kitEntries?.[allowedKitPath]
+          if (mappedKitFile) {
+            return {
+              id: `${PREVIEW_SHELL_BUNDLE_PREFIX}${mappedKitFile}`,
+              external: true,
+            }
+          }
+          return null
+        }
+      }
+
+      if (source === 'vue' || source === 'vue-router' || source === '\0plugin-vue:export-helper') {
+        const bundle = await resolveRemotePrebundleBundle(importerInfo.artifactId, importerInfo.previewToken || '')
+        if (bundle) {
+          const mappedFile = source === 'vue'
+            ? bundle.sharedEntries.vue
+            : source === 'vue-router'
+              ? bundle.sharedEntries.vueRouter
+              : bundle.sharedEntries.sfcRuntime
+          return {
+            id: `${PREVIEW_SHELL_BUNDLE_PREFIX}${mappedFile}`,
+            external: true,
+          }
+        }
       }
 
       const resolveResult = resolveRemoteModuleImport(source, importerInfo.modulePath)
@@ -692,6 +870,7 @@ function invalidateArtifactCaches(
   caches.serviceTokenCache.invalidateArtifact(artifactId)
   caches.tailwindCssCache.invalidateArtifact(artifactId)
   caches.kitGateCache.invalidateArtifact(artifactId)
+  caches.artifactPrebundleEligibilityCache.invalidateArtifact(artifactId)
 }
 
 /**
@@ -703,6 +882,23 @@ interface PreviewCacheBundle {
   serviceTokenCache: ServiceTokenCache
   tailwindCssCache: PreviewBoundedCache<string>
   kitGateCache: PreviewBoundedCache<RuntimeKitImportGate>
+  artifactPrebundleEligibilityCache: PreviewBoundedCache<boolean>
+}
+
+/**
+ * 判断当前预览上下文是否符合生产预打包预览壳启用条件（阶段 3 首期仅限非可视化编辑的项目预览）。
+ * @param publicContext 已验签的公开预览上下文
+ * @param manifest artifact 清单（可选）
+ * @returns 是否启用预打包生产预览壳
+ */
+function isPrebundleEligiblePreview(
+  publicContext: RuntimePreviewContext,
+  manifest?: RuntimePreviewArtifactManifest,
+): boolean {
+  return (
+    publicContext.previewKind === 'project'
+    && manifest?.artifact_kind !== 'page_visual_edit_preview'
+  )
 }
 
 /**
@@ -1459,6 +1655,7 @@ export function buildPreviewHtml(params: {
   previewToken: string
   previewTailwindPath?: string
   previewShellCssPath?: string
+  previewShellBundle?: Pick<PreviewShellBundle, 'entryFile' | 'entryPreloadFiles' | 'entryCssFiles'> | null
   configBundle: RuntimePreloadedConfigBundle
 }): string {
   const versionBase = withRuntimeVersionBase(params.assetBase)
@@ -1477,6 +1674,25 @@ export function buildPreviewHtml(params: {
   const serializedToken = serializeForInlineScript(params.previewToken)
   const serializedConfig = serializeForInlineScript(params.configBundle)
   const serializedRuntimePublicBaseUrl = serializeForInlineScript(versionBase)
+  const shellBundle = params.previewShellBundle || null
+
+  const runtimeScriptsAndStyles = shellBundle
+    ? (() => {
+        const bundleCssTags = shellBundle.entryCssFiles
+          .map(file => `\n    <link rel="stylesheet" data-runtime-shell-bundle-css href="${versionBase}${PREVIEW_SHELL_BUNDLE_PREFIX}${file}" />`)
+          .join('')
+        const preloadTags = shellBundle.entryPreloadFiles
+          .map(file => `\n    <link rel="modulepreload" href="${versionBase}${PREVIEW_SHELL_BUNDLE_PREFIX}${file}" />`)
+          .join('')
+        const bundleEntryHref = `${versionBase}${PREVIEW_SHELL_BUNDLE_PREFIX}${shellBundle.entryFile}`
+        return `${previewShellCssTag}${bundleCssTags}
+    <link rel="stylesheet" href="${previewTailwindHref}" />${preloadTags}
+    <script type="module" src="${bundleEntryHref}"></script>`
+      })()
+    : `
+    <script type="module" src="${viteClientPath}"></script>${previewShellCssTag}
+    <link rel="stylesheet" href="${previewTailwindHref}" />
+    <script type="module" src="${mainEntryPath}"></script>`
 
   return `<!doctype html>
 <html lang="zh-CN">
@@ -1493,10 +1709,7 @@ export function buildPreviewHtml(params: {
       window.__RUNTIME_PREVIEW_TOKEN__ = ${serializedToken};
       window.__RUNTIME_PRELOADED_CONFIG__ = ${serializedConfig};
       window.__RUNTIME_PUBLIC_BASE_URL__ = ${serializedRuntimePublicBaseUrl};
-    </script>
-    <script type="module" src="${viteClientPath}"></script>${previewShellCssTag}
-    <link rel="stylesheet" href="${previewTailwindHref}" />
-    <script type="module" src="${mainEntryPath}"></script>
+    </script>${runtimeScriptsAndStyles}
   </head>
   <body>
     <div id="app"></div>

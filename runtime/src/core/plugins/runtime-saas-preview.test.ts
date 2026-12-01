@@ -2,6 +2,9 @@
  * 文件用途：验证 SaaS 预览入口的资源基址选择、内联 JSON 安全序列化，以及服务令牌换票恢复能力。
  */
 
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { RuntimePreviewArtifactManifest, RuntimePreviewContext } from '../shared/runtime-preview'
@@ -857,5 +860,148 @@ describe('runtime saas preview 服务令牌可恢复', () => {
     expect(miss.statusCode).toBe(404)
     expect(miss.headers['cache-control']).toBe('no-store')
     expect(loadPreviewShellCss).toHaveBeenCalledTimes(1)
+  })
+
+  it('注入预打包壳时 buildPreviewHtml 应省略 /@vite/client、按三层顺序加载样式并输出 modulepreload', () => {
+    const context: RuntimePreviewContext = {
+      artifactId: 'artifact-prebundle',
+      tenantId: 'tenant_1',
+      previewKind: 'project',
+      scopeType: 'project',
+      workspaceId: '1',
+      projectId: '2',
+      entryDescriptor: { entry_type: 'route', route: '/welcome' },
+      assetBaseUrl: 'https://backend.example.com/assets/1',
+      traceId: 'req-prebundle',
+    }
+    const html = buildPreviewHtml({
+      assetBase: 'https://runtime.example.com',
+      publicContext: context,
+      previewToken: 'preview-token',
+      previewShellCssPath: '/__preview-shell/preview-shell.deadbeef1234.css',
+      previewShellBundle: {
+        entryFile: 'assets/shell-entry-aaa.js',
+        entryPreloadFiles: ['assets/vendor-vue-bbb.js', 'assets/shell-core-ccc.js'],
+        entryCssFiles: ['assets/style-ddd.css'],
+      },
+      configBundle: {},
+    })
+
+    const versionBase = withRuntimeVersionBase('https://runtime.example.com')
+    const shellCssHref = `${versionBase}/__preview-shell/preview-shell.deadbeef1234.css`
+    const bundleCssHref = `${versionBase}/__preview-shell/bundle/assets/style-ddd.css`
+    const tailwindHref = buildPreviewTailwindStylesheetHref({
+      assetBase: versionBase,
+      artifactId: 'artifact-prebundle',
+      previewToken: 'preview-token',
+    })
+    const vendorPreloadHref = `${versionBase}/__preview-shell/bundle/assets/vendor-vue-bbb.js`
+    const corePreloadHref = `${versionBase}/__preview-shell/bundle/assets/shell-core-ccc.js`
+    const entryHref = `${versionBase}/__preview-shell/bundle/assets/shell-entry-aaa.js`
+
+    expect(html).not.toContain('/@vite/client')
+    expect(html).not.toContain('/src/main.ts')
+    expect(html).toContain(`<link rel="stylesheet" data-runtime-shell-css href="${shellCssHref}" />`)
+    expect(html).toContain(`<link rel="stylesheet" data-runtime-shell-bundle-css href="${bundleCssHref}" />`)
+    expect(html.indexOf(shellCssHref)).toBeLessThan(html.indexOf(bundleCssHref))
+    expect(html.indexOf(bundleCssHref)).toBeLessThan(html.indexOf(tailwindHref))
+    expect(html).toContain(`<link rel="modulepreload" href="${vendorPreloadHref}" />`)
+    expect(html).toContain(`<link rel="modulepreload" href="${corePreloadHref}" />`)
+    expect(html).toContain(`<script type="module" src="${entryHref}"></script>`)
+  })
+
+  it('预打包壳静态中间件应准确返回文本与二进制资产，并拒绝未登记路径及非 GET 请求', async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), 'wp-bundle-mw-'))
+    try {
+      const jsAbsPath = join(tempDir, 'shell-entry.js')
+      const fontAbsPath = join(tempDir, 'font.woff2')
+      const binaryBytes = Buffer.from([0x77, 0x4f, 0x46, 0x32, 0x00, 0xff, 0x80, 0x10])
+      writeFileSync(jsAbsPath, 'console.log("ok")', 'utf8')
+      writeFileSync(fontAbsPath, binaryBytes)
+
+      const plugin = runtimeSaaSPreview({
+        jwksUrl: 'https://backend.example.com/.well-known/jwks.json',
+        previewAudience: 'runtime-preview',
+        backendApiBaseUrl: 'http://backend:8000',
+        loadPreviewShellBundle: () => ({
+          formatVersion: 1,
+          runtimeKitVersion: '1.0.0',
+          runtimeBuildId: 'dev',
+          runtimeVersionFingerprint: '1.0.0+dev',
+          entryFile: 'assets/shell-entry.js',
+          entryPreloadFiles: [],
+          entryCssFiles: [],
+          sharedEntries: {
+            vue: 'assets/shell-entry.js',
+            vueRouter: 'assets/shell-entry.js',
+            sfcRuntime: 'assets/shell-entry.js',
+          },
+          kitEntries: {},
+          files: {
+            'assets/shell-entry.js': { sha256: '0'.repeat(64), bytes: 17, contentType: 'text/javascript; charset=utf-8' },
+            'assets/font.woff2': { sha256: '0'.repeat(64), bytes: binaryBytes.length, contentType: 'font/woff2' },
+          },
+          fileMap: new Map([
+            ['assets/shell-entry.js', { relativePath: 'assets/shell-entry.js', absPath: jsAbsPath, sha256: '0'.repeat(64), bytes: 17, contentType: 'text/javascript; charset=utf-8' }],
+            ['assets/font.woff2', { relativePath: 'assets/font.woff2', absPath: fontAbsPath, sha256: '0'.repeat(64), bytes: binaryBytes.length, contentType: 'font/woff2' }],
+          ]),
+        }),
+      })
+      const configResolved = plugin.configResolved as ((config: { root: string; base: string }) => void) | undefined
+      configResolved?.({ root: process.cwd(), base: '/' })
+
+      let middleware: ((req: { method?: string; url?: string; headers?: Record<string, string> }, res: { statusCode: number; setHeader: (n: string, v: string) => void; end: (b?: string | Buffer) => void }, next: () => void) => Promise<void>) | undefined
+      const configureServer = plugin.configureServer as ((server: { middlewares: { use: (fn: NonNullable<typeof middleware>) => void } }) => void) | undefined
+      configureServer?.({
+        middlewares: {
+          use(fn) {
+            middleware = fn
+          },
+        },
+      })
+
+      const invoke = async (method: string, url: string) => {
+        const headers: Record<string, string> = {}
+        let body: string | Buffer | undefined
+        const res = {
+          statusCode: 200,
+          setHeader(name: string, value: string) {
+            headers[name.toLowerCase()] = value
+          },
+          end(chunk?: string | Buffer) {
+            body = chunk
+          },
+        }
+        const next = vi.fn()
+        await middleware!({ method, url, headers: {} }, res, next)
+        return { statusCode: res.statusCode, headers, body, next }
+      }
+
+      const jsRes = await invoke('GET', '/__preview-shell/bundle/assets/shell-entry.js')
+      expect(jsRes.statusCode).toBe(200)
+      expect(jsRes.headers['content-type']).toBe('text/javascript; charset=utf-8')
+      expect(jsRes.headers['cache-control']).toBe('public, max-age=31536000, immutable')
+      expect(Buffer.isBuffer(jsRes.body)).toBe(true)
+      expect(jsRes.body?.toString('utf8')).toBe('console.log("ok")')
+
+      const fontRes = await invoke('GET', '/__preview-shell/bundle/assets/font.woff2')
+      expect(fontRes.statusCode).toBe(200)
+      expect(fontRes.headers['content-type']).toBe('font/woff2')
+      expect(Buffer.compare(fontRes.body as Buffer, binaryBytes)).toBe(0)
+
+      const headRes = await invoke('HEAD', '/__preview-shell/bundle/assets/shell-entry.js')
+      expect(headRes.statusCode).toBe(200)
+      expect(headRes.body).toBeUndefined()
+
+      const missingRes = await invoke('GET', '/__preview-shell/bundle/../secret.txt')
+      expect(missingRes.statusCode).toBe(404)
+      expect(missingRes.headers['cache-control']).toBe('no-store')
+
+      const postRes = await invoke('POST', '/__preview-shell/bundle/assets/shell-entry.js')
+      expect(postRes.statusCode).toBe(405)
+      expect(postRes.headers['cache-control']).toBe('no-store')
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true })
+    }
   })
 })

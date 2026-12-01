@@ -82,6 +82,7 @@ describe('runtime standalone preview gate', () => {
     const allowedUrls = [
       '/__preview',
       '/__preview-shell/preview-shell.abc123def456.css',
+      '/__preview-shell/bundle/assets/shell-entry-abc123.js',
       '/__preview-tailwind.css',
       '/__runtime-snapdom-resource-proxy?artifactId=artifact-1&token=token&url=https%3A%2F%2Fexample.com%2Fasset.png',
       '/__runtime_internal/v1/visual-edit/analyze',
@@ -107,6 +108,7 @@ describe('runtime standalone preview gate', () => {
     const allowedUrls = [
       '/runtime/__preview',
       '/runtime/__preview-shell/preview-shell.abc123def456.css',
+      '/runtime/__preview-shell/bundle/assets/shell-entry-abc123.js',
       '/runtime/__preview-tailwind.css',
       '/runtime/__runtime-snapdom-resource-proxy?artifactId=artifact-1&token=token&url=https%3A%2F%2Fexample.com%2Fasset.png',
       '/runtime/__runtime_internal/v1/visual-edit/analyze',

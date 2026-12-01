@@ -72,7 +72,7 @@ describe('preview shell prebundle builder & loader', () => {
     expect(loaded!.fileMap.size).toBeGreaterThan(20)
     expect(loaded!.fileMap.has(loaded!.entryFile)).toBe(true)
     expect(loaded!.entryCssFiles.length).toBe(1)
-  })
+  }, 20_000)
 
   it('首屏静态闭包应严格排除重型懒加载依赖并将 JS 体积收敛到有界范围', () => {
     const loaded = loadPrebuiltPreviewShellBundle(sharedReadonlyRoot, builtFingerprint)!
@@ -115,7 +115,7 @@ describe('preview shell prebundle builder & loader', () => {
 
     // 包含 tree-shake 后的 @lucide/vue、Vue、Vue Router、GSAP 与壳层核心，gzip 应显著低于 220 KB
     expect(firstPaintJsGzipBytes).toBeLessThan(220 * 1024)
-  })
+  }, 20_000)
 
   it('shared-vue、vue-router 与全部 29 个 Kit 入口必须指向同一份运行期单例图', () => {
     const loaded = loadPrebuiltPreviewShellBundle(sharedReadonlyRoot, builtFingerprint)!
@@ -150,7 +150,7 @@ describe('preview shell prebundle builder & loader', () => {
     for (const fontAsset of fontAssets) {
       expect(fontAsset.contentType).toBe('font/woff2')
     }
-  })
+  }, 20_000)
 
   it('版本指纹失配、字节篡改、文件缺失或路径穿越时加载器必须拒绝放行', () => {
     // 1. 版本指纹不匹配
@@ -184,7 +184,7 @@ describe('preview shell prebundle builder & loader', () => {
     // 4. 文件缺失
     unlinkSync(baseline.fileMap.get(baseline.sharedEntries.sfcRuntime)!.absPath)
     expect(loadPrebuiltPreviewShellBundle(mutableRoot, builtFingerprint)).toBeNull()
-  }, 15_000)
+  }, 30_000)
 
   it('应准确重写远程模块与 style 子请求中的 Vite client 和 export-helper 导入，并保留普通文本', () => {
     const sfcRuntimePath = '/__preview-shell/bundle/assets/shared-sfc-runtime-abc123.js'

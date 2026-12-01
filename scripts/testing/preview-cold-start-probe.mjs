@@ -93,20 +93,34 @@ export function classifyWaterfallRequest(rawUrl, mimeType = '', entryModuleHint 
     .replace(/^\/+/, '')
     .toLowerCase()
 
-  if (/(?:^|\/)(?:deps\/)?yaml(?:\.js)?(?:$|\?)/.test(pathOnly) || /\/deps\/yaml\b/.test(rawLower)) {
+  if (
+    /(?:^|\/)(?:deps\/)?yaml(?:\.js)?(?:$|\?)/.test(pathOnly)
+    || /\/deps\/yaml\b/.test(rawLower)
+    || /\/lazy-yaml-[a-z0-9_-]+\.m?js\b/.test(pathOnly)
+  ) {
     return 'yaml'
   }
   if (pathOnly.includes('src/styles/global.css')) {
     return 'global-css'
   }
+  if (EXPORT_PATH_MARKERS.some(marker => pathOnly.includes(marker) || rawLower.includes(marker))) {
+    return 'export'
+  }
   if (pathOnly.includes('/__preview-shell/')) {
-    return 'preview-shell-css'
+    if (mimeLower.includes('css') || pathOnly.endsWith('.css')) {
+      return 'preview-shell-css'
+    }
+    if (
+      mimeLower.includes('javascript')
+      || mimeLower.includes('ecmascript')
+      || /\.(?:[cm]?js)(?:$|\?)/.test(rawLower)
+    ) {
+      return 'shell-js'
+    }
+    return 'other'
   }
   if (pathOnly.includes('__preview-tailwind.css')) {
     return 'preview-tailwind'
-  }
-  if (EXPORT_PATH_MARKERS.some(marker => pathOnly.includes(marker) || rawLower.includes(marker))) {
-    return 'export'
   }
   if (normalizedHint && (pathOnly.includes(normalizedHint) || rawLower.includes(normalizedHint))) {
     return 'entry-page'
