@@ -4,6 +4,8 @@
 
 | 专题 | 当前接续事项 |
 | :--- | :--- |
+| [Demo 项目预览冷启动优化](./preview-cold-start-plan.md) | 待实施。首轮按需加载 YAML 和导出服务，以冷缓存复测决定后续样式裁剪和预览壳预打包 |
+| [Windows 本机服务 Skill](./windows-local-skill-plan.md) | 待实施。拟设独立发行仓，记录三仓分工、人日、候选 ZIP 的 Windows 干净机与 Agent 宿主验收 |
 | [音频播放联调](./audio/README.md) | 已默认开放；继续记录未覆盖的浏览器、格式和播放生命周期场景，MCP 不在本轮交付范围 |
 | [文件鉴权与缓存](./file-storage-auth-cache-plan.md) | 生产存储、真实 S3 和多副本发布验收 |
 | [三维资源与渲染](./threejs-resource-implementation-plan.md) | 后续 glTF 阶段与发布环境证据 |
