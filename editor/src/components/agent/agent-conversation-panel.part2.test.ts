@@ -99,9 +99,9 @@ vi.mock('@/api/catalog', () => ({
   listProjects: (...args: unknown[]) => listProjectsMock(...args),
 }))
 
-vi.mock('@/api/llm', () => ({
-  listLlmConfigs: (...args: unknown[]) => listLlmConfigsMock(...args),
-  listLlmSlots: (...args: unknown[]) => listLlmSlotsMock(...args),
+vi.mock('@/api/model-config', () => ({
+  listChatModelConfigs: (...args: unknown[]) => listLlmConfigsMock(...args),
+  getChatModelBinding: (...args: unknown[]) => listLlmSlotsMock(...args),
 }))
 
 vi.mock('@/utils/message', () => ({
@@ -291,24 +291,41 @@ function createLlmConfigItem(overrides: Record<string, unknown> = {}) {
   return {
     id: 7,
     scope: 'global',
-    owner_user_id: null,
     editable: false,
     name: '平台模型',
+    provider_config_id: 1,
+    provider_name: 'OpenAI',
     provider_key: 'openai',
-    provider_label: 'OpenAI',
+    protocol_key: 'openai_chat',
     model_id: 'gpt-4.1-mini',
-    base_url: null,
-    thinking_enabled: false,
-    thinking_effort: null,
-    supports_image_input: false,
-    context_window_tokens: 128000,
-    max_output_tokens: 32000,
-    history_token_ratio: 0.5,
-    compression_target_ratio: 0.1,
-    advanced_config_json: {},
+    catalog_version: '2026.10.01',
+    capability: {
+      supports_tool_call: true,
+      supports_image_input: false,
+      supports_structured_output: true,
+      supports_reasoning: false,
+    },
+    capability_override: {},
+    advanced_config: {},
+    effective_budget: {
+      budget_policy_version: 'v1',
+      context_tokens: 128000,
+      input_tokens: 96000,
+      output_tokens: 32000,
+      request_output_tokens: 32000,
+      required_model_context_tokens: 128000,
+      compression_trigger_tokens: 64000,
+      compression_target_tokens: 12800,
+    },
+    reasoning_choices: {
+      supported: false,
+      modes: ['auto'],
+      effort_options: [],
+      budget_min: null,
+      budget_max: null,
+      supports_explicit_disable: false,
+    },
     status: 'active',
-    has_api_key: true,
-    api_key_masked: 'sk-****',
     created_at: '2026-04-18T10:00:00+08:00',
     updated_at: '2026-04-18T10:00:00+08:00',
     ...overrides,
@@ -319,14 +336,17 @@ function createLlmSlotBindingItem(overrides: Record<string, unknown> = {}) {
   return {
     slot: 'agent_coordinator',
     slot_label: '内容助手',
-    llm_config_id: 7,
-    llm_config_name: '平台模型',
+    model_config_id: 7,
+    model_name: '平台模型',
+    provider_config_id: 1,
+    provider_config_name: 'OpenAI',
     provider_key: 'openai',
-    provider_label: 'OpenAI',
+    provider_name: 'OpenAI',
     model_id: 'gpt-4.1-mini',
     binding_ready: true,
     supports_image_input: false,
     inherited_from_global: true,
+    unavailable_reason: null,
     ...overrides,
   }
 }
@@ -407,11 +427,11 @@ describe('AgentConversationPanel', () => {
     ])
     listAgentSessionsMock.mockResolvedValue([])
     listLlmConfigsMock.mockResolvedValue([
-      createLlmConfigItem({ id: 7, scope: 'global', name: '平台模型', supports_image_input: false }),
+      createLlmConfigItem({ id: 7, scope: 'global', name: '平台模型' }),
     ])
-    listLlmSlotsMock.mockResolvedValue([
-      createLlmSlotBindingItem({ slot: 'agent_coordinator', llm_config_id: 7, binding_ready: true }),
-    ])
+    listLlmSlotsMock.mockResolvedValue(
+      createLlmSlotBindingItem({ slot: 'agent_coordinator', model_config_id: 7, binding_ready: true }),
+    )
     createAgentSessionMock.mockResolvedValue({
       session_id: 'session-1',
       agent_id: DEFAULT_AGENT_ID,

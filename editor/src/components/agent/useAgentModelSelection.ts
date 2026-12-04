@@ -1,21 +1,22 @@
 /**
- * 文件功能：管理内容助手可选模型、推理强度与视觉能力展示。
+ * 文件功能：管理内容助手可选模型、服务端下发的推理强度列表与视觉能力展示。
  */
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { Globe2, UserRound } from '@lucide/vue'
 import { useQuery } from '@tanstack/vue-query'
 
-import { listLlmConfigs, listLlmSlots } from '@/api/llm'
+import {
+  getChatModelBinding,
+  listChatModelConfigs,
+  type ChatModelConfigItem,
+} from '@/api/model-config'
+import type { AgentReasoningPolicy } from '@/api/ai'
 import type { DropdownMenuEntry } from '@/components/ui'
 import type {
   AgentActiveRunItem,
   AgentDescriptor,
   AgentSessionItem,
-  LlmConfigItem,
-  LlmSlotBindingItem,
 } from '@/types/api'
-import { protocolReasoningControls, reasoningEfforts } from '@/utils/reasoning-controls'
-import type { AgentReasoningPolicy } from '@/api/ai'
 
 interface AgentSessionLlmMetadata {
   selection_kind?: 'explicit_config' | 'slot_binding'
@@ -26,6 +27,7 @@ interface AgentSessionLlmMetadata {
   provider_config_name?: string | null
   provider_key?: string | null
   provider_label?: string | null
+  provider_name?: string | null
   model_id?: string | null
   supports_image_input?: boolean | null
 }
@@ -43,19 +45,18 @@ export function useAgentModelSelection(context: AgentModelSelectionContext) {
   const selectedRunLlmConfigId = ref<number | null>(null)
   const selectedRunReasoning = ref<AgentReasoningPolicy>({ mode: 'auto' })
   const llmConfigsQuery = useQuery({
-    queryKey: ['llm-configs', 'agent-conversation'],
-    queryFn: listLlmConfigs,
+    queryKey: ['ai-chat-model-configs', 'agent-conversation'],
+    queryFn: listChatModelConfigs,
   })
   const llmSlotsQuery = useQuery({
-    queryKey: ['llm-slots', 'agent-conversation'],
-    queryFn: listLlmSlots,
+    queryKey: ['ai-slot-bindings', 'agent-conversation'],
+    queryFn: () => getChatModelBinding('agent_coordinator'),
   })
 
   const isNewSessionDraft = computed(() => !context.activeSessionId.value)
-  const activeLlmConfigs = computed<LlmConfigItem[]>(() => (
+  const activeLlmConfigs = computed<ChatModelConfigItem[]>(() => (
     (llmConfigsQuery.data.value ?? []).filter(item => (
       item.status === 'active'
-      && (item.model_type ?? 'chat') === 'chat'
       && (item.scope === 'global' || item.scope === 'personal')
     ))
   ))
@@ -66,7 +67,7 @@ export function useAgentModelSelection(context: AgentModelSelectionContext) {
     activeLlmConfigs.value.map(item => ({
       label: item.name,
       value: String(item.id),
-      description: `${item.provider_label} / ${item.model_id}`,
+      description: `${item.provider_name} / ${item.model_id}`,
       icon: item.scope === 'global' ? Globe2 : UserRound,
       active: item.id === selectedRunLlmConfigId.value,
     })),
@@ -79,9 +80,9 @@ export function useAgentModelSelection(context: AgentModelSelectionContext) {
   ))
   const boundDraftLlmConfigId = computed(() => {
     const slot = context.selectedAgent.value?.llm_slot
-    if (!slot) return null
-    const binding = (llmSlotsQuery.data.value ?? []).find((item: LlmSlotBindingItem) => item.slot === slot)
-    const configId = binding?.binding_ready ? binding.llm_config_id : null
+    if (!slot || slot !== 'agent_coordinator') return null
+    const binding = llmSlotsQuery.data.value
+    const configId = binding?.binding_ready ? binding.model_config_id ?? null : null
     return configId && llmConfigById.value.has(configId) ? configId : null
   })
   const defaultNewSessionLlmConfigId = computed(() => (
@@ -93,13 +94,9 @@ export function useAgentModelSelection(context: AgentModelSelectionContext) {
   const selectedRunLlmConfig = computed(() => (
     selectedRunLlmConfigId.value ? llmConfigById.value.get(selectedRunLlmConfigId.value) ?? null : null
   ))
-  const selectedRunReasoningOptions = computed(() => selectedRunLlmConfig.value?.model_capability_json?.reasoning_options)
-  const selectedRunProtocol = computed(() => String(selectedRunLlmConfig.value?.model_capability_json?.protocol_key ?? ''))
-  const runReasoningEfforts = computed(() => {
-    const capability = selectedRunLlmConfig.value?.model_capability_json ?? {}
-    if (!capability.supports_reasoning || !protocolReasoningControls(selectedRunProtocol.value).has('effort')) return []
-    return reasoningEfforts(selectedRunReasoningOptions.value).filter(value => value !== 'none')
-  })
+  const runReasoningEfforts = computed(() => (
+    (selectedRunLlmConfig.value?.reasoning_choices?.effort_options ?? []).filter(value => value !== 'none')
+  ))
   const runReasoningDropdownItems = computed<DropdownMenuEntry[]>(() => [
     { label: '自动', value: 'auto', active: selectedRunReasoning.value.mode === 'auto' },
     ...runReasoningEfforts.value.map(value => ({
@@ -112,9 +109,14 @@ export function useAgentModelSelection(context: AgentModelSelectionContext) {
     selectedRunReasoning.value.mode === 'effort' ? String(selectedRunReasoning.value.value || '') : '自动'
   ))
   const reasoningRestrictionText = computed(() => {
-    const capability = selectedRunLlmConfig.value?.model_capability_json ?? {}
-    if (!capability.supports_reasoning) return '当前模型未在 Models.dev 或能力覆盖中声明推理能力，因此只能使用自动模式。'
-    if (!protocolReasoningControls(selectedRunProtocol.value).size) return '当前连接使用通用 OpenAI-compatible 协议，平台不知道其推理参数方言，因此只能使用自动模式。'
+    const capability = selectedRunLlmConfig.value?.capability ?? {}
+    const choices = selectedRunLlmConfig.value?.reasoning_choices
+    if (!capability.supports_reasoning) {
+      return '当前模型未在 Models.dev 或能力覆盖中声明推理能力，因此只能使用自动模式。'
+    }
+    if (selectedRunLlmConfig.value?.protocol_key === 'openai_compatible_chat' && !choices?.supported) {
+      return '当前连接使用通用 OpenAI-compatible 协议，且模型未声明标准 reasoning effort，因此只能使用自动模式。'
+    }
     return '当前模型没有公布可由该协议安全控制的推理参数，因此只能使用自动模式。'
   })
   const reasoningButtonTitle = computed(() => runReasoningEfforts.value.length
@@ -258,16 +260,16 @@ function normalizeLlmConfigId(value: AgentSessionLlmMetadata['config_id'] | unde
 }
 
 /** 显示可选模型的作用域与供应商。 */
-function formatLlmConfigLabel(config: LlmConfigItem): string {
+function formatLlmConfigLabel(config: ChatModelConfigItem): string {
   const scopeLabel = config.scope === 'global' ? '全局模型' : '我的模型'
-  return `${scopeLabel} · ${config.name}（${config.provider_config_name || config.provider_label} / ${config.model_id}）`
+  return `${scopeLabel} · ${config.name}（${config.provider_name} / ${config.model_id}）`
 }
 
 /** 用会话快照展示已归档或删除的历史模型。 */
 function formatLlmMetadataLabel(metadata: AgentSessionLlmMetadata): string {
   const scopeLabel = metadata.scope === 'global' ? '全局模型' : metadata.scope === 'personal' ? '我的模型' : '模型'
   const name = metadata.name || '已选模型'
-  const provider = metadata.provider_config_name || metadata.provider_label || metadata.provider_key || ''
+  const provider = metadata.provider_config_name || metadata.provider_name || metadata.provider_label || metadata.provider_key || ''
   const modelId = metadata.model_id || ''
   const detail = [provider, modelId].filter(Boolean).join(' / ')
   return detail ? `${scopeLabel} · ${name}（${detail}）` : `${scopeLabel} · ${name}`

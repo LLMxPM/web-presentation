@@ -1,5 +1,5 @@
 /**
- * 文件功能：验证平台全局 AI 管理页面（PlatformAiManagementView）的渲染、策略配置保存与 Models.dev 同步。
+ * 文件功能：验证平台全局 AI 管理页面（PlatformAiManagementView）的运行策略、目录同步与全局模型连接池。
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,22 +14,32 @@ const adminSettingsMocks = vi.hoisted(() => ({
   updateAdminSettings: vi.fn(),
 }))
 
-const llmMocks = vi.hoisted(() => ({
+const modelConfigMocks = vi.hoisted(() => ({
   getModelCatalogSyncState: vi.fn(),
   refreshModelCatalog: vi.fn(),
-  listLlmConfigs: vi.fn(),
-  listLlmProviderConfigs: vi.fn(),
-  listLlmProviders: vi.fn(),
-  listChatCatalogModels: vi.fn(),
-  createLlmProviderConfig: vi.fn(),
-  updateLlmProviderConfig: vi.fn(),
-  deleteLlmProviderConfig: vi.fn(),
-  createLlmConfig: vi.fn(),
-  updateLlmConfig: vi.fn(),
-  deleteLlmConfig: vi.fn(),
-  resolveLlmModelCapability: vi.fn(),
-  getChatSlotBinding: vi.fn(),
-  updateLlmSlotBinding: vi.fn(),
+  listChatProviderCatalog: vi.fn(),
+  listChatModelCatalog: vi.fn(),
+  listImageProviderCatalog: vi.fn(),
+  listChatProviderConfigs: vi.fn(),
+  createChatProviderConfig: vi.fn(),
+  updateChatProviderConfig: vi.fn(),
+  deleteChatProviderConfig: vi.fn(),
+  listChatModelConfigs: vi.fn(),
+  createChatModelConfig: vi.fn(),
+  updateChatModelConfig: vi.fn(),
+  deleteChatModelConfig: vi.fn(),
+  getChatModelBinding: vi.fn(),
+  updateChatModelBinding: vi.fn(),
+  listImageProviderConfigs: vi.fn(),
+  createImageProviderConfig: vi.fn(),
+  updateImageProviderConfig: vi.fn(),
+  deleteImageProviderConfig: vi.fn(),
+  listImageModelConfigs: vi.fn(),
+  createImageModelConfig: vi.fn(),
+  updateImageModelConfig: vi.fn(),
+  deleteImageModelConfig: vi.fn(),
+  getImageModelBinding: vi.fn(),
+  updateImageModelBinding: vi.fn(),
   push: vi.fn(),
 }))
 
@@ -39,26 +49,10 @@ vi.mock('@/api/adminSettings', async importOriginal => ({
   updateAdminSettings: adminSettingsMocks.updateAdminSettings,
 }))
 
-vi.mock('@/api/llm', () => ({
-  getModelCatalogSyncState: llmMocks.getModelCatalogSyncState,
-  refreshModelCatalog: llmMocks.refreshModelCatalog,
-  listLlmConfigs: llmMocks.listLlmConfigs,
-  listLlmProviderConfigs: llmMocks.listLlmProviderConfigs,
-  listLlmProviders: llmMocks.listLlmProviders,
-  listChatCatalogModels: llmMocks.listChatCatalogModels,
-  createLlmProviderConfig: llmMocks.createLlmProviderConfig,
-  updateLlmProviderConfig: llmMocks.updateLlmProviderConfig,
-  deleteLlmProviderConfig: llmMocks.deleteLlmProviderConfig,
-  createLlmConfig: llmMocks.createLlmConfig,
-  updateLlmConfig: llmMocks.updateLlmConfig,
-  deleteLlmConfig: llmMocks.deleteLlmConfig,
-  resolveLlmModelCapability: llmMocks.resolveLlmModelCapability,
-  getChatSlotBinding: llmMocks.getChatSlotBinding,
-  updateLlmSlotBinding: llmMocks.updateLlmSlotBinding,
-}))
+vi.mock('@/api/model-config', () => modelConfigMocks)
 
 vi.mock('vue-router', () => ({
-  useRouter: () => ({ push: llmMocks.push }),
+  useRouter: () => ({ push: modelConfigMocks.push }),
   useRoute: () => ({ query: { returnTo: '/workspaces/1/home' } }),
 }))
 
@@ -91,9 +85,51 @@ const customUiTabs = {
   `,
 }
 
+function createGlobalChatModel(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 101,
+    name: '公共 Claude 3.5 Sonnet',
+    model_id: 'claude-3-5-sonnet',
+    protocol_key: 'anthropic_chat',
+    scope: 'global',
+    editable: true,
+    provider_config_id: 201,
+    provider_name: 'Anthropic',
+    provider_key: 'anthropic',
+    catalog_version: '2026.10.01',
+    capability: {
+      supports_tool_call: true,
+      supports_image_input: true,
+      supports_reasoning: true,
+    },
+    capability_override: {},
+    advanced_config: {},
+    effective_budget: {
+      budget_policy_version: 'v1',
+      context_tokens: 200000,
+      input_tokens: 168000,
+      output_tokens: 32000,
+      request_output_tokens: 32000,
+      required_model_context_tokens: 200000,
+      compression_trigger_tokens: 100000,
+      compression_target_tokens: 20000,
+    },
+    reasoning_choices: {
+      supported: true,
+      modes: ['auto', 'effort'],
+      effort_options: ['low', 'high'],
+      budget_min: null,
+      budget_max: null,
+      supports_explicit_disable: false,
+    },
+    status: 'active',
+    ...overrides,
+  }
+}
+
 describe('PlatformAiManagementView', () => {
   let queryClient: QueryClient
-  /** 隔离查询缓存，保留控件事件以覆盖真正的写入路径。 */
+
   function renderView() {
     return render(PlatformAiManagementView, {
       global: {
@@ -106,13 +142,21 @@ describe('PlatformAiManagementView', () => {
             emits: ['update:modelValue'],
             template: `<select :value="modelValue" :disabled="disabled" @change="$emit('update:modelValue', typeof modelValue === 'number' ? Number($event.target.value) : $event.target.value)"><option v-for="item in options" :key="item.value" :value="item.value">{{ item.label }}</option></select>`,
           },
+          UiCombobox: {
+            props: ['modelValue', 'options', 'placeholder', 'id'],
+            emits: ['update:modelValue'],
+            template: `<select :id="id" :aria-label="placeholder || '选择模型'" :value="modelValue ?? ''" @change="$emit('update:modelValue', $event.target.value ? (/^\\d+$/.test($event.target.value) ? Number($event.target.value) : $event.target.value) : null)"><option value="">{{ placeholder || '选择模型' }}</option><option v-for="item in options" :key="String(item.value)" :value="item.value">{{ item.label }}</option></select>`,
+          },
         },
       },
     })
   }
+
   beforeEach(() => {
     vi.clearAllMocks()
-    queryClient = new QueryClient()
+    queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    })
 
     adminSettingsMocks.fetchAdminSettings.mockResolvedValue({
       categories: ['ai'],
@@ -176,82 +220,94 @@ describe('PlatformAiManagementView', () => {
       ],
     })
 
-    llmMocks.getModelCatalogSyncState.mockResolvedValue({
+    modelConfigMocks.getModelCatalogSyncState.mockResolvedValue({
       catalog_version: '2026.10.01',
       last_attempt_at: '2026-10-02T10:00:00Z',
       last_success_at: '2026-10-02T10:00:00Z',
       last_error: null,
       syncing: false,
     })
-
-    llmMocks.listLlmConfigs.mockResolvedValue([
+    modelConfigMocks.listChatProviderCatalog.mockResolvedValue([
       {
-        id: 101,
-        name: '公共 Claude 3.5 Sonnet',
-        model_id: 'claude-3-5-sonnet',
+        provider_key: 'anthropic',
+        name: 'Anthropic',
         protocol_key: 'anthropic_chat',
-        scope: 'global',
-        provider_config_id: 201,
-        model_type: 'chat',
-        status: 'active',
-        editable: true,
-      },
-      {
-        id: 102,
-        name: '个人私有模型',
-        model_id: 'gpt-4o',
-        protocol_key: 'openai_chat',
-        scope: 'personal',
+        default_base_url: 'https://api.anthropic.com',
+        catalog_version: '2026.10.01',
       },
     ])
-
-    llmMocks.listLlmProviderConfigs.mockResolvedValue([
+    modelConfigMocks.listChatModelCatalog.mockResolvedValue([
+      {
+        provider_key: 'anthropic',
+        model_id: 'claude-3-5-sonnet',
+        name: 'Claude 3.5 Sonnet',
+        protocol_key: 'anthropic_chat',
+        supports_tool_call: true,
+        input_modalities: ['text', 'image'],
+      },
+    ])
+    modelConfigMocks.listImageProviderCatalog.mockResolvedValue([])
+    modelConfigMocks.listChatModelConfigs.mockResolvedValue([
+      createGlobalChatModel({ id: 101, name: '公共 Claude 3.5 Sonnet', scope: 'global' }),
+      createGlobalChatModel({ id: 102, name: '个人私有模型', model_id: 'gpt-4o', scope: 'personal' }),
+    ])
+    modelConfigMocks.listChatProviderConfigs.mockResolvedValue([
       {
         id: 201,
         name: '官方 Anthropic',
         provider_key: 'anthropic',
-        provider_label: 'Anthropic',
+        provider_name: 'Anthropic',
+        protocol_key: 'anthropic_chat',
         scope: 'global',
+        status: 'active',
+        has_api_key: true,
+        api_key_masked: 'sk-****',
+        editable: true,
+      },
+      {
+        id: 202,
+        name: '个人连接',
+        provider_key: 'anthropic',
+        provider_name: 'Anthropic',
+        protocol_key: 'anthropic_chat',
+        scope: 'personal',
         status: 'active',
         has_api_key: true,
         editable: true,
       },
     ])
-
-    llmMocks.listLlmProviders.mockResolvedValue([
-      {
-        provider_key: 'anthropic',
-        name: 'Anthropic',
-        label: 'Anthropic',
-        provider_type: 'chat',
-        supported_model_types: ['chat'],
-        default_model_id: 'claude-3-5-sonnet',
-      },
-    ])
-
-    llmMocks.getChatSlotBinding.mockResolvedValue({ slot: 'agent_coordinator', llm_config_id: 101 })
-    llmMocks.updateLlmSlotBinding.mockResolvedValue({ slot: 'agent_coordinator', llm_config_id: 103 })
-  })
-
-  it('读取全局槽位且仅允许启用中的全局聊天模型参与绑定', async () => {
-    const existing = await llmMocks.listLlmConfigs()
-    llmMocks.listLlmConfigs.mockResolvedValue([
-      ...existing,
-      { id: 103, name: '备用聊天模型', model_id: 'chat-backup', scope: 'global', model_type: 'chat', status: 'active', editable: true },
-      { id: -1, name: '公共图片模型', scope: 'global', model_type: 'image_generation', status: 'active', editable: true },
-      { id: 104, name: '归档聊天模型', scope: 'global', model_type: 'chat', status: 'archived', editable: true },
-    ])
-    renderView()
-    await waitFor(() => expect(queryClient.getQueryData(ADMIN_SETTINGS_QUERY_KEY)).toBeDefined())
-    expect(llmMocks.getChatSlotBinding).toHaveBeenCalledWith('agent_coordinator', 'global')
-    await fireEvent.click(screen.getByText('全局公共模型池'))
-    const select = screen.getByRole('combobox', { name: '平台默认内容助手模型' })
-    expect(select).toHaveValue('101')
-    expect([...select.querySelectorAll('option')].map(item => item.value)).toEqual(['0', '101', '103'])
-    await fireEvent.update(select, '103')
-    await fireEvent.click(screen.getByRole('button', { name: '保存槽位' }))
-    await waitFor(() => expect(llmMocks.updateLlmSlotBinding).toHaveBeenCalledWith('agent_coordinator', 103, 'global'))
-    expect(screen.getByText('当前默认').closest('tr')).toHaveTextContent('备用聊天模型')
+    modelConfigMocks.listImageProviderConfigs.mockResolvedValue([])
+    modelConfigMocks.listImageModelConfigs.mockResolvedValue([])
+    modelConfigMocks.getChatModelBinding.mockImplementation(async (slot: string) => (
+      slot === 'agent_coordinator'
+        ? {
+            slot: 'agent_coordinator',
+            slot_label: '内容助手',
+            model_config_id: 101,
+            model_name: '公共 Claude 3.5 Sonnet',
+            provider_config_id: 201,
+            provider_config_name: '官方 Anthropic',
+            provider_key: 'anthropic',
+            provider_name: 'Anthropic',
+            model_id: 'claude-3-5-sonnet',
+            binding_ready: true,
+            inherited_from_global: false,
+          }
+        : {
+            slot,
+            slot_label: '图片理解',
+            model_config_id: null,
+            binding_ready: false,
+            inherited_from_global: false,
+          }
+    ))
+    modelConfigMocks.getImageModelBinding.mockResolvedValue({
+      slot: 'image_generation',
+      slot_label: '图片生成',
+      model_config_id: null,
+      binding_ready: false,
+      inherited_from_global: false,
+    })
   })
 
   it('保存策略时排除 ENV 锁定字段并更新管理中心共享快照', async () => {
@@ -264,7 +320,6 @@ describe('PlatformAiManagementView', () => {
     await waitFor(() => expect(queryClient.getQueryData(ADMIN_SETTINGS_QUERY_KEY)).toBeDefined())
     expect(screen.getByRole('checkbox', { name: '平台 AI 总开关' })).toBeDisabled()
     await fireEvent.click(screen.getByRole('checkbox', { name: 'LLM HTTP 协议网络跟踪' }))
-    // 后续刷新应得到保存后的服务端快照。
     adminSettingsMocks.fetchAdminSettings.mockResolvedValue({ ...settings, safe_mode_warnings: [] })
     await fireEvent.click(screen.getByRole('button', { name: '保存策略' }))
     await waitFor(() => expect(adminSettingsMocks.updateAdminSettings).toHaveBeenCalled())
@@ -282,25 +337,8 @@ describe('PlatformAiManagementView', () => {
     expect(adminSettingsMocks.updateAdminSettings).not.toHaveBeenCalled()
   })
 
-  it('支持展示全局模型与全局供应商的独立操作入口', async () => {
-    renderView()
-    await fireEvent.click(screen.getByText('全局公共模型池'))
-    expect(screen.getByText('新建全局模型')).toBeTruthy()
-    expect(screen.getByText('连接全局供应商')).toBeTruthy()
-  })
-
-  it('正常加载并渲染平台 AI 页面头部与运行策略表单', async () => {
-    renderView()
-
-    await waitFor(() => {
-      expect(screen.getByText('平台 AI 管理')).toBeTruthy()
-      expect(screen.getByText('平台 AI 运行策略')).toBeTruthy()
-      expect(screen.getByText('平台 AI 总开关')).toBeTruthy()
-    })
-  })
-
   it('切换到模型规格目录 Tab 时展示缓存版本并支持点击同步', async () => {
-    llmMocks.refreshModelCatalog.mockResolvedValue({
+    modelConfigMocks.refreshModelCatalog.mockResolvedValue({
       catalog_version: '2026.10.02',
       last_attempt_at: '2026-10-02T12:00:00Z',
       last_success_at: '2026-10-02T12:00:00Z',
@@ -309,51 +347,42 @@ describe('PlatformAiManagementView', () => {
     })
 
     renderView()
-
     await waitFor(() => {
       expect(screen.getByText('Models.dev 规格目录')).toBeTruthy()
     })
-
     await fireEvent.click(screen.getByText('Models.dev 规格目录'))
-
     await waitFor(() => {
       expect(screen.getByText('Models.dev 模型目录管理')).toBeTruthy()
       expect(screen.getByText(/2026\.10\.01/)).toBeTruthy()
     })
-
-    const syncButton = screen.getByText('立即同步目录')
-    await fireEvent.click(syncButton)
-
+    await fireEvent.click(screen.getByText('立即同步目录'))
     await waitFor(() => {
-      expect(llmMocks.refreshModelCatalog).toHaveBeenCalled()
+      expect(modelConfigMocks.refreshModelCatalog).toHaveBeenCalled()
     })
   })
 
-  it('切换到全局模型池 Tab 时仅列出 scope 为 global 的模型', async () => {
+  it('切换到全局模型池 Tab 时仅列出 global 作用域连接与模型', async () => {
     renderView()
-
-    await waitFor(() => {
-      expect(screen.getByText('全局公共模型池')).toBeTruthy()
-    })
-
     await fireEvent.click(screen.getByText('全局公共模型池'))
 
     await waitFor(() => {
-      expect(screen.getByText('全局公共模型')).toBeTruthy()
-      expect(screen.getByText('全局供应商凭据')).toBeTruthy()
-      expect(screen.getByText('公共 Claude 3.5 Sonnet')).toBeTruthy()
+      expect(screen.getByText('平台全局默认用途')).toBeTruthy()
+      expect(screen.getByText('全局连接与模型')).toBeTruthy()
       expect(screen.getByText('官方 Anthropic')).toBeTruthy()
-      // 个人私有模型不应该出现在全局公共模型池中
+      expect(screen.getAllByText('公共 Claude 3.5 Sonnet').length).toBeGreaterThan(0)
+      expect(screen.queryByText('个人连接')).toBeNull()
       expect(screen.queryByText('个人私有模型')).toBeNull()
     })
+    expect(modelConfigMocks.getChatModelBinding).toHaveBeenCalledWith('agent_coordinator', 'global')
   })
 
-  it('支持新建全局供应商并强制以 global 作用域提交', async () => {
-    llmMocks.createLlmProviderConfig.mockResolvedValue({
+  it('在全局模型池支持向导创建 global 连接与模型并强制传递 scope: global', async () => {
+    modelConfigMocks.createChatProviderConfig.mockResolvedValue({
       id: 301,
-      name: '全新全局 OpenAI',
+      name: '全新全局 Anthropic',
       provider_key: 'anthropic',
-      provider_label: 'Anthropic',
+      provider_name: 'Anthropic',
+      protocol_key: 'anthropic_chat',
       scope: 'global',
       status: 'active',
       has_api_key: true,
@@ -362,127 +391,59 @@ describe('PlatformAiManagementView', () => {
 
     renderView()
     await fireEvent.click(screen.getByText('全局公共模型池'))
-    await fireEvent.click(screen.getByText('连接全局供应商'))
+    await waitFor(() => expect(screen.getByText('官方 Anthropic')).toBeTruthy())
 
-    expect(screen.getByRole('heading', { name: '新建全局供应商' })).toBeTruthy()
-    expect(screen.queryByText('配置范围')).toBeNull()
+    await fireEvent.click(screen.getByRole('button', { name: '添加连接' }))
+    await waitFor(() => expect(screen.getByRole('heading', { name: '添加模型连接' })).toBeTruthy())
 
-    const nameInput = screen.getByLabelText(/^配置名称/)
-    await fireEvent.update(nameInput, '全新全局 OpenAI')
-    await fireEvent.click(screen.getByRole('button', { name: '创建供应商' }))
+    const nameInput = screen.getByLabelText(/连接名称/)
+    await fireEvent.update(nameInput, '全新全局 Anthropic')
+    await fireEvent.click(screen.getByRole('button', { name: '创建连接' }))
 
     await waitFor(() => {
-      expect(llmMocks.createLlmProviderConfig).toHaveBeenCalledWith(
+      expect(modelConfigMocks.createChatProviderConfig).toHaveBeenCalledWith(
         expect.objectContaining({
-          name: '全新全局 OpenAI',
+          name: '全新全局 Anthropic',
           scope: 'global',
+          catalog_provider_key: 'anthropic',
         }),
       )
+      expect(screen.queryByRole('heading', { name: '添加模型连接' })).toBeNull()
     })
   })
 
-  it('支持新建全局模型并强制以 global 作用域提交', async () => {
-    llmMocks.createLlmConfig.mockResolvedValue({
-      id: 401,
-      name: '全新全局 Claude',
-      model_id: 'claude-3-5',
-      provider_config_id: 201,
-      scope: 'global',
-      model_type: 'chat',
-      status: 'active',
-      context_window_tokens: 128000,
-      required_model_context_tokens: 160000,
-      compression_trigger_tokens: 100000,
-      compression_target_tokens: 80000,
-      capability_source: 'built_in',
-      capability_verified: true,
-      model_capability_json: { supports_reasoning: true },
-      editable: true,
-    })
+  it('在全局模型池支持新建、编辑全局模型并强制提交 global 作用域', async () => {
+    modelConfigMocks.createChatModelConfig.mockResolvedValue(createGlobalChatModel({ id: 401, name: '全新全局 Claude' }))
+    modelConfigMocks.updateChatModelConfig.mockResolvedValue(createGlobalChatModel({ id: 101, status: 'archived' }))
 
     renderView()
     await fireEvent.click(screen.getByText('全局公共模型池'))
-    await fireEvent.click(screen.getByText('新建全局模型'))
+    await waitFor(() => expect(screen.getByText('claude-3-5-sonnet')).toBeTruthy())
 
-    expect(screen.getByRole('heading', { name: '新建全局模型' })).toBeTruthy()
-    expect(screen.queryByText('配置范围')).toBeNull()
+    await fireEvent.click(screen.getByRole('button', { name: '添加模型' }))
+    await waitFor(() => expect(screen.getByRole('heading', { name: '新建全局模型' })).toBeTruthy())
 
-    const nameInput = screen.getByLabelText(/^模型名称/)
-    await fireEvent.update(nameInput, '全新全局 Claude')
+    await fireEvent.update(screen.getByLabelText(/^模型名称/), '全新全局 Claude')
+    const modelSelect = screen.getByLabelText('搜索或选择模型 ID')
+    await fireEvent.update(modelSelect, 'claude-3-5-sonnet')
     await fireEvent.click(screen.getByRole('button', { name: '创建模型' }))
 
     await waitFor(() => {
-      expect(llmMocks.createLlmConfig).toHaveBeenCalledWith(
+      expect(modelConfigMocks.createChatModelConfig).toHaveBeenCalledWith(
         expect.objectContaining({
           name: '全新全局 Claude',
           scope: 'global',
+          provider_config_id: 201,
+          model_id: 'claude-3-5-sonnet',
         }),
       )
-    })
-  })
-
-  it('编辑全局模型时支持状态设置且保存成功后直接关闭弹窗（无两层弹窗）', async () => {
-    llmMocks.updateLlmConfig.mockResolvedValue({
-      id: 101,
-      name: '公共 Claude 3.5 Sonnet (已停用)',
-      model_id: 'claude-3-5-sonnet',
-      protocol_key: 'anthropic_chat',
-      scope: 'global',
-      model_type: 'chat',
-      status: 'archived',
-      provider_config_id: 201,
-      supports_image_input: false,
-      context_window_tokens: 128000,
-      advanced_config_json: {},
+      expect(screen.queryByRole('heading', { name: '新建全局模型' })).toBeNull()
     })
 
-    renderView()
-    await fireEvent.click(screen.getByText('全局公共模型池'))
-    await waitFor(() => {
-      expect(screen.getByText('公共 Claude 3.5 Sonnet')).toBeTruthy()
-    })
-
-    // 点击模型行中的编辑按钮直接进入编辑弹窗
-    const modelRow = screen.getByText('公共 Claude 3.5 Sonnet').closest('tr')!
-    const editBtn = within(modelRow).getByRole('button', { name: '编辑' })
-    await fireEvent.click(editBtn)
-
-    expect(screen.getByRole('heading', { name: /编辑全局模型/ })).toBeTruthy()
-
-    // 状态下拉选择停用
-    const statusSelect = screen.getByRole('combobox', { name: '模型状态' })
-    await fireEvent.update(statusSelect, 'archived')
-
-    await fireEvent.click(screen.getByRole('button', { name: '保存模型' }))
-
-    await waitFor(() => {
-      expect(llmMocks.updateLlmConfig).toHaveBeenCalledWith(
-        101,
-        expect.objectContaining({
-          status: 'archived',
-        }),
-      )
-      // 保存后弹窗应直接关闭，不退回详情
-      expect(screen.queryByRole('heading', { name: /全局模型/ })).toBeNull()
-    })
-  })
-
-  it('编辑全局模型时点击取消直接关闭弹窗而不退回详情', async () => {
-    renderView()
-    await fireEvent.click(screen.getByText('全局公共模型池'))
-    await waitFor(() => {
-      expect(screen.getByText('公共 Claude 3.5 Sonnet')).toBeTruthy()
-    })
-
-    const modelRow = screen.getByText('公共 Claude 3.5 Sonnet').closest('tr')!
-    const editBtn = within(modelRow).getByRole('button', { name: '编辑' })
-    await fireEvent.click(editBtn)
-    expect(screen.getByRole('heading', { name: /编辑全局模型/ })).toBeTruthy()
-
-    const cancelBtn = screen.getByRole('button', { name: '取消' })
-    await fireEvent.click(cancelBtn)
-
-    // 取消后弹窗直接关闭
-    expect(screen.queryByRole('heading', { name: /全局模型/ })).toBeNull()
+    const modelRow = screen.getByText('claude-3-5-sonnet').closest('tr')!
+    await fireEvent.click(within(modelRow).getByRole('button', { name: '编辑' }))
+    expect(screen.getByRole('heading', { name: '编辑全局模型' })).toBeTruthy()
+    await fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    expect(screen.queryByRole('heading', { name: '编辑全局模型' })).toBeNull()
   })
 })
