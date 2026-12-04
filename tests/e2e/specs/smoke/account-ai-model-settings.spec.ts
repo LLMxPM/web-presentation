@@ -19,8 +19,10 @@ test('模型连接工作台应支持向导创建、密钥复用、查看编辑�
   const wizardDialog = page.getByRole('dialog', { name: '添加模型连接' })
   await expect(wizardDialog).toBeVisible()
 
-  await wizardDialog.getByRole('combobox', { name: /供应商/ }).click()
-  await page.getByRole('option', { name: 'OpenAI', exact: true }).click()
+  const providerInput = wizardDialog.getByRole('combobox', { name: /供应商/ })
+  await providerInput.click()
+  await providerInput.fill('openai')
+  await page.getByRole('option').filter({ has: page.getByText('OpenAI', { exact: true }) }).first().click()
 
   await wizardDialog.getByRole('textbox', { name: /连接名称/ }).fill(chatConnName)
   await wizardDialog.getByLabel('API Key').fill('sk-e2e-reuse-test-1234')
@@ -45,8 +47,10 @@ test('模型连接工作台应支持向导创建、密钥复用、查看编辑�
   await wizardDialog.getByRole('combobox', { name: /模型领域/ }).click()
   await page.getByRole('option', { name: /图片生成/ }).click()
 
-  await wizardDialog.getByRole('combobox', { name: /供应商/ }).click()
-  await page.getByRole('option', { name: /OpenAI 图片/ }).click()
+  const imageProviderInput = wizardDialog.getByRole('combobox', { name: /供应商/ })
+  await imageProviderInput.click()
+  await imageProviderInput.fill('openai')
+  await page.getByRole('option', { name: /OpenAI 图片/ }).first().click()
 
   await wizardDialog.getByRole('textbox', { name: /连接名称/ }).fill(imageConnName)
   await wizardDialog.getByRole('radio', { name: '复用已有连接密钥' }).click()

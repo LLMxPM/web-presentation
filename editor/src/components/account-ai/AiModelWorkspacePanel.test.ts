@@ -60,7 +60,7 @@ function renderPanel(scope: 'personal' | 'global' = 'personal') {
         UiCombobox: {
           props: ['modelValue', 'options', 'placeholder', 'id'],
           emits: ['update:modelValue'],
-          template: `<select :id="id" :aria-label="placeholder || '选择模型'" :value="modelValue ?? ''" @change="$emit('update:modelValue', $event.target.value ? (/^\\d+$/.test($event.target.value) ? Number($event.target.value) : $event.target.value) : null)"><option value="">{{ placeholder || '选择模型' }}</option><option v-for="opt in options" :key="String(opt.value)" :value="opt.value">{{ opt.label }}</option></select>`,
+          template: `<select :id="id" :aria-label="id ? undefined : (placeholder || '选择模型')" :value="modelValue ?? ''" @change="$emit('update:modelValue', $event.target.value ? (/^\\d+$/.test($event.target.value) ? Number($event.target.value) : $event.target.value) : null)"><option value="">{{ placeholder || '选择模型' }}</option><option v-for="opt in options" :key="String(opt.value)" :value="opt.value">{{ opt.label }}</option></select>`,
         },
       },
     },

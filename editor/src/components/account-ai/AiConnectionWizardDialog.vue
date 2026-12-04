@@ -25,12 +25,16 @@
           :description="domain === 'chat' ? '仅支持平台协议白名单内的目录供应商' : '来自图片生成注册表目录'"
           v-slot="field"
         >
-          <UiSelect
+          <UiCombobox
             :id="field.inputId"
             :aria-describedby="field.describedBy"
-            v-model="providerKey"
+            :model-value="providerKey || null"
             :options="providerOptions"
-            placeholder="请选择供应商"
+            size="compact"
+            placeholder="搜索或选择供应商"
+            search-placeholder="搜索供应商名称、标识或协议"
+            empty-text="没有匹配的供应商"
+            @update:model-value="handleProviderSelect"
           />
         </UiFormField>
       </div>
@@ -225,13 +229,14 @@ import {
   UiBadge,
   UiButton,
   UiCheckbox,
+  UiCombobox,
   UiDialog,
   UiFormField,
   UiInput,
   UiRadioGroup,
   UiSelect,
 } from '@/components/ui'
-import type { SelectOption } from '@/components/ui/select'
+import type { SelectModelValue, SelectOption } from '@/components/ui/select'
 import type {
   AiLlmConfigScope,
   ApiKeyCopySource,
@@ -545,6 +550,12 @@ function pruneInvalidBindSlots() {
     if (slot === 'image_understanding') return hasVisionModelSelected.value
     return selectedModels.value.length > 0
   })
+}
+
+/** 处理供应商下拉选择变更，忽略多选数组并回写选中的 providerKey。 */
+function handleProviderSelect(value: SelectModelValue) {
+  if (Array.isArray(value)) return
+  providerKey.value = value ? String(value) : ''
 }
 
 function handleOpenChange(nextOpen: boolean) {

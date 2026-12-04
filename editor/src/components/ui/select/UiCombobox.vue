@@ -30,6 +30,8 @@
             +{{ hiddenSelectedCount }}
           </span>
           <ComboboxInput
+            :id="id"
+            :aria-describedby="ariaDescribedby"
             class="min-w-[60px] flex-1 bg-transparent text-sm outline-none placeholder:text-text-disabled"
             :placeholder="searchPlaceholder"
             :model-value="searchKeyword"
@@ -41,6 +43,8 @@
       <!-- 单选展示区 -->
       <template v-else>
         <ComboboxInput
+          :id="id"
+          :aria-describedby="ariaDescribedby"
           class="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-text-disabled"
           :placeholder="displayText || placeholder"
           :model-value="searchKeyword"
@@ -132,6 +136,8 @@ import {
 import type { SelectModelValue, SelectOption, SelectPrimitive } from '../select'
 
 const props = withDefaults(defineProps<{
+  id?: string
+  ariaDescribedby?: string
   modelValue: SelectModelValue
   options: SelectOption[]
   multiple?: boolean

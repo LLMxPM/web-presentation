@@ -136,4 +136,27 @@ describe('UiCombobox', () => {
     const anchor = container.querySelector('.h-9')
     expect(anchor).toBeTruthy()
   })
+
+  it('传入 id 和 ariaDescribedby 时应绑定到 combobox 输入框', () => {
+    renderCombobox({ id: 'provider-input', ariaDescribedby: 'provider-desc' })
+
+    const input = screen.getByRole('combobox')
+    expect(input.getAttribute('id')).toBe('provider-input')
+    expect(input.getAttribute('aria-describedby')).toBe('provider-desc')
+  })
+
+  it('展开后输入关键字应按 label、description 与 keywords 过滤选项', async () => {
+    renderCombobox({}, contentStubs)
+
+    const input = screen.getByRole('combobox')
+    await fireEvent.click(input)
+
+    await fireEvent.update(input, '黄色')
+    expect(screen.getByText('香蕉')).toBeInTheDocument()
+    expect(screen.queryByText('苹果')).not.toBeInTheDocument()
+
+    await fireEvent.update(input, 'fruit')
+    expect(screen.getByText('苹果')).toBeInTheDocument()
+    expect(screen.queryByText('西瓜')).not.toBeInTheDocument()
+  })
 })
