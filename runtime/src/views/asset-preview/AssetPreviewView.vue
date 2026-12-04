@@ -95,21 +95,23 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, defineAsyncComponent } from 'vue'
 import { executionAttributes, provideRuntimeExecutionScope } from '@/core/execution/execution-scope'
 import { getRuntimePreloadedConfig } from '@/core/utils/path'
 import AssetAudio from '@runtime-kit/public/components/assets/AssetAudio.v1.vue'
-import AssetChart from '@runtime-kit/public/components/assets/AssetChart.v1.vue'
-import AssetDrawio from '@runtime-kit/public/components/assets/AssetDrawio.v1.vue'
-import AssetFormula from '@runtime-kit/public/components/assets/AssetFormula.v1.vue'
 import AssetImage from '@runtime-kit/public/components/assets/AssetImage.v1.vue'
-import AssetMermaid from '@runtime-kit/public/components/assets/AssetMermaid.v1.vue'
-import AssetModel from '@runtime-kit/public/components/assets/AssetModel.v1.vue'
 import AssetVideo from '@runtime-kit/public/components/assets/AssetVideo.v1.vue'
 import {
   normalizeAssetPreviewBackground,
   resolveAssetPreviewRendererBackground,
 } from './asset-preview-background'
+
+// 仅在渲染对应重型资源时按需加载图表、流程图、公式与 3D 引擎，避免图片/音视频预览下载 echarts 与 MathJax。
+const AssetChart = defineAsyncComponent(() => import('@runtime-kit/public/components/assets/AssetChart.v1.vue'))
+const AssetDrawio = defineAsyncComponent(() => import('@runtime-kit/public/components/assets/AssetDrawio.v1.vue'))
+const AssetFormula = defineAsyncComponent(() => import('@runtime-kit/public/components/assets/AssetFormula.v1.vue'))
+const AssetMermaid = defineAsyncComponent(() => import('@runtime-kit/public/components/assets/AssetMermaid.v1.vue'))
+const AssetModel = defineAsyncComponent(() => import('@runtime-kit/public/components/assets/AssetModel.v1.vue'))
 
 // 资源预览允许用户手势播放，但禁止自动开始、自动翻页与自动媒体播放。
 const execution = provideRuntimeExecutionScope('interactive-preview')

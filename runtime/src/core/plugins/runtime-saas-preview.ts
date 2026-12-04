@@ -133,6 +133,7 @@ const DEFAULT_JWKS_TIMEOUT_MS = 5000
 const DEFAULT_BACKEND_REQUEST_TIMEOUT_MS = 10000
 const DISALLOWED_REMOTE_IMPORT_PREFIX = '\0runtime-preview-disallowed:'
 const PREVIEW_CACHE_IDENTITY_PREBUNDLE = 'prebundle-eligible'
+const PREBUNDLE_ELIGIBLE_PREVIEW_KINDS: ReadonlySet<PreviewKind> = new Set(['project', 'page', 'component', 'asset'])
 
 /**
  * 无状态 SaaS 预览插件：
@@ -249,7 +250,7 @@ export default function runtimeSaaSPreview(options: RuntimeSaaSPreviewOptions = 
     if (artifactPrebundleEligibilityCache.get(prebundleKey) === undefined) {
       artifactPrebundleEligibilityCache.set(
         prebundleKey,
-        isPrebundleEligiblePreview(verified.publicContext, manifest),
+        isPrebundleEligiblePreview(verified.publicContext),
         { artifactId },
       )
     }
@@ -274,7 +275,7 @@ export default function runtimeSaaSPreview(options: RuntimeSaaSPreviewOptions = 
     return cachedShellBundle
   }
 
-  /** 判断并缓存当前 artifact 是否适用预打包壳，冷副本首击远程模块时结合 manifest 复核。 */
+  /** 判断并缓存当前 artifact 是否适用预打包壳，优先复用已验签公开上下文并避免额外 manifest 回源。 */
   async function resolveRemotePrebundleBundle(
     artifactId: string,
     previewToken: string,
@@ -289,18 +290,13 @@ export default function runtimeSaaSPreview(options: RuntimeSaaSPreviewOptions = 
     if (cached !== undefined) {
       return cached ? bundle : null
     }
-    if (publicContextHint && !isPrebundleEligiblePreview(publicContextHint)) {
-      artifactPrebundleEligibilityCache.set(cacheKey, false, { artifactId })
-      return null
+    if (publicContextHint) {
+      const eligible = isPrebundleEligiblePreview(publicContextHint)
+      artifactPrebundleEligibilityCache.set(cacheKey, eligible, { artifactId })
+      return eligible ? bundle : null
     }
-    const { verified, backendClient } = await accessRemoteArtifact(artifactId, previewToken)
-    if (!isPrebundleEligiblePreview(verified.publicContext)) {
-      artifactPrebundleEligibilityCache.set(cacheKey, false, { artifactId })
-      return null
-    }
-    const manifest = await fetchArtifactManifest(artifactId, backendClient, manifestCache, caches)
-    assertManifestMatchesContext(manifest, verified.publicContext)
-    const eligible = isPrebundleEligiblePreview(verified.publicContext, manifest)
+    const { verified } = await accessRemoteArtifact(artifactId, previewToken)
+    const eligible = isPrebundleEligiblePreview(verified.publicContext)
     artifactPrebundleEligibilityCache.set(cacheKey, eligible, { artifactId })
     return eligible ? bundle : null
   }
@@ -541,7 +537,7 @@ export default function runtimeSaaSPreview(options: RuntimeSaaSPreviewOptions = 
             createRuntimeKitGateFromModuleResolver(configBundle.module_resolver, runtimeRoot),
             { artifactId: verified.publicContext.artifactId },
           )
-          const prebundleEligible = isPrebundleEligiblePreview(verified.publicContext, manifest)
+          const prebundleEligible = isPrebundleEligiblePreview(verified.publicContext)
           artifactPrebundleEligibilityCache.set(
             buildPreviewCacheKey(verified.publicContext.artifactId, PREVIEW_CACHE_IDENTITY_PREBUNDLE),
             prebundleEligible,
@@ -886,19 +882,14 @@ interface PreviewCacheBundle {
 }
 
 /**
- * 判断当前预览上下文是否符合生产预打包预览壳启用条件（阶段 3 首期仅限非可视化编辑的项目预览）。
+ * 判断当前预览上下文是否符合生产预打包预览壳启用条件（覆盖 project/page/component/asset 全量 4 种预览模式，含 page_visual_edit_preview）。
  * @param publicContext 已验签的公开预览上下文
- * @param manifest artifact 清单（可选）
  * @returns 是否启用预打包生产预览壳
  */
 function isPrebundleEligiblePreview(
   publicContext: RuntimePreviewContext,
-  manifest?: RuntimePreviewArtifactManifest,
 ): boolean {
-  return (
-    publicContext.previewKind === 'project'
-    && manifest?.artifact_kind !== 'page_visual_edit_preview'
-  )
+  return PREBUNDLE_ELIGIBLE_PREVIEW_KINDS.has(publicContext.previewKind)
 }
 
 /**

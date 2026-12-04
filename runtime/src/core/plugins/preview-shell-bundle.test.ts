@@ -80,11 +80,18 @@ describe('preview shell prebundle builder & loader', () => {
     const firstPaintJsFiles = [loaded.entryFile, ...loaded.entryPreloadFiles]
     const allBuiltFiles = Object.keys(loaded.files)
 
-    // 确认 yaml、导出弹窗与重型第三方依赖仍以独立懒加载文件存在，而非静默消失或混入首屏
+    // 确认 yaml、导出弹窗与三种宿主视图（含重型第三方依赖）仍以独立懒加载文件存在，而非静默消失或混入首屏
     expect(allBuiltFiles.some(file => file.includes('lazy-yaml'))).toBe(true)
     expect(allBuiltFiles.some(file => file.includes('ExportDialog'))).toBe(true)
     expect(allBuiltFiles.some(file => file.includes('PDFExportService'))).toBe(true)
     expect(allBuiltFiles.some(file => file.includes('PPTXExportService'))).toBe(true)
+    expect(allBuiltFiles.some(file => file.includes('StandalonePreviewView'))).toBe(true)
+    expect(allBuiltFiles.some(file => file.includes('ComponentPreviewView'))).toBe(true)
+    const assetPreviewChunkFile = allBuiltFiles.find(file => file.includes('AssetPreviewView') && file.endsWith('.js'))
+    expect(assetPreviewChunkFile).toBeTruthy()
+    const assetPreviewChunkCode = readFileSync(loaded.fileMap.get(assetPreviewChunkFile!)!.absPath, 'utf8')
+    expect(assetPreviewChunkCode).not.toContain('echarts')
+    expect(assetPreviewChunkCode).not.toContain('mathjax')
 
     const forbiddenFirstPaintMarkers = [
       'lazy-yaml',
@@ -92,6 +99,9 @@ describe('preview shell prebundle builder & loader', () => {
       'PDFExportService',
       'PPTXExportService',
       'BrowserPrintService',
+      'StandalonePreviewView',
+      'ComponentPreviewView',
+      'AssetPreviewView',
       'pptxgenjs',
       'jspdf',
       '@zumer/snapdom',

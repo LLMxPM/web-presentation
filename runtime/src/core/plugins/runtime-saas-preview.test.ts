@@ -910,6 +910,40 @@ describe('runtime saas preview 服务令牌可恢复', () => {
     expect(html).toContain(`<script type="module" src="${entryHref}"></script>`)
   })
 
+  it('未注入预打包壳（如本地 HMR 开发或关闭开关）时 buildPreviewHtml 应回退到 /@vite/client 与 /src/main.ts', () => {
+    for (const previewKind of ['project', 'page', 'component', 'asset'] as const) {
+      const html = buildPreviewHtml({
+        assetBase: 'https://runtime.example.com',
+        publicContext: {
+          artifactId: `artifact-fallback-${previewKind}`,
+          tenantId: 'tenant_1',
+          previewKind,
+          scopeType: previewKind === 'component' ? 'workspace_component' : previewKind === 'asset' ? 'workspace_asset' : 'project',
+          workspaceId: '1',
+          projectId: previewKind === 'project' || previewKind === 'page' ? '2' : undefined,
+          entryDescriptor: previewKind === 'component'
+            ? { entry_type: 'component_host' }
+            : previewKind === 'asset'
+              ? { entry_type: 'asset_host' }
+              : previewKind === 'page'
+                ? { entry_type: 'module', module_path: 'src/views/Home.vue' }
+                : { entry_type: 'route', route: '/welcome' },
+          assetBaseUrl: 'https://backend.example.com/assets/1',
+          traceId: `req-${previewKind}`,
+        },
+        previewToken: 'preview-token',
+        previewShellCssPath: '/__preview-shell/preview-shell.deadbeef1234.css',
+        previewShellBundle: null,
+        configBundle: {},
+      })
+
+      const versionBase = withRuntimeVersionBase('https://runtime.example.com')
+      expect(html, previewKind).toContain(`${versionBase}/@vite/client`)
+      expect(html, previewKind).toContain(`${versionBase}/src/main.ts`)
+      expect(html, previewKind).not.toContain('/__preview-shell/bundle/')
+    }
+  })
+
   it('预打包壳静态中间件应准确返回文本与二进制资产，并拒绝未登记路径及非 GET 请求', async () => {
     const tempDir = mkdtempSync(join(tmpdir(), 'wp-bundle-mw-'))
     try {

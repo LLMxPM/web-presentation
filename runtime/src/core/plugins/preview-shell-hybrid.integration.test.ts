@@ -218,12 +218,15 @@ const { themeClass } = useTheme()
       },
       manifest: {
         artifact_id: 'art-page',
-        artifact_kind: 'page_visual_edit_preview',
+        artifact_kind: 'preview_artifact',
         tenant_id: 'tenant-1',
         preview_kind: 'page',
         owner_scope: { scope_type: 'project', workspace_id: '1', project_id: '2' },
         entry_descriptor: { entry_type: 'module', module_path: 'src/views/SinglePage.vue' },
-        modules: { 'src/views/SinglePage.vue': 'hash-single' },
+        modules: {
+          'src/views/SinglePage.vue': 'hash-single',
+          'src/workspace-components/hero_card/v/1.vue': 'hash-card',
+        },
         assets: {},
       },
       configBundle: {
@@ -233,7 +236,79 @@ const { themeClass } = useTheme()
         },
       },
       modules: {
-        'src/views/SinglePage.vue': `<template><div>single</div></template><script setup lang="ts">import { ref } from 'vue'; const x = ref(1); void x;</script>`,
+        'src/views/SinglePage.vue': `
+<template><section class="single-box">{{ count }} <Icon name="star" /> <HeroCard /></section></template>
+<script setup lang="ts">
+import { ref } from 'vue'
+import { useTheme } from '@runtime-kit/public/composables/theme/useTheme.v1'
+import Icon from '@runtime-kit/public/components/primitives/Icon.v1.vue'
+import HeroCard from '@workspace-components/hero_card/v/1'
+const count = ref(1)
+const { themeClass } = useTheme()
+void themeClass
+</script>
+<style scoped>
+.single-box { padding: 12px; }
+</style>
+`,
+        'src/workspace-components/hero_card/v/1.vue': `
+<template><div class="badge-pill">{{ label }}</div></template>
+<script setup lang="ts">
+import { ref } from 'vue'
+const label = ref('card')
+</script>
+<style scoped>
+.badge-pill { border-radius: 999px; }
+</style>
+`,
+      },
+    })
+
+    artifacts.set('art-visual-edit', {
+      claims: {
+        exp: Math.floor(Date.now() / 1000) + 600,
+        jti: 'jti-ve',
+        tenant_id: 'tenant-1',
+        artifact_id: 'art-visual-edit',
+        preview_kind: 'page',
+        scope_type: 'project',
+        workspace_id: '1',
+        project_id: '2',
+        entry_descriptor: { entry_type: 'module', module_path: 'src/views/VisualEditPage.vue' },
+        asset_base_url: 'https://backend.example.com/assets',
+        trace_id: 'trace-ve',
+        runtime_version_fingerprint: versionFingerprint,
+      },
+      manifest: {
+        artifact_id: 'art-visual-edit',
+        artifact_kind: 'page_visual_edit_preview',
+        tenant_id: 'tenant-1',
+        preview_kind: 'page',
+        owner_scope: { scope_type: 'project', workspace_id: '1', project_id: '2' },
+        entry_descriptor: { entry_type: 'module', module_path: 'src/views/VisualEditPage.vue' },
+        modules: { 'src/views/VisualEditPage.vue': 'hash-ve' },
+        assets: {},
+      },
+      configBundle: {
+        module_resolver: {
+          runtime_kit_manifest_version: localKitManifest.version,
+          runtime_kit_exports: allKitExports,
+        },
+      },
+      modules: {
+        'src/views/VisualEditPage.vue': `
+<template><h1 class="ve-title" data-page-visual-node-id="node-1">Visual Edit Title</h1></template>
+<script setup lang="ts">
+import { ref } from 'vue'
+import { useTheme } from '@runtime-kit/public/composables/theme/useTheme.v1'
+const { themeClass } = useTheme()
+const ready = ref(Boolean(themeClass))
+void ready
+</script>
+<style scoped>
+.ve-title { font-weight: 700; }
+</style>
+`,
       },
     })
 
@@ -256,6 +331,7 @@ const { themeClass } = useTheme()
       },
       manifest: {
         artifact_id: 'art-component',
+        artifact_kind: 'preview_artifact',
         tenant_id: 'tenant-1',
         preview_kind: 'component',
         owner_scope: {
@@ -265,10 +341,110 @@ const { themeClass } = useTheme()
           component_version_no: 1,
         },
         entry_descriptor: { entry_type: 'component_host' },
+        modules: { 'src/workspace-components/hero_card/v/1.vue': 'hash-comp-card' },
+        assets: {},
+      },
+      configBundle: {
+        module_resolver: {
+          runtime_kit_manifest_version: localKitManifest.version,
+          runtime_kit_exports: allKitExports,
+        },
+      },
+      modules: {
+        'src/workspace-components/hero_card/v/1.vue': `
+<template><div class="comp-card">{{ title }} - {{ themeClass }} <Icon name="star" /></div></template>
+<script setup lang="ts">
+import { useTheme } from '@runtime-kit/public/composables/theme/useTheme.v1'
+import Icon from '@runtime-kit/public/components/primitives/Icon.v1.vue'
+withDefaults(defineProps<{ title?: string }>(), { title: 'Default' })
+const { themeClass } = useTheme()
+</script>
+<style scoped>
+.comp-card { border: 1px solid #e2e8f0; }
+</style>
+`,
+      },
+    })
+
+    artifacts.set('art-kit-component', {
+      claims: {
+        exp: Math.floor(Date.now() / 1000) + 600,
+        jti: 'jti-kit-comp',
+        tenant_id: 'tenant-1',
+        artifact_id: 'art-kit-component',
+        preview_kind: 'component',
+        scope_type: 'runtime_kit_component',
+        workspace_id: '1',
+        component_source: 'runtime_kit',
+        runtime_kit_component_name: 'Icon.v1',
+        runtime_kit_manifest_version: localKitManifest.version,
+        entry_descriptor: { entry_type: 'component_host' },
+        asset_base_url: 'https://backend.example.com/assets',
+        trace_id: 'trace-kit-comp',
+        runtime_version_fingerprint: versionFingerprint,
+      },
+      manifest: {
+        artifact_id: 'art-kit-component',
+        artifact_kind: 'preview_artifact',
+        tenant_id: 'tenant-1',
+        preview_kind: 'component',
+        owner_scope: {
+          scope_type: 'runtime_kit_component',
+          workspace_id: '1',
+          runtime_kit_component_name: 'Icon.v1',
+          runtime_kit_manifest_version: localKitManifest.version,
+        },
+        entry_descriptor: { entry_type: 'component_host' },
         modules: {},
         assets: {},
       },
-      configBundle: {},
+      configBundle: {
+        module_resolver: {
+          runtime_kit_manifest_version: localKitManifest.version,
+          runtime_kit_exports: allKitExports,
+        },
+      },
+      modules: {},
+    })
+
+    artifacts.set('art-asset', {
+      claims: {
+        exp: Math.floor(Date.now() / 1000) + 600,
+        jti: 'jti-asset',
+        tenant_id: 'tenant-1',
+        artifact_id: 'art-asset',
+        preview_kind: 'asset',
+        scope_type: 'workspace_asset',
+        workspace_id: '1',
+        asset_id: 'asset-9',
+        entry_descriptor: { entry_type: 'asset_host' },
+        asset_base_url: 'https://backend.example.com/assets',
+        trace_id: 'trace-asset',
+        runtime_version_fingerprint: versionFingerprint,
+      },
+      manifest: {
+        artifact_id: 'art-asset',
+        artifact_kind: 'preview_artifact',
+        tenant_id: 'tenant-1',
+        preview_kind: 'asset',
+        owner_scope: {
+          scope_type: 'workspace_asset',
+          workspace_id: '1',
+          asset_id: 'asset-9',
+        },
+        entry_descriptor: { entry_type: 'asset_host' },
+        modules: {},
+        assets: {},
+      },
+      configBundle: {
+        asset_preview: {
+          name: 'demo-image',
+          original_name: 'demo.png',
+          render_type: 'image',
+          content_type: 'image/png',
+          url: 'https://backend.example.com/assets/demo.png',
+        },
+      },
       modules: {},
     })
 
@@ -276,7 +452,10 @@ const { themeClass } = useTheme()
       ['project-token', 'art-project'],
       ['restricted-token', 'art-restricted'],
       ['page-token', 'art-page'],
+      ['visual-edit-token', 'art-visual-edit'],
       ['component-token', 'art-component'],
+      ['kit-component-token', 'art-kit-component'],
+      ['asset-token', 'art-asset'],
       ['mismatch-token', 'art-page'],
     ])
 
@@ -507,25 +686,74 @@ const { themeClass } = useTheme()
     expect(mismatchRes.status).toBe(403)
   })
 
-  it('同一 Vite 实例中的单页/可视化编辑与组件预览仍沿用常规开发入口且不受预打包影响', async () => {
-    const pageHtmlRes = await fetch(`${origin}${versionBase}/__preview?token=page-token`)
-    expect(pageHtmlRes.status).toBe(200)
-    const pageHtml = await pageHtmlRes.text()
-    expect(pageHtml).toContain(`${versionBase}/@vite/client`)
-    expect(pageHtml).toContain(`${versionBase}/src/main.ts`)
-    expect(pageHtml).not.toContain(PREVIEW_SHELL_BUNDLE_PREFIX)
+  it('全量 4 种预览模式（含可视化编辑、Kit 组件与资源预览）均应启用预打包壳并统一路由远程模块与样式', async () => {
+    const htmlCases = [
+      ['page', 'page-token'],
+      ['visual-edit', 'visual-edit-token'],
+      ['workspace-component', 'component-token'],
+      ['kit-component', 'kit-component-token'],
+      ['asset', 'asset-token'],
+    ] as const
+    for (const [label, token] of htmlCases) {
+      const htmlRes = await fetch(`${origin}${versionBase}/__preview?token=${token}`)
+      expect(htmlRes.status, label).toBe(200)
+      const html = await htmlRes.text()
+      expect(html, label).not.toContain('/@vite/client')
+      expect(html, label).not.toContain('/src/main.ts')
+      expect(html, label).toContain('data-runtime-shell-css')
+      expect(html, label).toContain('data-runtime-shell-bundle-css')
+      expect(html, label).toContain('__preview-tailwind.css')
+      expect(html, label).toContain('rel="modulepreload"')
+      expect(html, label).toContain(`${versionBase}${PREVIEW_SHELL_BUNDLE_PREFIX}${prebuiltBundle.entryFile}`)
+    }
 
-    const compHtmlRes = await fetch(`${origin}${versionBase}/__preview?token=component-token`)
-    expect(compHtmlRes.status).toBe(200)
-    const compHtml = await compHtmlRes.text()
-    expect(compHtml).toContain(`${versionBase}/@vite/client`)
-    expect(compHtml).toContain(`${versionBase}/src/main.ts`)
+    const expectedSharedVueUrl = `${versionBase}${PREVIEW_SHELL_BUNDLE_PREFIX}${prebuiltBundle.sharedEntries.vue}`
+    const expectedThemeKitUrl = `${versionBase}${PREVIEW_SHELL_BUNDLE_PREFIX}${prebuiltBundle.kitEntries[THEME_KIT_PATH]}`
+    const expectedIconKitUrl = `${versionBase}${PREVIEW_SHELL_BUNDLE_PREFIX}${prebuiltBundle.kitEntries[ICON_KIT_PATH]}`
+    const expectedSfcRuntimeUrl = `${versionBase}${PREVIEW_SHELL_BUNDLE_PREFIX}${prebuiltBundle.sharedEntries.sfcRuntime}`
 
-    const singlePageRes = await fetch(
-      `${origin}${versionBase}/@runtime-preview/art-page/src/views/SinglePage.vue?ctx=page-token`,
-    )
-    expect(singlePageRes.status).toBe(200)
-    const singlePageJs = await singlePageRes.text()
-    expect(singlePageJs).not.toContain(PREVIEW_SHELL_BUNDLE_PREFIX)
+    const remoteModuleCases = [
+      [
+        'single-page',
+        `${origin}${versionBase}/@runtime-preview/art-page/src/views/SinglePage.vue?ctx=page-token`,
+        '.single-box',
+      ],
+      [
+        'visual-edit-page',
+        `${origin}${versionBase}/@runtime-preview/art-visual-edit/src/views/VisualEditPage.vue?ctx=visual-edit-token`,
+        '.ve-title',
+      ],
+      [
+        'workspace-component',
+        `${origin}${versionBase}/@runtime-preview/art-component/src/workspace-components/hero_card/v/1.vue?ctx=component-token`,
+        '.comp-card',
+      ],
+    ] as const
+
+    for (const [label, moduleUrl, styleRule] of remoteModuleCases) {
+      const modRes = await fetch(moduleUrl)
+      expect(modRes.status, label).toBe(200)
+      const modJs = await modRes.text()
+      expect(modJs, label).toContain(expectedSharedVueUrl)
+      expect(modJs, label).toContain(expectedThemeKitUrl)
+      expect(modJs, label).toContain(expectedSfcRuntimeUrl)
+      expect(modJs, label).not.toContain('/@vite/client')
+      expect(modJs, label).not.toContain('/node_modules/.vite/deps/')
+      expect(modJs, label).not.toContain('/src/runtime-kit/')
+      expect(modJs, label).not.toContain('/@id/__x00__plugin-vue:export-helper')
+      if (label !== 'visual-edit-page') {
+        expect(modJs, label).toContain(expectedIconKitUrl)
+      }
+
+      const styleMatch = modJs.match(/import\s+["']([^"']*type=style[^"']+)["']/)
+      expect(styleMatch, `${label}:style-import`).not.toBeNull()
+      const styleRes = await fetch(`${origin}${styleMatch![1]}`)
+      expect(styleRes.status, `${label}:style`).toBe(200)
+      const styleJs = await styleRes.text()
+      expect(styleJs, `${label}:style`).toContain(expectedSfcRuntimeUrl)
+      expect(styleJs, `${label}:style`).toContain('updateStyle')
+      expect(styleJs, `${label}:style`).toContain(styleRule)
+      expect(styleJs, `${label}:style`).not.toContain('/@vite/client')
+    }
   })
 })

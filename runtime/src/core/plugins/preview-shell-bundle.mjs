@@ -664,7 +664,7 @@ function escapeRegExp(value) {
 
 /**
  * 将 Vite 转换后的远程模块代码中的 `/@vite/client` 与 `/@id/__x00__plugin-vue:export-helper`
- * 静态导入说明符替换为预打包共享 SFC 运行时入口，避免只读项目预览拉取开发 HMR 客户端。
+ * 静态导入说明符替换为预打包共享 SFC 运行时入口，避免预打包预览拉取开发 HMR 客户端。
  * @param {string} code Vite 转换后的 JS 模块源码
  * @param {{ basePath?: string; sfcRuntimePath: string }} options 替换参数
  * @returns {string} 重写后的 JS 模块源码
