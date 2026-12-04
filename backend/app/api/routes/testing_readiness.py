@@ -10,7 +10,7 @@ from app.core.config import get_settings
 from app.core.exceptions import AppException
 from app.core.testing_environment import database_profile, redis_profile
 from app.db.session import get_db_session
-from app.models.ai_llm import AiLlmConfig, AiLlmProviderConfig, AiLlmSlotBinding
+from app.models.ai_chat_model import AiChatModelConfig, AiChatProviderConfig, AiChatSlotBinding
 from app.models.ai_image_model import AiImageModelConfig, AiImageProviderConfig, AiImageSlotBinding
 from app.models.enums import AiLlmSlot, RecordStatus
 from app.models.user import User
@@ -72,15 +72,15 @@ async def _smoke_data_ready(session: AsyncSession, *, workspace_name: str, admin
         return False
     chat_bindings = (
         await session.execute(
-            select(AiLlmSlotBinding.slot, AiLlmConfig.model_id)
-            .join(AiLlmConfig, AiLlmConfig.id == AiLlmSlotBinding.llm_config_id)
-            .join(AiLlmProviderConfig, AiLlmProviderConfig.id == AiLlmConfig.provider_config_id)
+            select(AiChatSlotBinding.slot, AiChatModelConfig.model_id)
+            .join(AiChatModelConfig, AiChatModelConfig.id == AiChatSlotBinding.model_config_id)
+            .join(AiChatProviderConfig, AiChatProviderConfig.id == AiChatModelConfig.provider_config_id)
             .where(
-                AiLlmSlotBinding.user_id == admin_id,
-                AiLlmSlotBinding.slot.in_((AiLlmSlot.AGENT_COORDINATOR.value, AiLlmSlot.IMAGE_UNDERSTANDING.value)),
-                AiLlmSlotBinding.llm_config_id.is_not(None),
-                AiLlmConfig.status == RecordStatus.ACTIVE.value,
-                AiLlmProviderConfig.status == RecordStatus.ACTIVE.value,
+                AiChatSlotBinding.user_id == admin_id,
+                AiChatSlotBinding.slot.in_((AiLlmSlot.AGENT_COORDINATOR.value, AiLlmSlot.IMAGE_UNDERSTANDING.value)),
+                AiChatSlotBinding.model_config_id.is_not(None),
+                AiChatModelConfig.status == RecordStatus.ACTIVE.value,
+                AiChatProviderConfig.status == RecordStatus.ACTIVE.value,
             )
         )
     ).all()

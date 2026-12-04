@@ -10,9 +10,9 @@ from app.core.config import get_settings
 from app.db.base import Base
 from app.db.migrations import configure_migration_transactions
 from app.models import (
-    AiLlmConfig,
-    AiLlmProviderConfig,
-    AiLlmSlotBinding,
+    AiChatModelConfig,
+    AiChatProviderConfig,
+    AiChatSlotBinding,
     Page,
     Project,
     User,

@@ -7,14 +7,15 @@ from pathlib import Path
 
 import httpx
 import pytest
+from app.ai.chat_model_types import ResolvedChatModel
 from app.ai.llm_http_trace import (
     build_llm_http_trace_client,
     build_llm_http_trace_hooks,
     clear_llm_http_trace_client_cache,
 )
+from app.ai.model_budget import derive_model_run_budget
 from app.ai.pydantic_model_resolver import PydanticLlmModelResolver
 from app.core.config import AppSettings, get_settings
-from app.models.ai_llm import AiLlmConfig, AiLlmProviderConfig
 from app.models.enums import RecordStatus
 
 
@@ -131,26 +132,24 @@ async def test_model_resolver_should_inject_trace_client_when_enabled(
     get_settings.cache_clear()
     clear_llm_http_trace_client_cache()
 
-    provider_config = AiLlmProviderConfig(
-        id=199,
-        user_id=1,
-        scope="personal",
-        name="trace-openai-provider",
-        provider_key="openai",
-        base_url="https://api.example.com/v1",
-        api_key_ciphertext=None,
-        status=RecordStatus.ACTIVE.value,
-    )
-    config = AiLlmConfig(
+    config = ResolvedChatModel(
         id=99,
-        user_id=1,
         scope="personal",
         name="trace-openai",
-        provider_config_id=provider_config.id,
-        provider_config=provider_config,
-        model_id="gpt-test",
-        advanced_config_json={},
         status=RecordStatus.ACTIVE.value,
+        provider_config_id=199,
+        provider_config_name="trace-openai-provider",
+        provider_key="openai",
+        provider_name="OpenAI",
+        provider_status=RecordStatus.ACTIVE.value,
+        base_url="https://api.example.com/v1",
+        api_key_ciphertext=None,
+        model_id="gpt-test",
+        protocol_key="openai_chat",
+        catalog_version="v1",
+        capability={"supports_tool_call": True},
+        advanced_config={},
+        budget=derive_model_run_budget(128_000),
     )
 
     expected_client: httpx.AsyncClient | None = None

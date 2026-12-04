@@ -15493,6 +15493,7 @@
           "model-configs"
         ],
         "summary": "Get Image Binding",
+        "description": "查询当前生效生图绑定或指定范围原始绑定；全局绑定仅平台管理员可读。",
         "operationId": "get_image_binding_api_ai_image_model_bindings__slot__get",
         "parameters": [
           {
@@ -15502,6 +15503,22 @@
             "schema": {
               "type": "string",
               "title": "Slot"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AiLlmConfigScope"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Scope"
             }
           },
           {
@@ -29646,6 +29663,30 @@
         "title": "ApiAccessTokenUpdateRequest",
         "description": "Web 控制台更新个人访问令牌配置请求。"
       },
+      "ApiKeyCopySource": {
+        "properties": {
+          "domain": {
+            "type": "string",
+            "enum": [
+              "chat",
+              "image"
+            ],
+            "title": "Domain"
+          },
+          "provider_config_id": {
+            "type": "integer",
+            "minimum": 1,
+            "title": "Provider Config Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "domain",
+          "provider_config_id"
+        ],
+        "title": "ApiKeyCopySource",
+        "description": "指定需要复用密钥的同范围已有供应商连接。"
+      },
       "AssetAnalysisMetadata": {
         "properties": {
           "schema_version": {
@@ -31879,6 +31920,11 @@
             "type": "string",
             "title": "Slot"
           },
+          "slot_label": {
+            "type": "string",
+            "title": "Slot Label",
+            "default": ""
+          },
           "model_config_id": {
             "anyOf": [
               {
@@ -31964,6 +32010,17 @@
           "binding_ready": {
             "type": "boolean",
             "title": "Binding Ready"
+          },
+          "unavailable_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable Reason"
           },
           "inherited_from_global": {
             "type": "boolean",
@@ -32271,9 +32328,37 @@
             "type": "object",
             "title": "Advanced Config"
           },
+          "effective_budget": {
+            "$ref": "#/components/schemas/EffectiveBudgetItem"
+          },
+          "reasoning_choices": {
+            "$ref": "#/components/schemas/ReasoningChoicesItem"
+          },
           "status": {
             "type": "string",
             "title": "Status"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
           }
         },
         "type": "object",
@@ -32290,10 +32375,12 @@
           "capability",
           "capability_override",
           "advanced_config",
+          "effective_budget",
+          "reasoning_choices",
           "status"
         ],
         "title": "ChatModelConfigItem",
-        "description": "聊天模型及合并后能力。"
+        "description": "聊天模型及合并后能力、预算与推理选项。"
       },
       "ChatModelConfigUpdate": {
         "properties": {
@@ -32465,21 +32552,10 @@
             "default": "personal"
           },
           "catalog_provider_key": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 128
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
             "title": "Catalog Provider Key"
-          },
-          "custom": {
-            "type": "boolean",
-            "title": "Custom",
-            "default": false
           },
           "base_url": {
             "anyOf": [
@@ -32504,14 +32580,25 @@
               }
             ],
             "title": "Api Key"
+          },
+          "copy_api_key_from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApiKeyCopySource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
         "required": [
-          "name"
+          "name",
+          "catalog_provider_key"
         ],
         "title": "ChatProviderConfigCreate",
-        "description": "创建聊天供应商连接。"
+        "description": "创建聊天供应商连接，必须基于 Models.dev 目录供应商。"
       },
       "ChatProviderConfigItem": {
         "properties": {
@@ -32534,17 +32621,6 @@
           "provider_key": {
             "type": "string",
             "title": "Provider Key"
-          },
-          "catalog_provider_key": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Catalog Provider Key"
           },
           "provider_name": {
             "type": "string",
@@ -32583,6 +32659,28 @@
           "status": {
             "type": "string",
             "title": "Status"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
           }
         },
         "type": "object",
@@ -32638,6 +32736,16 @@
               }
             ],
             "title": "Api Key"
+          },
+          "copy_api_key_from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApiKeyCopySource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "status": {
             "anyOf": [
@@ -33440,6 +33548,55 @@
         ],
         "title": "CreateAgentSessionRequest",
         "description": "创建 Agent 会话的请求体。"
+      },
+      "EffectiveBudgetItem": {
+        "properties": {
+          "budget_policy_version": {
+            "type": "string",
+            "title": "Budget Policy Version"
+          },
+          "context_tokens": {
+            "type": "integer",
+            "title": "Context Tokens"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "title": "Output Tokens"
+          },
+          "request_output_tokens": {
+            "type": "integer",
+            "title": "Request Output Tokens"
+          },
+          "required_model_context_tokens": {
+            "type": "integer",
+            "title": "Required Model Context Tokens"
+          },
+          "compression_trigger_tokens": {
+            "type": "integer",
+            "title": "Compression Trigger Tokens"
+          },
+          "compression_target_tokens": {
+            "type": "integer",
+            "title": "Compression Target Tokens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "budget_policy_version",
+          "context_tokens",
+          "input_tokens",
+          "output_tokens",
+          "request_output_tokens",
+          "required_model_context_tokens",
+          "compression_trigger_tokens",
+          "compression_target_tokens"
+        ],
+        "title": "EffectiveBudgetItem",
+        "description": "服务端计算并下发的聊天模型运行预算，前端不再重复计算。"
       },
       "EffectiveSlideshowSettings": {
         "properties": {
@@ -36099,6 +36256,11 @@
             "title": "Slot",
             "default": "image_generation"
           },
+          "slot_label": {
+            "type": "string",
+            "title": "Slot Label",
+            "default": "图片生成"
+          },
           "model_config_id": {
             "anyOf": [
               {
@@ -36179,6 +36341,17 @@
           "binding_ready": {
             "type": "boolean",
             "title": "Binding Ready"
+          },
+          "unavailable_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable Reason"
           },
           "inherited_from_global": {
             "type": "boolean",
@@ -36301,6 +36474,28 @@
           "status": {
             "type": "string",
             "title": "Status"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
           }
         },
         "type": "object",
@@ -36482,6 +36677,16 @@
               }
             ],
             "title": "Api Key"
+          },
+          "copy_api_key_from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApiKeyCopySource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -36547,6 +36752,28 @@
           "status": {
             "type": "string",
             "title": "Status"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
           }
         },
         "type": "object",
@@ -36601,6 +36828,16 @@
               }
             ],
             "title": "Api Key"
+          },
+          "copy_api_key_from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApiKeyCopySource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "status": {
             "anyOf": [
@@ -42974,6 +43211,63 @@
         "type": "object",
         "title": "ProjectUpdateRequest",
         "description": "更新项目入参，项目专属字段与共享样式配置明确分层。"
+      },
+      "ReasoningChoicesItem": {
+        "properties": {
+          "supported": {
+            "type": "boolean",
+            "title": "Supported"
+          },
+          "modes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Modes"
+          },
+          "effort_options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Effort Options"
+          },
+          "budget_min": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Min"
+          },
+          "budget_max": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Max"
+          },
+          "supports_explicit_disable": {
+            "type": "boolean",
+            "title": "Supports Explicit Disable",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "supported",
+          "modes",
+          "effort_options"
+        ],
+        "title": "ReasoningChoicesItem",
+        "description": "模型能力与协议能力交集派生的可选推理控制。"
       },
       "ReasoningPolicy": {
         "properties": {

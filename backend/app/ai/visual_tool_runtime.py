@@ -8,7 +8,7 @@ from app.ai.tool_specs import (
     IMAGE_GENERATION_TOOL_GROUP_KEY,
 )
 from app.core.exceptions import AppException
-from app.services.ai_llm_service import AiLlmService
+from app.services.ai_chat_runtime_service import AiChatRuntimeService
 from app.services.ai_image_config_service import AiImageConfigService
 from app.services.image_generation.contracts import ImageModelSpec
 from app.services.image_generation.registry import get_image_model_spec
@@ -18,7 +18,7 @@ _VISUAL_AGENT_IDS = frozenset({AGENT_COORDINATOR_AGENT_ID})
 
 async def resolve_visual_tool_runtime(
     *,
-    llm_service: AiLlmService,
+    chat_runtime_service: AiChatRuntimeService,
     agent_id: str,
     retained_tool_names: frozenset[str] = frozenset(),
 ) -> tuple[frozenset[str], ImageModelSpec | None, int | None]:
@@ -26,15 +26,15 @@ async def resolve_visual_tool_runtime(
 
     if agent_id not in _VISUAL_AGENT_IDS:
         return frozenset(), None, None
-    slot_lookup = await llm_service.get_slot_binding_lookup()
+    slot_lookup = await chat_runtime_service.get_slot_binding_lookup()
     unavailable: set[str] = set()
     image_generation_model: ImageModelSpec | None = None
     image_generation_config_id: int | None = None
     image_analysis_binding = slot_lookup.get("image_understanding")
     image_service = AiImageConfigService(
-        llm_service.session,
-        user_id=llm_service.user_id,
-        user_role=llm_service.user_role,
+        chat_runtime_service.session,
+        user_id=chat_runtime_service.user_id,
+        user_role=chat_runtime_service.user_role,
     )
     image_generation_binding = await image_service.get_binding()
     if image_analysis_binding is None or not image_analysis_binding.binding_ready:

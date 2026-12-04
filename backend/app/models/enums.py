@@ -129,44 +129,8 @@ class AiLlmSlot(str, Enum):
     IMAGE_GENERATION = "image_generation"
 
 
-class AiModelType(str, Enum):
-    """模型配置的运行协议类型。"""
-
-    CHAT = "chat"
-    IMAGE_GENERATION = "image_generation"
-
-
 class AiLlmConfigScope(str, Enum):
     """大模型配置归属范围。"""
 
     GLOBAL = "global"
     PERSONAL = "personal"
-
-
-class AiThinkingMode(str, Enum):
-    """不同供应商启用思考模式时的参数映射策略。"""
-
-    NONE = "none"
-    OPENAI_REASONING = "openai_reasoning"
-    OPENROUTER_REASONING = "openrouter_reasoning"
-    OPENAI_EXTRA_BODY_THINKING = "openai_extra_body_thinking"
-    DASHSCOPE_ENABLE_THINKING = "dashscope_enable_thinking"
-    OLLAMA_THINK = "ollama_think"
-    GOOGLE_THINKING_LEVEL = "google_thinking_level"
-
-
-class AiReasoningMode(str, Enum):
-    """平台统一的推理启停语义。"""
-
-    AUTO = "auto"
-    DISABLED = "disabled"
-    ENABLED = "enabled"
-
-
-class AiReasoningLevel(str, Enum):
-    """平台面向用户暴露的四档推理强度。"""
-
-    LOW = "low"
-    MEDIUM = "medium"
-    HIGH = "high"
-    MAX = "max"

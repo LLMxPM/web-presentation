@@ -15,10 +15,11 @@ from app.core.config import get_settings
 from app.core.exceptions import AppException
 from app.core.time_utils import utc_now
 from app.db.session import get_session_factory
-from app.models.ai_llm import AiLlmProviderConfig
+from app.models.ai_chat_model import AiChatProviderConfig
 from app.models.project_build_job import ProjectBuildJob
 from app.models.release import Release
 from app.models.user import User
+from app.services.ai_model_catalog_service import AiModelCatalogService
 from app.services.object_storage_service import ObjectStorageService
 from tests.integration.test_project_build import create_active_project
 
@@ -54,14 +55,15 @@ async def test_system_backup_snapshot_and_disaster_recovery_flow(
     assert encrypted_key is not None
 
     async with get_session_factory()() as session:
+        await AiModelCatalogService(session).ensure_minimal_catalog()
         user = await session.scalar(select(User).where(User.username == "admin"))
         assert user is not None
         user_id = user.id
-        llm_config = AiLlmProviderConfig(
+        llm_config = AiChatProviderConfig(
             user_id=user_id,
             name="OpenAI 备份测试",
             provider_key="openai",
-            protocol_key="openai_compatible_chat",
+            protocol_key="openai_chat",
             api_key_ciphertext=encrypted_key,
             base_url="https://api.openai.com/v1",
         )
@@ -176,10 +178,10 @@ async def test_system_backup_snapshot_and_disaster_recovery_flow(
 
     # 4.3 恢复数据库数据一致性（模型配置与任务）
     async with get_session_factory()() as session:
-        restored_llm = await session.get(AiLlmProviderConfig, config_id)
+        restored_llm = await session.get(AiChatProviderConfig, config_id)
         if restored_llm is None:
             cfg = restored_bundle["ai_configs"][0]
-            session.add(AiLlmProviderConfig(
+            session.add(AiChatProviderConfig(
                 id=cfg["id"],
                 user_id=cfg["user_id"],
                 name=cfg["name"],
@@ -202,7 +204,7 @@ async def test_system_backup_snapshot_and_disaster_recovery_flow(
 
     # 5.2 模型凭据解密检验通过（使用当前服务主密钥还原明文）
     async with get_session_factory()() as session:
-        current_llm = await session.get(AiLlmProviderConfig, config_id)
+        current_llm = await session.get(AiChatProviderConfig, config_id)
         assert current_llm is not None
         decrypted_key = cipher.decrypt(current_llm.api_key_ciphertext)
         assert decrypted_key == raw_api_key

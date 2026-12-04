@@ -11,6 +11,9 @@ from app.db.session import get_session_factory
 
 CONFIRMATION = "RESET_AI_CONFIGURATION"
 TABLES_IN_DELETE_ORDER = (
+    "ai_component_mutation_tasks",
+    "ai_agent_external_tasks",
+    "ai_agent_external_batches",
     "ai_image_generation_jobs",
     "ai_page_mutation_jobs",
     "ai_page_mutation_batches",
@@ -18,7 +21,6 @@ TABLES_IN_DELETE_ORDER = (
     "ai_agent_tool_calls",
     "ai_agent_messages",
     "ai_agent_run_events",
-    "ai_agent_member_runs",
     "ai_agent_runs",
     "ai_agent_sessions",
     "ai_agent_image_attachments",

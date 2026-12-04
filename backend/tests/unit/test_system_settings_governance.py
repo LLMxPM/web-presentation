@@ -294,22 +294,24 @@ def test_dynamic_log_level_update():
 def test_dynamic_http_trace_toggle():
     """测试 LLM HTTP Trace 动态热切换：配置变更即时影响 build_llm_http_trace_client 输出。"""
     from app.ai.llm_http_trace import build_llm_http_trace_client
-    from app.models.ai_llm import AiLlmConfig, AiLlmProviderConfig
+    from app.models.ai_chat_model import AiChatModelConfig, AiChatProviderConfig
 
     # 构造测试用的 LLM 配置
-    provider_config = AiLlmProviderConfig(
+    provider_config = AiChatProviderConfig(
         id=1,
         provider_key="openai",
+        protocol_key="openai_chat",
         name="OpenAI Test",
         base_url="https://api.openai.com/v1",
         created_at=utc_now(),
         updated_at=utc_now(),
     )
-    llm_config = AiLlmConfig(
+    llm_config = AiChatModelConfig(
         id=1,
         provider_config_id=1,
         provider_config=provider_config,
         model_id="gpt-4o",
+        protocol_key="openai_chat",
         created_at=utc_now(),
         updated_at=utc_now(),
     )

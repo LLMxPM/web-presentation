@@ -13,10 +13,11 @@ from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.messages import BinaryContent, UserContent
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.model_protocols import get_chat_protocol_spec
 from app.ai.pydantic_model_resolver import PydanticLlmModelResolver
 from app.core.exceptions import AppException
 from app.models.enums import AiLlmSlot
-from app.services.ai_llm_service import AiLlmService
+from app.services.ai_chat_runtime_service import AiChatRuntimeService
 
 logger = logging.getLogger(__name__)
 
@@ -93,7 +94,7 @@ class ImageUnderstandingService:
     ) -> dict[str, Any]:
         """分析已完成权限校验的图片，并按输入顺序合并可信来源元数据。"""
 
-        model_config = await AiLlmService(self.session, user_id=self.user_id).get_bound_config_or_raise(
+        model_config = await AiChatRuntimeService(self.session, user_id=self.user_id).resolve_bound_model(
             AiLlmSlot.IMAGE_UNDERSTANDING.value
         )
         resolver = PydanticLlmModelResolver()
@@ -126,14 +127,13 @@ class ImageUnderstandingService:
                 infer_name=False,
             )
         except Exception as exc:  # noqa: BLE001
-            provider = model_config.provider_config
             logger.warning(
                 "图片理解模型调用失败。",
                 extra={
                     "event": "ai.image_understanding.model_failed",
                     "user_id": self.user_id,
                     "llm_config_id": model_config.id,
-                    "provider_key": provider.provider_key,
+                    "provider_key": model_config.provider_key,
                     "model_id": model_config.model_id,
                     "upstream_status_code": getattr(exc, "status_code", None),
                 },
@@ -142,7 +142,7 @@ class ImageUnderstandingService:
             raise AppException(
                 status_code=502,
                 code="AI_IMAGE_ANALYSIS_MODEL_FAILED",
-                detail=_model_failure_detail(exc, provider_key=str(provider.provider_key or "")),
+                detail=_model_failure_detail(exc, protocol_key=str(model_config.protocol_key or "")),
             ) from exc
 
         output = result.output.model_dump(mode="json")
@@ -160,11 +160,10 @@ class ImageUnderstandingService:
                 item["dimensions"] = {"width": source_input.width, "height": source_input.height}
                 item["aspect_ratio"] = _format_aspect_ratio(source_input.width, source_input.height)
             item.pop("input_index", None)
-        provider = model_config.provider_config
         output["audit"] = {
             "config_id": model_config.id,
             "config_name": model_config.name,
-            "provider_key": provider.provider_key,
+            "provider_key": model_config.provider_key,
             "model_id": model_config.model_id,
         }
         return output
@@ -177,8 +176,9 @@ def _resolve_image_analysis_model_settings(
     """生成视觉结构化调用参数，并规避 DashScope 思考模式与强制结果工具冲突。"""
 
     settings = dict(resolver.resolve_model_settings(model_config) or {})
-    provider_key = str(model_config.provider_config.provider_key or "").strip()
-    if provider_key != "dashscope":
+    protocol_key = str(getattr(model_config, "protocol_key", "") or "").strip()
+    protocol_spec = get_chat_protocol_spec(protocol_key)
+    if protocol_spec is None or not protocol_spec.disable_thinking_for_structured_vision:
         return settings
 
     extra_body = dict(settings.get("extra_body") or {})
@@ -188,7 +188,7 @@ def _resolve_image_analysis_model_settings(
     return settings
 
 
-def _model_failure_detail(exc: Exception, *, provider_key: str) -> str:
+def _model_failure_detail(exc: Exception, *, protocol_key: str) -> str:
     """把上游 HTTP 状态转换为可操作且不泄露供应商响应正文的错误说明。"""
 
     if not isinstance(exc, ModelHTTPError):
@@ -197,7 +197,7 @@ def _model_failure_detail(exc: Exception, *, provider_key: str) -> str:
         return "图片理解模型鉴权失败，请检查供应商 API Key、地域和模型访问权限。"
     if exc.status_code == 429:
         return "图片理解模型当前限流或额度不足，请稍后重试或检查供应商配额。"
-    if exc.status_code == 400 and provider_key == "dashscope":
+    if exc.status_code == 400 and protocol_key == "alibaba_openai_compatible":
         return "DashScope 拒绝了图片理解请求，请确认所选模型支持图片输入与结构化输出；不要使用相同配置立即重试。"
     if 400 <= exc.status_code < 500:
         return "图片理解模型拒绝了当前请求，请确认模型支持图片输入与结构化输出。"

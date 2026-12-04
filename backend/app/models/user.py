@@ -13,7 +13,7 @@ from app.models.mixins import TimestampMixin
 
 if TYPE_CHECKING:
     from app.models.ai_agent_config import AiAgentCodeStandardUserConfig, AiAgentToolUserConfig, AiAgentUserConfig
-    from app.models.ai_llm import AiLlmConfig, AiLlmProviderConfig, AiLlmSlotBinding
+    from app.models.ai_chat_model import AiChatModelConfig, AiChatProviderConfig, AiChatSlotBinding
 
 
 class User(TimestampMixin, Base):
@@ -31,9 +31,9 @@ class User(TimestampMixin, Base):
     preview_size_presets: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
 
     sessions: Mapped[list["UserSession"]] = relationship(back_populates="user")
-    llm_provider_configs: Mapped[list["AiLlmProviderConfig"]] = relationship(back_populates="user")
-    llm_configs: Mapped[list["AiLlmConfig"]] = relationship(back_populates="user")
-    llm_slot_bindings: Mapped[list["AiLlmSlotBinding"]] = relationship(back_populates="user")
+    chat_provider_configs: Mapped[list["AiChatProviderConfig"]] = relationship(back_populates="user")
+    chat_model_configs: Mapped[list["AiChatModelConfig"]] = relationship(back_populates="user")
+    chat_slot_bindings: Mapped[list["AiChatSlotBinding"]] = relationship(back_populates="user")
     agent_configs: Mapped[list["AiAgentUserConfig"]] = relationship(back_populates="user")
     agent_tool_configs: Mapped[list["AiAgentToolUserConfig"]] = relationship(back_populates="user")
     agent_code_standard_configs: Mapped[list["AiAgentCodeStandardUserConfig"]] = relationship(back_populates="user")

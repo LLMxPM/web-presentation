@@ -449,6 +449,11 @@ export type ApiAccessTokenUpdateRequest = {
   "expires_in_days"?: (number) | (null)
 }
 
+export type ApiKeyCopySource = {
+  "domain": "chat" | "image"
+  "provider_config_id": number
+}
+
 export type AssetAnalysisMetadata = {
   "schema_version"?: number
   "kind"?: "icon" | "model3d"
@@ -837,6 +842,7 @@ export type ChangePasswordRequest = {
 
 export type ChatBindingItem = {
   "slot": string
+  "slot_label"?: string
   "model_config_id"?: (number) | (null)
   "model_name"?: (string) | (null)
   "provider_config_id"?: (number) | (null)
@@ -846,6 +852,7 @@ export type ChatBindingItem = {
   "model_id"?: (string) | (null)
   "supports_image_input"?: boolean
   "binding_ready": boolean
+  "unavailable_reason"?: (string) | (null)
   "inherited_from_global"?: boolean
 }
 
@@ -900,7 +907,11 @@ export type ChatModelConfigItem = {
   "capability": Record<string, unknown>
   "capability_override": Record<string, unknown>
   "advanced_config": Record<string, unknown>
+  "effective_budget": EffectiveBudgetItem
+  "reasoning_choices": ReasoningChoicesItem
   "status": string
+  "created_at"?: (string) | (null)
+  "updated_at"?: (string) | (null)
 }
 
 export type ChatModelConfigUpdate = {
@@ -926,10 +937,10 @@ export type ChatProviderCatalogItem = {
 export type ChatProviderConfigCreate = {
   "name": string
   "scope"?: AiLlmConfigScope
-  "catalog_provider_key"?: (string) | (null)
-  "custom"?: boolean
+  "catalog_provider_key": string
   "base_url"?: (string) | (null)
   "api_key"?: (string) | (null)
+  "copy_api_key_from"?: (ApiKeyCopySource) | (null)
 }
 
 export type ChatProviderConfigItem = {
@@ -938,19 +949,21 @@ export type ChatProviderConfigItem = {
   "editable": boolean
   "name": string
   "provider_key": string
-  "catalog_provider_key"?: (string) | (null)
   "provider_name": string
   "protocol_key": string
   "base_url"?: (string) | (null)
   "has_api_key": boolean
   "api_key_masked"?: (string) | (null)
   "status": string
+  "created_at"?: (string) | (null)
+  "updated_at"?: (string) | (null)
 }
 
 export type ChatProviderConfigUpdate = {
   "name"?: (string) | (null)
   "base_url"?: (string) | (null)
   "api_key"?: (string) | (null)
+  "copy_api_key_from"?: (ApiKeyCopySource) | (null)
   "status"?: ("active" | "archived") | (null)
 }
 
@@ -1081,6 +1094,17 @@ export type CreateAgentSessionRequest = {
   "work_scope_mode"?: "workspace" | "selected_projects"
   "allowed_project_ids"?: (number)[]
   "llm_config_id"?: (number) | (null)
+}
+
+export type EffectiveBudgetItem = {
+  "budget_policy_version": string
+  "context_tokens": number
+  "input_tokens": number
+  "output_tokens": number
+  "request_output_tokens": number
+  "required_model_context_tokens": number
+  "compression_trigger_tokens": number
+  "compression_target_tokens": number
 }
 
 export type EffectiveSlideshowSettings = {
@@ -1480,6 +1504,7 @@ export type HTTPValidationError = {
 
 export type ImageBindingItem = {
   "slot"?: string
+  "slot_label"?: string
   "model_config_id"?: (number) | (null)
   "model_name"?: (string) | (null)
   "provider_config_id"?: (number) | (null)
@@ -1488,6 +1513,7 @@ export type ImageBindingItem = {
   "provider_name"?: (string) | (null)
   "model_id"?: (string) | (null)
   "binding_ready": boolean
+  "unavailable_reason"?: (string) | (null)
   "inherited_from_global"?: boolean
 }
 
@@ -1516,6 +1542,8 @@ export type ImageModelConfigItem = {
   "capability": Record<string, unknown>
   "advanced_config": Record<string, unknown>
   "status": string
+  "created_at"?: (string) | (null)
+  "updated_at"?: (string) | (null)
 }
 
 export type ImageModelConfigUpdate = {
@@ -1541,6 +1569,7 @@ export type ImageProviderConfigCreate = {
   "provider_key": string
   "base_url"?: (string) | (null)
   "api_key"?: (string) | (null)
+  "copy_api_key_from"?: (ApiKeyCopySource) | (null)
 }
 
 export type ImageProviderConfigItem = {
@@ -1554,12 +1583,15 @@ export type ImageProviderConfigItem = {
   "has_api_key": boolean
   "api_key_masked"?: (string) | (null)
   "status": string
+  "created_at"?: (string) | (null)
+  "updated_at"?: (string) | (null)
 }
 
 export type ImageProviderConfigUpdate = {
   "name"?: (string) | (null)
   "base_url"?: (string) | (null)
   "api_key"?: (string) | (null)
+  "copy_api_key_from"?: (ApiKeyCopySource) | (null)
   "status"?: ("active" | "archived") | (null)
 }
 
@@ -2551,6 +2583,15 @@ export type ProjectUpdateRequest = {
   "build_extra_assets_json"?: (ProjectBuildExtraAssetsConfig) | (null)
   "slideshow"?: (SlideshowSettings) | (null)
   "audio_settings"?: (ProjectAudioSettings) | (null)
+}
+
+export type ReasoningChoicesItem = {
+  "supported": boolean
+  "modes": (string)[]
+  "effort_options": (string)[]
+  "budget_min"?: (number) | (null)
+  "budget_max"?: (number) | (null)
+  "supports_explicit_disable"?: boolean
 }
 
 export type ReasoningPolicy = {

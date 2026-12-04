@@ -43,7 +43,7 @@ from app.core.exceptions import AppException
 from app.db.session import get_session_factory
 from app.models.ai_agent_runtime import AiAgentRequirement, AiAgentRun, AiAgentToolCall
 from app.models.ai_external_task import AiAgentExternalBatch, AiAgentExternalTask
-from app.models.ai_llm import AiLlmConfig
+from app.ai.chat_model_types import ResolvedChatModel
 from app.models.ai_image_generation import AiImageGenerationJob
 from app.core.time_utils import utc_now
 from app.schemas.agent import (
@@ -61,7 +61,7 @@ from app.schemas.agent import (
 from app.schemas.model_config import ReasoningPolicy
 from app.services.agent_work_scope_service import AgentWorkScopeService
 from app.services.ai_agent_config_service import AiAgentConfigService
-from app.services.ai_llm_service import AiLlmService
+from app.services.ai_chat_runtime_service import AiChatRuntimeService
 from app.services.agent_image_attachment_service import AgentImageAttachmentService
 from app.models.ai_agent_attachment import AiAgentImageAttachment
 from app.services.auth_service import AuthContext
@@ -70,7 +70,6 @@ from app.services.image_generation.contracts import ImageModelSpec
 logger = logging.getLogger(__name__)
 
 from app.ai.session_facade_helpers import (
-    _apply_llm_snapshot,
     _build_continue_message_history,
     _build_deferred_results,
     _build_user_prompt,
@@ -138,14 +137,14 @@ class AgentSessionFacade(AgentRunStreamMixin):
             work_scope_mode=work_scope_mode,
             allowed_project_ids=list(allowed_project_ids or []),
         )
-        llm_service = self._llm_service()
+        runtime_service = self._chat_runtime_service()
         selection_kind: Literal["explicit_config", "slot_binding"] = "explicit_config" if llm_config_id else "slot_binding"
+        slot = descriptor.llm_slot or ""
         llm_config = (
-            await llm_service.get_selectable_active_config_or_raise(llm_config_id)
+            await runtime_service.resolve_selectable_active_model(llm_config_id, slot=slot)
             if llm_config_id is not None
-            else await llm_service.get_bound_config_or_raise(descriptor.llm_slot or "")
+            else await runtime_service.resolve_bound_model(slot)
         )
-        llm_service._validate_slot_model_type(descriptor.llm_slot or "", llm_config)
         return await self._store.create_session(
             session_id=new_session_id(),
             agent_id=agent_id,
@@ -155,7 +154,7 @@ class AgentSessionFacade(AgentRunStreamMixin):
             pinned_project_id=pinned_project_id,
             work_scope_mode=work_scope_mode,
             allowed_project_ids=normalized_project_ids,
-            llm_metadata=llm_service.build_session_llm_metadata(llm_config, selection_kind=selection_kind),
+            llm_metadata=runtime_service.build_session_llm_metadata(llm_config, selection_kind=selection_kind),
         )
 
     async def update_session_preferences(
@@ -439,16 +438,17 @@ class AgentSessionFacade(AgentRunStreamMixin):
             ), False
 
         descriptor = self._app.state.ai_registry.get_descriptor(agent_id)
+        slot = descriptor.llm_slot or ""
         llm_config = await self.resolve_new_run_llm_config(
             session_id=session_id,
             agent_id=agent_id,
-            slot=descriptor.llm_slot or "",
+            slot=slot,
             requested_llm_config_id=llm_config_id,
         )
-        llm_service = self._llm_service()
-        llm_service.apply_run_reasoning_policy(
+        runtime_service = self._chat_runtime_service()
+        llm_config = runtime_service.apply_reasoning_policy(
             llm_config,
-            slot=descriptor.llm_slot or "",
+            slot=slot,
             reasoning=reasoning or ReasoningPolicy(),
         )
         selection_kind: Literal["explicit_config", "run_override"] = (
@@ -468,8 +468,8 @@ class AgentSessionFacade(AgentRunStreamMixin):
             message=message,
             image_attachment_ids=image_ids,
             llm_config_id=llm_config.id,
-            llm_metadata=llm_service.build_run_llm_snapshot(llm_config, selection_kind=selection_kind),
-            session_llm_metadata=llm_service.build_session_llm_metadata(llm_config, selection_kind=selection_kind),
+            llm_metadata=runtime_service.build_run_llm_snapshot(llm_config, selection_kind=selection_kind),
+            session_llm_metadata=runtime_service.build_session_llm_metadata(llm_config, selection_kind=selection_kind),
             runtime_context=runtime_context,
         )
         await self._mark_images_used(
@@ -624,7 +624,7 @@ class AgentSessionFacade(AgentRunStreamMixin):
         session_id: str,
         agent_id: str,
         slot: str,
-    ) -> AiLlmConfig:
+    ) -> ResolvedChatModel:
         """解析当前会话运行模型；新会话优先使用 metadata 固化配置，历史会话回退槽位绑定。"""
 
         try:
@@ -632,11 +632,11 @@ class AgentSessionFacade(AgentRunStreamMixin):
         except ValueError as exc:
             raise _map_store_error(exc) from exc
 
-        llm_service = self._llm_service()
+        runtime_service = self._chat_runtime_service()
         config_id = _extract_session_llm_config_id(session_model.metadata_json)
         if config_id is not None:
-            return await llm_service.get_selectable_active_config_or_raise(config_id)
-        return await llm_service.get_bound_config_or_raise(slot)
+            return await runtime_service.resolve_selectable_active_model(config_id, slot=slot)
+        return await runtime_service.resolve_bound_model(slot)
 
     async def resolve_new_run_llm_config(
         self,
@@ -645,28 +645,24 @@ class AgentSessionFacade(AgentRunStreamMixin):
         agent_id: str,
         slot: str,
         requested_llm_config_id: int | None,
-    ) -> AiLlmConfig:
+    ) -> ResolvedChatModel:
         """解析新 run 的模型；显式选择优先，否则沿用会话默认。"""
 
-        llm_service = self._llm_service()
+        runtime_service = self._chat_runtime_service()
         if requested_llm_config_id is not None:
-            config = await llm_service.get_selectable_active_config_or_raise(requested_llm_config_id)
-            llm_service._validate_slot_model_type(slot, config)
-            return config
-        config = await self.resolve_session_llm_config(
+            return await runtime_service.resolve_selectable_active_model(requested_llm_config_id, slot=slot)
+        return await self.resolve_session_llm_config(
             session_id=session_id,
             agent_id=agent_id,
             slot=slot,
         )
-        llm_service._validate_slot_model_type(slot, config)
-        return config
 
     async def resolve_run_llm_config(
         self,
         *,
         run_model: AiAgentRun,
         slot: str,
-    ) -> AiLlmConfig:
+    ) -> ResolvedChatModel:
         """恢复既有 run 启动时选择的模型；历史 run 才回退会话默认。"""
 
         if run_model.llm_config_id is None:
@@ -675,18 +671,20 @@ class AgentSessionFacade(AgentRunStreamMixin):
                 agent_id=run_model.agent_id,
                 slot=slot,
             )
-        llm_service = self._llm_service()
-        config = await llm_service.get_selectable_active_config_or_raise(run_model.llm_config_id)
-        llm_service._validate_slot_model_type(slot, config)
+        runtime_service = self._chat_runtime_service()
         snapshot = run_model.llm_config_snapshot_json
         if not isinstance(snapshot, dict):
-            return config
-        return _apply_llm_snapshot(config, snapshot)
+            return await runtime_service.resolve_selectable_active_model(run_model.llm_config_id, slot=slot)
+        return await runtime_service.restore_from_run_snapshot(
+            run_model.llm_config_id,
+            snapshot,
+            slot=slot,
+        )
 
-    def _llm_service(self) -> AiLlmService:
-        """创建带当前用户身份的大模型服务实例。"""
+    def _chat_runtime_service(self) -> AiChatRuntimeService:
+        """创建带当前用户身份的聊天模型运行时解析服务。"""
 
-        return AiLlmService(
+        return AiChatRuntimeService(
             self._session,
             user_id=self._current.user.id,
             user_role=self._current.user.role,
@@ -715,7 +713,7 @@ class AgentSessionFacade(AgentRunStreamMixin):
         """一次解析视觉工具可用性及图片模型能力，供本轮 Schema 与执行配置共用。"""
 
         return await resolve_visual_tool_runtime(
-            llm_service=self._llm_service(),
+            chat_runtime_service=self._chat_runtime_service(),
             agent_id=agent_id,
             retained_tool_names=retained_tool_names,
         )
@@ -841,7 +839,6 @@ class AgentSessionFacade(AgentRunStreamMixin):
 # ---------------------------------------------------------------------------
 
 from app.ai.session_facade_helpers import (  # noqa: E402
-    _apply_llm_snapshot,
     _build_continue_message_history,
     _build_deferred_results,
     _build_user_prompt,

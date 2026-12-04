@@ -46,8 +46,8 @@ from app.schemas.agent_config import (
     CodeStandardType,
 )
 from app.services.ai_agent_config_service import AiAgentConfigService
+from app.services.ai_chat_runtime_service import AiChatRuntimeService
 from app.services.ai_image_config_service import AiImageConfigService
-from app.services.ai_llm_service import AiLlmService
 from app.services.agent_image_attachment_service import AgentImageAttachmentService
 from app.services.auth_service import AuthContext
 from app.services.page_service import PageService
@@ -98,7 +98,11 @@ async def list_agents(
         source=source,
     )
     registry = _get_agent_registry(request)
-    slot_lookup = await AiLlmService(session, user_id=current.user.id).get_slot_binding_lookup()
+    slot_lookup = await AiChatRuntimeService(
+        session,
+        user_id=current.user.id,
+        user_role=current.user.role,
+    ).get_slot_binding_lookup()
     config_service = AiAgentConfigService(session, user_id=current.user.id)
     image_service = AiImageConfigService(
         session,
@@ -133,8 +137,8 @@ async def list_agents(
                 unavailable_reason=_resolve_unavailable_reason(descriptor, scope),
                 llm_slot=descriptor.llm_slot,
                 llm_binding_ready=llm_binding_ready,
-                bound_llm_name=binding.llm_config_name if binding else None,
-                bound_provider_label=binding.provider_label if binding else None,
+                bound_llm_name=binding.model_name if binding else None,
+                bound_provider_label=binding.provider_name if binding else None,
                 supports_image_input=binding.supports_image_input if binding else False,
                 image_analysis_available=bool(
                     descriptor.id == AGENT_COORDINATOR_AGENT_ID

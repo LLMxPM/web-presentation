@@ -25,7 +25,7 @@ from app.models.ai_image_model import (
     AiImageProviderConfig,
     AiImageSlotBinding,
 )
-from app.models.ai_llm import AiLlmConfig, AiLlmProviderConfig, AiLlmSlotBinding
+from app.models.ai_chat_model import AiChatModelConfig, AiChatProviderConfig, AiChatSlotBinding
 from app.models.ai_model_catalog import (
     AiChatModelCatalog,
     AiChatProviderCatalog,
@@ -82,9 +82,9 @@ from app.models.workspace_theme import WorkspaceTheme
 __all__ = [
     "PageScreenshotArtifact",
     "SystemSetting",
-    "AiLlmConfig",
-    "AiLlmProviderConfig",
-    "AiLlmSlotBinding",
+    "AiChatModelConfig",
+    "AiChatProviderConfig",
+    "AiChatSlotBinding",
     "AiChatProviderCatalog",
     "AiChatModelCatalog",
     "AiModelCatalogSyncState",

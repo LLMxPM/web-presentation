@@ -8,7 +8,7 @@ from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.messages import BinaryContent, ToolCallPart
 
 from app.ai.message_history import replace_agent_image_refs_with_placeholders
-from app.ai.provider_catalog import get_llm_provider_entry, list_llm_provider_entries
+from app.ai.model_protocols import CHAT_PROTOCOL_REGISTRY, get_chat_protocol_spec
 from app.ai.pydantic_runner import _requirement_from_deferred
 from app.ai.session_facade_pydantic import AgentSessionFacade, _build_user_prompt
 from app.ai.tool_specs import (
@@ -102,7 +102,7 @@ def test_visual_tools_use_independent_disclosure_groups_and_slot_filtering() -> 
 async def test_visual_slot_availability_filters_groups_independently(monkeypatch) -> None:
     """内容助手应按两个槽位分别裁剪工具，且 external job 续跑保留原工具定义。"""
 
-    class FakeLlmService:
+    class FakeRuntimeService:
         session = object()
         user_id = 1
         user_role = "workspace_user"
@@ -112,7 +112,7 @@ async def test_visual_slot_availability_filters_groups_independently(monkeypatch
 
     class FakeImageConfigService:
         def __init__(self, session, *, user_id, user_role):  # noqa: ANN001, ANN003
-            assert session is FakeLlmService.session
+            assert session is FakeRuntimeService.session
             assert user_id == 1
             assert user_role == "workspace_user"
 
@@ -121,7 +121,7 @@ async def test_visual_slot_availability_filters_groups_independently(monkeypatch
 
     monkeypatch.setattr("app.ai.visual_tool_runtime.AiImageConfigService", FakeImageConfigService)
     facade = object.__new__(AgentSessionFacade)
-    monkeypatch.setattr(facade, "_llm_service", lambda: FakeLlmService())
+    monkeypatch.setattr(facade, "_chat_runtime_service", lambda: FakeRuntimeService())
 
     unavailable = await facade._resolve_unavailable_visual_tool_groups("agent-coordinator")
     resource_unavailable = await facade._resolve_unavailable_visual_tool_groups("resource-manager")
@@ -141,7 +141,7 @@ async def test_visual_slot_availability_filters_groups_independently(monkeypatch
 async def test_visual_tool_runtime_should_resolve_bound_image_model_once(monkeypatch) -> None:
     """视觉工具运行态应同时返回可见性、模型能力和同轮执行配置 ID。"""
 
-    class FakeLlmService:
+    class FakeRuntimeService:
         session = object()
         user_id = 1
         user_role = "workspace_user"
@@ -166,7 +166,7 @@ async def test_visual_tool_runtime_should_resolve_bound_image_model_once(monkeyp
 
     monkeypatch.setattr("app.ai.visual_tool_runtime.AiImageConfigService", FakeImageConfigService)
     facade = object.__new__(AgentSessionFacade)
-    monkeypatch.setattr(facade, "_llm_service", lambda: FakeLlmService())
+    monkeypatch.setattr(facade, "_chat_runtime_service", lambda: FakeRuntimeService())
 
     unavailable, model, config_id = await facade._resolve_visual_tool_runtime("agent-coordinator")
 
@@ -177,17 +177,16 @@ async def test_visual_tool_runtime_should_resolve_bound_image_model_once(monkeyp
 
 
 def test_image_provider_catalog_is_separated_from_chat_provider() -> None:
-    """OpenAI Chat 与图片供应商应使用独立 key 和单一模型类型。"""
+    """Chat 协议注册表与图片供应商应使用独立 key 域。"""
 
-    chat_provider = get_llm_provider_entry("openai")
+    chat_protocol = get_chat_protocol_spec("openai_chat")
     image_provider = get_image_provider_spec("openai_image")
-    assert chat_provider.provider_type == "chat"
-    assert chat_provider.supported_model_types == ("chat",)
+    assert chat_protocol is not None
     assert image_provider.default_model_id == "gpt-image-2"
     assert image_provider.adapter_path.endswith(".OpenAiImageGenerationAdapter")
     assert image_provider.models[0].model_id == "gpt-image-2"
     assert image_provider.models[0].supports_mask is True
-    assert all(item.provider_key != "openai_image" for item in list_llm_provider_entries())
+    assert "openai_image" not in CHAT_PROTOCOL_REGISTRY
 
     openrouter_image = get_image_provider_spec("openrouter_image")
     assert openrouter_image.default_base_url == "https://openrouter.ai/api/v1"
@@ -245,7 +244,8 @@ async def test_image_understanding_service_uses_one_shot_request_and_injects_sou
         id=3,
         name="视觉模型",
         model_id="gpt-4.1-mini",
-        provider_config=SimpleNamespace(provider_key="openai"),
+        provider_key="openai",
+        protocol_key="openai_chat",
     )
     captured: dict[str, object] = {}
 
@@ -268,7 +268,7 @@ async def test_image_understanding_service_uses_one_shot_request_and_injects_sou
         assert slot == "image_understanding"
         return model_config
 
-    monkeypatch.setattr("app.services.image_understanding_service.AiLlmService.get_bound_config_or_raise", fake_bound_config)
+    monkeypatch.setattr("app.services.image_understanding_service.AiChatRuntimeService.resolve_bound_model", fake_bound_config)
     monkeypatch.setattr("app.services.image_understanding_service.PydanticLlmModelResolver.resolve_model", lambda self, config: "vision-model")
     monkeypatch.setattr("app.services.image_understanding_service.PydanticLlmModelResolver.resolve_model_settings", lambda self, config: {})
     monkeypatch.setattr("app.services.image_understanding_service.Agent", FakeAnalyzer)
@@ -297,7 +297,7 @@ async def test_image_understanding_service_uses_one_shot_request_and_injects_sou
 def test_dashscope_image_understanding_disables_thinking_for_structured_output() -> None:
     """DashScope 视觉结构化输出应关闭思考模式，避免与强制结果工具冲突。"""
 
-    model_config = SimpleNamespace(provider_config=SimpleNamespace(provider_key="dashscope"))
+    model_config = SimpleNamespace(protocol_key="alibaba_openai_compatible")
 
     class FakeResolver:
         def resolve_model_settings(self, config):  # noqa: ANN001
@@ -324,7 +324,7 @@ def test_image_understanding_failure_detail_classifies_dashscope_bad_request() -
         body={"message": "sensitive upstream detail"},
     )
 
-    detail = _model_failure_detail(exc, provider_key="dashscope")
+    detail = _model_failure_detail(exc, protocol_key="alibaba_openai_compatible")
 
     assert "图片输入与结构化输出" in detail
     assert "sensitive upstream detail" not in detail

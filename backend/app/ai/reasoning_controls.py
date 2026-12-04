@@ -4,17 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.ai.model_protocols import CHAT_PROTOCOL_REGISTRY
+
 REASONING_CONTROL_TYPES = {"toggle", "effort", "budget_tokens"}
 
+# 直接由聊天协议单一注册表派生，避免出现两份协议控制能力表。
 PROTOCOL_REASONING_CONTROLS: dict[str, frozenset[str]] = {
-    "openai_chat": frozenset({"toggle", "effort"}),
-    "openai_compatible_chat": frozenset({"effort"}),
-    "openrouter_chat": frozenset({"toggle", "effort"}),
-    "google_chat": frozenset({"effort"}),
-    "alibaba_openai_compatible": frozenset({"toggle", "budget_tokens"}),
-    "deepseek_openai_compatible": frozenset({"toggle", "effort"}),
-    "xiaomi_openai_compatible": frozenset({"toggle"}),
-    "ollama_openai_compatible": frozenset({"toggle", "effort"}),
+    key: spec.reasoning_controls for key, spec in CHAT_PROTOCOL_REGISTRY.items()
 }
 
 
@@ -110,3 +106,40 @@ def supports_explicit_disable(options: Any, protocol_key: str) -> bool:
         "toggle" in model_controls.intersection(protocol_controls)
         or ("effort" in protocol_controls and "none" in reasoning_effort_options(options))
     )
+
+
+def build_reasoning_choices(capability: dict[str, Any], protocol_key: str) -> dict[str, Any]:
+    """计算供前端与 API 直接展示的推理可用选项，前端无需再复制协议交集规则。"""
+
+    supported = bool(capability.get("supports_reasoning"))
+    options = capability.get("reasoning_options")
+    modes: list[str] = ["auto"]
+    effort_options: list[str] = []
+    budget_min: int | None = None
+    budget_max: int | None = None
+    explicit_disable = False
+
+    if supported:
+        model_controls = reasoning_control_types(options)
+        protocol_controls = protocol_reasoning_controls(protocol_key)
+        explicit_disable = supports_explicit_disable(options, protocol_key)
+        if explicit_disable:
+            modes.append("disabled")
+        raw_efforts = [item for item in reasoning_effort_options(options) if item != "none"]
+        if "effort" in model_controls.intersection(protocol_controls) and raw_efforts:
+            modes.append("effort")
+            effort_options = raw_efforts
+        if "budget_tokens" in model_controls.intersection(protocol_controls):
+            modes.append("budget_tokens")
+            limits = reasoning_budget_limits(options)
+            budget_min = limits.get("min")
+            budget_max = limits.get("max")
+
+    return {
+        "supported": supported,
+        "modes": modes,
+        "effort_options": effort_options,
+        "budget_min": budget_min,
+        "budget_max": budget_max,
+        "supports_explicit_disable": explicit_disable,
+    }

@@ -80,26 +80,27 @@ class AgentRunStreamMixin:
             try:
                 effective_run_id = run_id or f"run-{asyncio.get_running_loop().time():.0f}"
                 descriptor = self._app.state.ai_registry.get_descriptor(agent_id)
+                slot = descriptor.llm_slot or ""
                 llm_config = await self.resolve_new_run_llm_config(
                     session_id=session_id,
                     agent_id=agent_id,
-                    slot=descriptor.llm_slot or "",
+                    slot=slot,
                     requested_llm_config_id=llm_config_id,
                 )
                 selection_kind: Literal["explicit_config", "run_override"] = (
                     "run_override" if llm_config_id is not None else "explicit_config"
                 )
-                llm_service = self._llm_service()
-                llm_service.apply_run_reasoning_policy(
+                runtime_service = self._chat_runtime_service()
+                llm_config = runtime_service.apply_reasoning_policy(
                     llm_config,
-                    slot=descriptor.llm_slot or "",
+                    slot=slot,
                     reasoning=reasoning or ReasoningPolicy(),
                 )
-                llm_metadata = llm_service.build_run_llm_snapshot(
+                llm_metadata = runtime_service.build_run_llm_snapshot(
                     llm_config,
                     selection_kind=selection_kind,
                 )
-                session_llm_metadata = llm_service.build_session_llm_metadata(
+                session_llm_metadata = runtime_service.build_session_llm_metadata(
                     llm_config,
                     selection_kind=selection_kind,
                 )

@@ -88,6 +88,23 @@ def test_upgrade_head_sqlite_preserves_partial_unique_contracts(tmp_path: Path) 
         indexes = list(connection.execute("PRAGMA index_list('render_attempts')"))
         assert any("worker_epoch_active" in (row[1] or "") for row in indexes)
 
+        # 行为断言：聊天模型配置已瘦身移除冗余列，供应商移除 catalog_provider_key
+        chat_model_cols = {row[1] for row in connection.execute("PRAGMA table_info('ai_chat_model_configs')")}
+        assert {
+            "model_type",
+            "supports_image_input",
+            "context_window_tokens",
+            "history_token_ratio",
+            "model_capability_json",
+            "catalog_provider_key",
+        }.isdisjoint(chat_model_cols)
+        assert "protocol_key" in chat_model_cols
+        chat_provider_cols = {row[1] for row in connection.execute("PRAGMA table_info('ai_chat_provider_configs')")}
+        assert "catalog_provider_key" not in chat_provider_cols
+        assert "provider_key" in chat_provider_cols
+        slot_cols = {row[1] for row in connection.execute("PRAGMA table_info('ai_chat_slot_bindings')")}
+        assert "model_config_id" in slot_cols and "llm_config_id" not in slot_cols
+
 
 def test_remote_render_migration_behavior_clears_screenshot_pointers(tmp_path: Path) -> None:
     """20260910 离线转换必须清空当前截图指针，历史对象语义为“待生成”。"""

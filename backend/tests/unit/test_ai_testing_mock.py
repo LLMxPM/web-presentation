@@ -62,7 +62,9 @@ def _mock_chat_config(*, model_id: str, status: str = "active", provider_status:
     return SimpleNamespace(
         model_id=model_id,
         status=status,
-        provider_config=SimpleNamespace(status=provider_status, provider_key="openai"),
+        provider_status=provider_status,
+        provider_key="openai",
+        protocol_key="openai_chat",
     )
 
 

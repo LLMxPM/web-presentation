@@ -21,8 +21,8 @@ ALLOWED_ROUTES_TO_MODELS: dict[str, frozenset[str]] = {
     "public_assets.py": frozenset({"app.models.asset", "app.models.page"}),
     "testing_readiness.py": frozenset(
         {
+            "app.models.ai_chat_model",
             "app.models.ai_image_model",
-            "app.models.ai_llm",
             "app.models.user",
             "app.models.workspace",
         }
@@ -53,13 +53,26 @@ ALLOWED_ROUTE_ORM_QUERIES: dict[str, frozenset[str]] = {
 # 新增 import 必须先在架构上论证，再显式扩表；禁止静默扩散。
 ALLOWED_SERVICES_TO_AI: dict[str, frozenset[str]] = {
     "agent_image_attachment_service.py": frozenset({"app.ai.image_refs"}),
+    "ai_api_key_copy.py": frozenset({"app.ai.secret_cipher"}),
+    "ai_chat_capability_resolver.py": frozenset(
+        {
+            "app.ai.model_budget",
+            "app.ai.model_protocols",
+            "app.ai.reasoning_controls",
+        }
+    ),
     "ai_chat_config_service.py": frozenset(
         {
             "app.ai.model_protocols",
-            "app.ai.provider_catalog",
-            "app.ai.reasoning_controls",
             "app.ai.secret_cipher",
             "app.ai.testing.scenarios",
+        }
+    ),
+    "ai_chat_runtime_service.py": frozenset(
+        {
+            "app.ai.chat_model_types",
+            "app.ai.model_budget",
+            "app.ai.model_protocols",
         }
     ),
     "ai_agent_config_service.py": frozenset(
@@ -79,19 +92,10 @@ ALLOWED_SERVICES_TO_AI: dict[str, frozenset[str]] = {
         }
     ),
     "ai_image_config_service.py": frozenset({"app.ai.secret_cipher"}),
-    "ai_llm_service.py": frozenset(
-        {
-            "app.ai.provider_catalog",
-            "app.ai.model_capabilities",
-            "app.ai.model_budget",
-            "app.ai.secret_cipher",
-            "app.ai.testing.scenarios",
-        }
-    ),
     "code_check_service.py": frozenset({"app.ai.tools.shared"}),
     "dashscope_image_generation_adapter.py": frozenset({"app.ai.secret_cipher"}),
     "image_generation_adapters.py": frozenset({"app.ai.secret_cipher"}),
-    "image_understanding_service.py": frozenset({"app.ai.pydantic_model_resolver"}),
+    "image_understanding_service.py": frozenset({"app.ai.model_protocols", "app.ai.pydantic_model_resolver"}),
     "image_generation/registry.py": frozenset({"app.ai.testing.dispatch"}),
     "mutation_job_service.py": frozenset({"app.ai.validation_result_formatter"}),
     "mutation_planners/component_mutation_planner.py": frozenset(

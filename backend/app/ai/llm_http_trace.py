@@ -18,7 +18,6 @@ import httpx
 from pydantic_ai.models import get_user_agent
 
 from app.core.config import get_settings
-from app.models.ai_llm import AiLlmConfig
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +69,7 @@ _FIELD_SECRET_PATTERN = re.compile(
 )
 
 
-def build_llm_http_trace_client(config: AiLlmConfig) -> httpx.AsyncClient | None:
+def build_llm_http_trace_client(config: Any) -> httpx.AsyncClient | None:
     """按当前配置返回可注入 Pydantic AI provider 的 trace HTTP client；默认关闭。"""
 
     settings = get_settings()
@@ -78,25 +77,26 @@ def build_llm_http_trace_client(config: AiLlmConfig) -> httpx.AsyncClient | None
         return None
 
     trace_dir = str(settings.ai_llm_http_trace_dir_path)
-    provider_key = str(config.provider_config.provider_key or "")
-    provider_config_id = config.provider_config.id
+    provider_config = getattr(config, "provider_config", None)
+    provider_key = str(getattr(config, "provider_key", None) or getattr(provider_config, "provider_key", "") or "")
+    provider_config_id = getattr(config, "provider_config_id", None) or getattr(provider_config, "id", None)
     client = _cached_trace_client(
         trace_dir=trace_dir,
         body_max_bytes=settings.ai_llm_http_trace_body_max_bytes,
-        config_id=config.id,
+        config_id=getattr(config, "id", None),
         provider_config_id=provider_config_id,
         provider_key=provider_key,
-        model_id=str(config.model_id or ""),
+        model_id=str(getattr(config, "model_id", "") or ""),
     )
     if client.is_closed:
         _cached_trace_client.cache_clear()
         client = _cached_trace_client(
             trace_dir=trace_dir,
             body_max_bytes=settings.ai_llm_http_trace_body_max_bytes,
-            config_id=config.id,
+            config_id=getattr(config, "id", None),
             provider_config_id=provider_config_id,
             provider_key=provider_key,
-            model_id=str(config.model_id or ""),
+            model_id=str(getattr(config, "model_id", "") or ""),
         )
     return client
 

@@ -137,11 +137,17 @@ async def delete_image_model(row_id: int, current: Annotated[AuthContext, Depend
 
 
 @router.get("/image-model-bindings/{slot}", response_model=ImageBindingItem)
-async def get_image_binding(slot: str, current: Annotated[AuthContext, Depends(get_current_user)], session: Annotated[AsyncSession, Depends(get_db_session)]):
+async def get_image_binding(
+    slot: str,
+    current: Annotated[AuthContext, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    scope: AiLlmConfigScope | None = None,
+):
+    """查询当前生效生图绑定或指定范围原始绑定；全局绑定仅平台管理员可读。"""
     if slot != "image_generation":
         from app.core.exceptions import AppException
         raise AppException(status_code=400, code="AI_IMAGE_SLOT_UNSUPPORTED", detail="图片模型只支持 image_generation 槽位。")
-    return await _image(session, current).get_binding()
+    return await _image(session, current).get_binding(scope)
 
 
 @router.put("/image-model-bindings/{slot}", response_model=ImageBindingItem)
