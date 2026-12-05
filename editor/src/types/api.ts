@@ -1077,7 +1077,7 @@ export interface AgentRunStartResponse {
 export interface AgentTimelineToolItem {
   tool_call_id: string | null
   tool_name: string
-  status: 'running' | 'waiting_external' | 'completed' | 'error' | 'cancelled' | 'interrupted'
+  status: 'running' | 'waiting_external' | 'retry_required' | 'completed' | 'error' | 'cancelled' | 'interrupted'
   input_payload: unknown
   output_payload: unknown
   message: string

@@ -358,4 +358,110 @@ describe('AiModelWorkspacePanel', () => {
       })
     })
   })
+
+  it('聊天连接向导支持跟随目录默认与固定地址切换，编辑页支持模式互转', async () => {
+    apiMocks.listChatProviderConfigs.mockResolvedValue([
+      {
+        id: 1,
+        scope: 'personal',
+        editable: true,
+        name: '我的 OpenAI',
+        provider_key: 'openai',
+        provider_name: 'OpenAI',
+        protocol_key: 'openai_responses',
+        endpoint_mode: 'follow_default',
+        base_url: null,
+        default_base_url: 'https://api.openai.com/v1',
+        has_api_key: true,
+        api_key_masked: 'sk-****8888',
+        status: 'active',
+      },
+    ])
+    apiMocks.createChatProviderConfig.mockResolvedValue({
+      id: 40,
+      scope: 'personal',
+      editable: true,
+      name: '默认模式 OpenAI',
+      provider_key: 'openai',
+      provider_name: 'OpenAI',
+      protocol_key: 'openai_responses',
+      endpoint_mode: 'follow_default',
+      base_url: null,
+      default_base_url: 'https://api.openai.com/v1',
+      has_api_key: true,
+      api_key_masked: 'sk-****1111',
+      status: 'active',
+    })
+    apiMocks.updateChatProviderConfig.mockResolvedValue({
+      id: 1,
+      scope: 'personal',
+      editable: true,
+      name: '我的 OpenAI',
+      provider_key: 'openai',
+      provider_name: 'OpenAI',
+      protocol_key: 'openai_responses',
+      endpoint_mode: 'fixed',
+      base_url: 'https://proxy.example.com/v1',
+      default_base_url: 'https://api.openai.com/v1',
+      has_api_key: true,
+      api_key_masked: 'sk-****8888',
+      status: 'active',
+    })
+
+    renderPanel('personal')
+    await waitFor(() => expect(screen.getByText('我的 OpenAI')).toBeTruthy())
+    expect(screen.getByText('跟随默认')).toBeTruthy()
+
+    // 1. 向导默认跟随目录默认，不传递 base_url
+    await fireEvent.click(screen.getByRole('button', { name: '添加连接' }))
+    await waitFor(() => expect(screen.getByRole('heading', { name: '添加模型连接' })).toBeTruthy())
+    expect(screen.getByText('当前目录默认地址')).toBeTruthy()
+    await fireEvent.click(screen.getByRole('button', { name: '创建连接' }))
+    await waitFor(() => {
+      expect(apiMocks.createChatProviderConfig).toHaveBeenCalledWith(
+        expect.objectContaining({
+          catalog_provider_key: 'openai',
+          endpoint_mode: 'follow_default',
+          base_url: null,
+        }),
+      )
+    })
+    await waitFor(() => expect(screen.queryByRole('heading', { name: '添加模型连接' })).toBeNull())
+
+    // 2. 向导切换到使用固定地址，要求填写并传递自定义 base_url
+    apiMocks.createChatProviderConfig.mockClear()
+    await fireEvent.click(screen.getByRole('button', { name: '添加连接' }))
+    await waitFor(() => expect(screen.getByRole('heading', { name: '添加模型连接' })).toBeTruthy())
+    await fireEvent.click(screen.getByRole('radio', { name: '使用固定地址' }))
+    await fireEvent.click(screen.getByRole('button', { name: '创建连接' }))
+    expect(screen.getByText('使用固定地址模式时必须填写 Base URL')).toBeTruthy()
+    await fireEvent.update(screen.getByLabelText(/固定 Base URL/), 'https://custom-gateway.test/v1')
+    await fireEvent.click(screen.getByRole('button', { name: '创建连接' }))
+    await waitFor(() => {
+      expect(apiMocks.createChatProviderConfig).toHaveBeenCalledWith(
+        expect.objectContaining({
+          endpoint_mode: 'fixed',
+          base_url: 'https://custom-gateway.test/v1',
+        }),
+      )
+    })
+    await waitFor(() => expect(screen.queryByRole('heading', { name: '添加模型连接' })).toBeNull())
+
+    // 3. 编辑现有连接切至固定地址
+    const card = screen.getByText('我的 OpenAI').closest('article')!
+    await fireEvent.click(within(card).getAllByRole('button', { name: '编辑' })[0]!)
+    await waitFor(() => expect(screen.getByRole('heading', { name: /编辑连接/ })).toBeTruthy())
+    await fireEvent.click(screen.getByRole('radio', { name: '使用固定地址' }))
+    await fireEvent.update(screen.getByLabelText(/固定 Base URL/), 'https://proxy.example.com/v1')
+    await fireEvent.click(screen.getByRole('button', { name: '保存连接' }))
+    await waitFor(() => {
+      expect(apiMocks.updateChatProviderConfig).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+          endpoint_mode: 'fixed',
+          base_url: 'https://proxy.example.com/v1',
+        }),
+      )
+    })
+  })
 })

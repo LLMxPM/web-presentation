@@ -57,6 +57,7 @@ export interface WizardCreateConnectionInput {
   domain: ModelDomain
   name: string
   providerKey: string
+  endpointMode: 'follow_default' | 'fixed'
   baseUrl: string
   apiKey: string
   copyFrom: ApiKeyCopySource | null
@@ -275,11 +276,13 @@ export function useModelWorkspace(scopeSource: MaybeRefOrGetter<AiLlmConfigScope
     try {
       let createdProviderId: number
       if (input.domain === 'chat') {
+        const endpointMode = input.endpointMode === 'fixed' ? 'fixed' : 'follow_default'
         const payload: ChatProviderConfigCreate = {
           name: input.name.trim(),
           scope: targetScope,
           catalog_provider_key: input.providerKey,
-          base_url: input.baseUrl.trim() || null,
+          endpoint_mode: endpointMode,
+          base_url: endpointMode === 'fixed' ? (input.baseUrl.trim() || null) : null,
           ...(input.copyFrom
             ? { copy_api_key_from: input.copyFrom }
             : { api_key: input.apiKey.trim() || null }),

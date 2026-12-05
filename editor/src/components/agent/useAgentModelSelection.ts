@@ -97,17 +97,25 @@ export function useAgentModelSelection(context: AgentModelSelectionContext) {
   const runReasoningEfforts = computed(() => (
     (selectedRunLlmConfig.value?.reasoning_choices?.effort_options ?? []).filter(value => value !== 'none')
   ))
+  const supportsExplicitDisable = computed(() => Boolean(
+    selectedRunLlmConfig.value?.reasoning_choices?.supports_explicit_disable,
+  ))
   const runReasoningDropdownItems = computed<DropdownMenuEntry[]>(() => [
     { label: '自动', value: 'auto', active: selectedRunReasoning.value.mode === 'auto' },
+    ...(supportsExplicitDisable.value
+      ? [{ label: '关闭推理', value: 'disabled', active: selectedRunReasoning.value.mode === 'disabled' }]
+      : []),
     ...runReasoningEfforts.value.map(value => ({
       label: value,
       value: `effort:${value}`,
       active: selectedRunReasoning.value.mode === 'effort' && selectedRunReasoning.value.value === value,
     })),
   ])
-  const reasoningPolicyLabel = computed(() => (
-    selectedRunReasoning.value.mode === 'effort' ? String(selectedRunReasoning.value.value || '') : '自动'
-  ))
+  const reasoningPolicyLabel = computed(() => {
+    if (selectedRunReasoning.value.mode === 'disabled') return '关闭推理'
+    if (selectedRunReasoning.value.mode === 'effort') return String(selectedRunReasoning.value.value || '')
+    return '自动'
+  })
   const reasoningRestrictionText = computed(() => {
     const capability = selectedRunLlmConfig.value?.capability ?? {}
     const choices = selectedRunLlmConfig.value?.reasoning_choices
@@ -119,7 +127,7 @@ export function useAgentModelSelection(context: AgentModelSelectionContext) {
     }
     return '当前模型没有公布可由该协议安全控制的推理参数，因此只能使用自动模式。'
   })
-  const reasoningButtonTitle = computed(() => runReasoningEfforts.value.length
+  const reasoningButtonTitle = computed(() => (runReasoningEfforts.value.length || supportsExplicitDisable.value)
     ? `下一轮推理强度：${reasoningPolicyLabel.value}`
     : reasoningRestrictionText.value)
   const activeSessionLlmMetadata = computed(() => extractSessionLlmMetadata(context.activeSession.value))
@@ -178,8 +186,10 @@ export function useAgentModelSelection(context: AgentModelSelectionContext) {
     },
     { immediate: true },
   )
-  watch(runReasoningEfforts, (efforts) => {
+  watch([runReasoningEfforts, supportsExplicitDisable], ([efforts, canDisable]) => {
     if (selectedRunReasoning.value.mode === 'effort' && !efforts.includes(String(selectedRunReasoning.value.value ?? ''))) {
+      selectedRunReasoning.value = { mode: 'auto' }
+    } else if (selectedRunReasoning.value.mode === 'disabled' && !canDisable) {
       selectedRunReasoning.value = { mode: 'auto' }
     }
   }, { immediate: true })
@@ -204,12 +214,16 @@ export function useAgentModelSelection(context: AgentModelSelectionContext) {
     }
   }
 
-  /** 仅允许选择当前模型和协议共同支持的推理强度。 */
+  /** 仅允许选择当前模型和协议共同支持的推理强度或显式关闭。 */
   function handleRunReasoningSelect(value: string): void {
+    if (value === 'disabled' && supportsExplicitDisable.value) {
+      selectedRunReasoning.value = { mode: 'disabled', value: null }
+      return
+    }
     const effort = value.startsWith('effort:') ? value.slice('effort:'.length) : ''
     selectedRunReasoning.value = effort && runReasoningEfforts.value.includes(effort)
       ? { mode: 'effort', value: effort }
-      : { mode: 'auto' }
+      : { mode: 'auto', value: null }
   }
 
   return {

@@ -253,12 +253,20 @@ export function applyAgentRunEvent(
       finishCurrentTextSegment(state)
       appendRunStatusItem(state, event, MODEL_REQUEST_STATUS, MODEL_REQUEST_STATUS_TEXT)
       return { applied: true, terminal: false }
-    case 'tool.error':
+    case 'tool.error': {
       removeToolExecutionStatusItem(state, runId)
-      upsertToolTimelineItem(state, event, event.data.outcome === 'unknown' ? 'interrupted' : 'error')
+      const toolStatus = (
+        event.data.outcome === 'retried' || event.data.status === 'retry_required'
+          ? 'retry_required'
+          : event.data.outcome === 'unknown'
+            ? 'interrupted'
+            : 'error'
+      )
+      upsertToolTimelineItem(state, event, toolStatus)
       finishCurrentTextSegment(state)
       appendRunStatusItem(state, event, MODEL_REQUEST_STATUS, MODEL_REQUEST_STATUS_TEXT)
       return { applied: true, terminal: false }
+    }
     case 'context.compression.started':
       syncContextStatusFromEvent(state, event)
       finishCurrentTextSegment(state)

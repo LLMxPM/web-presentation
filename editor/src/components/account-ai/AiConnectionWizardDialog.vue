@@ -49,7 +49,41 @@
           />
         </UiFormField>
 
-        <UiFormField label="Base URL（可选）" description="留空使用供应商默认接口地址" v-slot="field">
+        <template v-if="domain === 'chat'">
+          <div class="sm:col-span-2 space-y-3 rounded-ui-lg border border-border bg-canvas/40 p-3.5">
+            <UiFormField
+              label="端点地址策略"
+              description="跟随目录默认时由服务端读取目录/模型级最新地址；仅在接入自建代理、私有网关或模板地址时使用固定地址。"
+            >
+              <UiRadioGroup
+                v-model="endpointMode"
+                orientation="horizontal"
+                :options="endpointModeOptions"
+              />
+            </UiFormField>
+
+            <div v-if="endpointMode === 'follow_default'" class="rounded-ui-md border border-border-muted bg-surface px-3 py-2 text-xs">
+              <div class="text-text-muted">当前目录默认地址</div>
+              <div class="mt-0.5 break-all font-mono text-text-secondary">
+                {{ currentChatProvider?.default_base_url || '使用 SDK 内置官方端点' }}
+              </div>
+              <p v-if="chatCatalogBaseUrlHasTemplate" class="mt-1 text-warning-strong">
+                当前目录默认地址包含未展开占位符，请切换为“使用固定地址”并填写实际可访问的 Base URL。
+              </p>
+            </div>
+
+            <UiFormField v-else label="固定 Base URL" required description="将按输入原值透传给协议 SDK" v-slot="field">
+              <UiInput
+                :input-id="field.inputId"
+                :described-by="field.describedBy"
+                v-model="baseUrl"
+                placeholder="https://api.example.com/v1"
+              />
+            </UiFormField>
+          </div>
+        </template>
+
+        <UiFormField v-else label="Base URL（可选）" description="留空使用供应商默认接口地址" v-slot="field">
           <UiInput
             :input-id="field.inputId"
             :described-by="field.describedBy"
@@ -279,6 +313,7 @@ const emit = defineEmits<{
 const domain = ref<ModelDomain>('chat')
 const providerKey = ref('')
 const name = ref('')
+const endpointMode = ref<'follow_default' | 'fixed'>('follow_default')
 const baseUrl = ref('')
 const keyMode = ref<'manual' | 'reuse'>('manual')
 const apiKey = ref('')
@@ -331,6 +366,37 @@ const reuseSelectOptions = computed<SelectOption[]>(() => (
     value: item.key,
   }))
 ))
+
+const currentChatProvider = computed(() => (
+  domain.value === 'chat'
+    ? props.chatCatalogProviders.find(item => item.provider_key === providerKey.value) ?? null
+    : null
+))
+
+const endpointModeOptions = [
+  { label: '跟随目录默认', value: 'follow_default' },
+  { label: '使用固定地址', value: 'fixed' },
+]
+
+const URL_TEMPLATE_RE = /(\$\{[^}]+\}|\{[A-Za-z0-9_.-]+\}|<[A-Za-z0-9_.-]+>)/
+
+const chatCatalogBaseUrlHasTemplate = computed(() => (
+  URL_TEMPLATE_RE.test(String(currentChatProvider.value?.default_base_url ?? ''))
+))
+
+/** 根据聊天目录默认地址和协议约束，初始化向导中的端点模式与输入框默认值。 */
+function syncChatEndpointDefaults(provider: ChatProviderCatalogItem | null) {
+  const defaultUrl = provider?.default_base_url ?? ''
+  const needsCustomUrl = (
+    Boolean(defaultUrl && URL_TEMPLATE_RE.test(defaultUrl))
+    || (
+      !defaultUrl
+      && (provider?.protocol_key === 'openai_compatible_chat' || provider?.protocol_key === 'ollama_openai_compatible')
+    )
+  )
+  endpointMode.value = needsCustomUrl ? 'fixed' : 'follow_default'
+  baseUrl.value = needsCustomUrl ? (URL_TEMPLATE_RE.test(defaultUrl) ? '' : defaultUrl) : ''
+}
 
 const currentImageProvider = computed(() => (
   domain.value === 'image'
@@ -401,7 +467,7 @@ function resetForm() {
   const defaultProvider = props.chatCatalogProviders[0] ?? null
   providerKey.value = defaultProvider?.provider_key ?? ''
   name.value = defaultProvider?.name ?? ''
-  baseUrl.value = defaultProvider?.default_base_url ?? ''
+  syncChatEndpointDefaults(defaultProvider)
   keyMode.value = 'manual'
   apiKey.value = ''
   selectedReuseKey.value = ''
@@ -448,7 +514,7 @@ watch(domain, (nextDomain) => {
     const nextProvider = props.chatCatalogProviders[0] ?? null
     providerKey.value = nextProvider?.provider_key ?? ''
     name.value = nextProvider?.name ?? ''
-    baseUrl.value = nextProvider?.default_base_url ?? ''
+    syncChatEndpointDefaults(nextProvider)
     if (providerKey.value) {
       void loadChatModelsForProvider(providerKey.value)
     }
@@ -456,6 +522,7 @@ watch(domain, (nextDomain) => {
     const nextProvider = props.imageCatalogProviders[0] ?? null
     providerKey.value = nextProvider?.provider_key ?? ''
     name.value = nextProvider?.name ?? ''
+    endpointMode.value = 'fixed'
     baseUrl.value = nextProvider?.default_base_url ?? ''
     chatCatalogModels.value = []
   }
@@ -467,10 +534,10 @@ watch(providerKey, (nextKey, prevKey) => {
   bindSlots.value = []
   validationError.value = ''
   if (domain.value === 'chat') {
-    const item = props.chatCatalogProviders.find(p => p.provider_key === nextKey)
+    const item = props.chatCatalogProviders.find(p => p.provider_key === nextKey) ?? null
     if (item) {
       name.value = item.name
-      baseUrl.value = item.default_base_url ?? ''
+      syncChatEndpointDefaults(item)
     }
     void loadChatModelsForProvider(nextKey)
   } else {
@@ -572,6 +639,10 @@ function handleSubmit() {
     validationError.value = '请填写连接名称'
     return
   }
+  if (domain.value === 'chat' && endpointMode.value === 'fixed' && !baseUrl.value.trim()) {
+    validationError.value = '使用固定地址模式时必须填写 Base URL'
+    return
+  }
 
   let copyFrom: ApiKeyCopySource | null = null
   if (keyMode.value === 'reuse') {
@@ -587,7 +658,8 @@ function handleSubmit() {
     domain: domain.value,
     name: name.value.trim(),
     providerKey: providerKey.value,
-    baseUrl: baseUrl.value.trim(),
+    endpointMode: domain.value === 'chat' ? endpointMode.value : 'fixed',
+    baseUrl: domain.value === 'chat' && endpointMode.value === 'follow_default' ? '' : baseUrl.value.trim(),
     apiKey: keyMode.value === 'manual' ? apiKey.value.trim() : '',
     copyFrom,
     selectedModels: selectedModels.value.map(item => ({ modelId: item.modelId, name: item.name })),

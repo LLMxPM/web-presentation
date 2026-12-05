@@ -337,7 +337,7 @@ export type AgentTimelineItem = {
 export type AgentTimelineToolItem = {
   "tool_call_id"?: (string) | (null)
   "tool_name": string
-  "status": "running" | "waiting_external" | "completed" | "error" | "cancelled" | "interrupted"
+  "status": "running" | "waiting_external" | "retry_required" | "completed" | "error" | "cancelled" | "interrupted"
   "input_payload"?: (unknown) | (null)
   "output_payload"?: (unknown) | (null)
   "message"?: string
@@ -938,6 +938,7 @@ export type ChatProviderConfigCreate = {
   "name": string
   "scope"?: AiLlmConfigScope
   "catalog_provider_key": string
+  "endpoint_mode"?: ("follow_default" | "fixed") | (null)
   "base_url"?: (string) | (null)
   "api_key"?: (string) | (null)
   "copy_api_key_from"?: (ApiKeyCopySource) | (null)
@@ -951,7 +952,9 @@ export type ChatProviderConfigItem = {
   "provider_key": string
   "provider_name": string
   "protocol_key": string
+  "endpoint_mode"?: "follow_default" | "fixed"
   "base_url"?: (string) | (null)
+  "default_base_url"?: (string) | (null)
   "has_api_key": boolean
   "api_key_masked"?: (string) | (null)
   "status": string
@@ -961,6 +964,7 @@ export type ChatProviderConfigItem = {
 
 export type ChatProviderConfigUpdate = {
   "name"?: (string) | (null)
+  "endpoint_mode"?: ("follow_default" | "fixed") | (null)
   "base_url"?: (string) | (null)
   "api_key"?: (string) | (null)
   "copy_api_key_from"?: (ApiKeyCopySource) | (null)

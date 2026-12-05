@@ -85,7 +85,29 @@
                   <Copy v-else class="h-3 w-3" />
                 </UiIconButton>
               </span>
-              <span v-if="group.provider.base_url" class="truncate font-mono text-[11px]" :title="group.provider.base_url">
+              <template v-if="group.domain === 'chat'">
+                <UiBadge
+                  :tone="isFixedChatEndpoint(asChatProvider(group.provider)) ? 'neutral' : 'info'"
+                  size="sm"
+                >
+                  {{ isFixedChatEndpoint(asChatProvider(group.provider)) ? '固定地址' : '跟随默认' }}
+                </UiBadge>
+                <span
+                  v-if="isFixedChatEndpoint(asChatProvider(group.provider))"
+                  class="truncate font-mono text-[11px]"
+                  :title="asChatProvider(group.provider).base_url || ''"
+                >
+                  {{ asChatProvider(group.provider).base_url }}
+                </span>
+                <span
+                  v-else-if="asChatProvider(group.provider).default_base_url"
+                  class="truncate font-mono text-[11px]"
+                  :title="`默认地址：${asChatProvider(group.provider).default_base_url}`"
+                >
+                  {{ asChatProvider(group.provider).default_base_url }}
+                </span>
+              </template>
+              <span v-else-if="group.provider.base_url" class="truncate font-mono text-[11px]" :title="group.provider.base_url">
                 {{ group.provider.base_url }}
               </span>
               <span v-if="group.provider.updated_at">
@@ -350,6 +372,16 @@ const filteredGroups = computed<ConnectionGroup[]>(() => {
 })
 
 const totalVisibleModels = computed(() => filteredGroups.value.reduce((acc, g) => acc + g.models.length, 0))
+
+/** 将通用供应商连接项断言为聊天供应商配置，用于读取端点模式字段。 */
+function asChatProvider(provider: ChatProviderConfigItem | ImageProviderConfigItem): ChatProviderConfigItem {
+  return provider as ChatProviderConfigItem
+}
+
+/** 判断聊天连接当前是否采用固定地址模式。 */
+function isFixedChatEndpoint(provider: ChatProviderConfigItem): boolean {
+  return provider.endpoint_mode === 'fixed' || Boolean(provider.base_url)
+}
 
 function getBoundSlotLabels(domain: ModelDomain, modelId: number): string[] {
   if (!props.slotBindings) return []

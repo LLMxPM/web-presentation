@@ -20,7 +20,7 @@ export interface ToolCallDetail {
   runId: string | null
   toolCallId: string | null
   toolName: string
-  status: 'running' | 'waiting_external' | 'completed' | 'error' | 'cancelled' | 'interrupted'
+  status: 'running' | 'waiting_external' | 'retry_required' | 'completed' | 'error' | 'cancelled' | 'interrupted'
   inputPayload: unknown
   outputPayload: unknown
   message: string

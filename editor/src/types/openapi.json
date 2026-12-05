@@ -28918,6 +28918,7 @@
             "enum": [
               "running",
               "waiting_external",
+              "retry_required",
               "completed",
               "error",
               "cancelled",
@@ -32557,6 +32558,21 @@
             "minLength": 1,
             "title": "Catalog Provider Key"
           },
+          "endpoint_mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "follow_default",
+                  "fixed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endpoint Mode"
+          },
           "base_url": {
             "anyOf": [
               {
@@ -32630,6 +32646,15 @@
             "type": "string",
             "title": "Protocol Key"
           },
+          "endpoint_mode": {
+            "type": "string",
+            "enum": [
+              "follow_default",
+              "fixed"
+            ],
+            "title": "Endpoint Mode",
+            "default": "follow_default"
+          },
           "base_url": {
             "anyOf": [
               {
@@ -32640,6 +32665,17 @@
               }
             ],
             "title": "Base Url"
+          },
+          "default_base_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Base Url"
           },
           "has_api_key": {
             "type": "boolean",
@@ -32712,6 +32748,21 @@
               }
             ],
             "title": "Name"
+          },
+          "endpoint_mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "follow_default",
+                  "fixed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endpoint Mode"
           },
           "base_url": {
             "anyOf": [

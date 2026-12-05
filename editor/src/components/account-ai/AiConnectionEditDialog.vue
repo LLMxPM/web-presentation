@@ -51,7 +51,20 @@
               </UiBadge>
             </dd>
           </div>
-          <div class="sm:col-span-2">
+          <template v-if="domain === 'chat' && chatProvider">
+            <div class="sm:col-span-2">
+              <dt class="text-xs text-text-muted">端点地址策略</dt>
+              <dd class="mt-0.5 flex flex-wrap items-center gap-2">
+                <UiBadge :tone="chatProvider.endpoint_mode === 'fixed' ? 'neutral' : 'info'" size="sm">
+                  {{ chatProvider.endpoint_mode === 'fixed' ? '固定地址' : '跟随目录默认' }}
+                </UiBadge>
+                <span class="break-all font-mono text-xs text-text-secondary">
+                  {{ chatProvider.base_url || chatProvider.default_base_url || '使用 SDK 内置默认地址' }}
+                </span>
+              </dd>
+            </div>
+          </template>
+          <div v-else class="sm:col-span-2">
             <dt class="text-xs text-text-muted">Base URL</dt>
             <dd class="mt-0.5 break-all font-mono text-xs text-text-secondary">
               {{ provider.base_url || '使用供应商默认地址' }}
@@ -82,7 +95,38 @@
           </UiFormField>
         </div>
 
-        <UiFormField label="Base URL（可选）" description="留空表示恢复默认地址" v-slot="field">
+        <template v-if="domain === 'chat' && chatProvider">
+          <div class="rounded-ui-lg border border-border bg-canvas/40 p-4 space-y-3">
+            <UiFormField
+              label="端点地址策略"
+              description="切换模式并保存会同步更新当前凭证的目标源站。"
+            >
+              <UiRadioGroup
+                v-model="form.endpoint_mode"
+                orientation="horizontal"
+                :options="endpointModeOptions"
+              />
+            </UiFormField>
+
+            <div v-if="form.endpoint_mode === 'follow_default'" class="rounded-ui-md border border-border-muted bg-surface px-3 py-2 text-xs">
+              <div class="text-text-muted">当前目录默认地址</div>
+              <div class="mt-0.5 break-all font-mono text-text-secondary">
+                {{ chatProvider.default_base_url || '使用 SDK 内置默认地址' }}
+              </div>
+            </div>
+
+            <UiFormField v-else label="固定 Base URL" required description="将按输入原值透传给协议 SDK" v-slot="field">
+              <UiInput
+                :input-id="field.inputId"
+                :described-by="field.describedBy"
+                v-model="form.base_url"
+                placeholder="https://api.example.com/v1"
+              />
+            </UiFormField>
+          </div>
+        </template>
+
+        <UiFormField v-else label="Base URL（可选）" description="留空表示恢复默认地址" v-slot="field">
           <UiInput
             :input-id="field.inputId"
             :described-by="field.describedBy"
@@ -178,12 +222,18 @@ const emit = defineEmits<{
 const form = reactive({
   name: '',
   status: 'active' as 'active' | 'archived',
+  endpoint_mode: 'follow_default' as 'follow_default' | 'fixed',
   base_url: '',
   api_key: '',
 })
 const keyAction = ref<'keep' | 'replace' | 'reuse'>('keep')
 const selectedReuseKey = ref('')
 const validationError = ref('')
+
+const endpointModeOptions = [
+  { label: '跟随目录默认', value: 'follow_default' },
+  { label: '使用固定地址', value: 'fixed' },
+]
 
 const statusOptions: SelectOption[] = [
   { label: '启用 (Active)', value: 'active' },
@@ -195,10 +245,11 @@ const dialogTitle = computed(() => {
   return props.mode === 'detail' ? `连接详情 · ${props.provider.name}` : `编辑连接 · ${props.provider.name}`
 })
 
-const chatProtocolKey = computed(() => {
-  if (props.domain !== 'chat' || !props.provider) return ''
-  return (props.provider as ChatProviderConfigItem).protocol_key ?? ''
-})
+const chatProvider = computed<ChatProviderConfigItem | null>(() => (
+  props.domain === 'chat' && props.provider ? props.provider as ChatProviderConfigItem : null
+))
+
+const chatProtocolKey = computed(() => chatProvider.value?.protocol_key ?? '')
 
 const reuseCandidates = computed(() => {
   if (!props.provider) return []
@@ -231,6 +282,14 @@ watch(
     if (!isOpen || !props.provider) return
     form.name = props.provider.name
     form.status = props.provider.status === 'archived' ? 'archived' : 'active'
+    if (props.domain === 'chat') {
+      const currentChat = props.provider as ChatProviderConfigItem
+      form.endpoint_mode = currentChat.endpoint_mode === 'fixed' || (!currentChat.endpoint_mode && Boolean(currentChat.base_url))
+        ? 'fixed'
+        : 'follow_default'
+    } else {
+      form.endpoint_mode = 'fixed'
+    }
     form.base_url = props.provider.base_url ?? ''
     form.api_key = ''
     keyAction.value = 'keep'
@@ -247,6 +306,10 @@ function handleSubmit() {
     validationError.value = '连接名称不能为空'
     return
   }
+  if (props.domain === 'chat' && form.endpoint_mode === 'fixed' && !form.base_url.trim()) {
+    validationError.value = '使用固定地址模式时必须填写 Base URL'
+    return
+  }
 
   let copySource: ApiKeyCopySource | undefined
   if (keyAction.value === 'reuse') {
@@ -258,13 +321,22 @@ function handleSubmit() {
     copySource = { domain: candidate.domain, provider_config_id: candidate.providerConfigId }
   }
 
-  const body: ChatProviderConfigUpdate | ImageProviderConfigUpdate = {
-    name: form.name.trim(),
-    base_url: form.base_url.trim() || null,
-    status: form.status,
-    ...(keyAction.value === 'replace' ? { api_key: form.api_key.trim() || '' } : {}),
-    ...(copySource ? { copy_api_key_from: copySource } : {}),
-  }
+  const body: ChatProviderConfigUpdate | ImageProviderConfigUpdate = props.domain === 'chat'
+    ? {
+        name: form.name.trim(),
+        endpoint_mode: form.endpoint_mode,
+        base_url: form.endpoint_mode === 'fixed' ? (form.base_url.trim() || null) : null,
+        status: form.status,
+        ...(keyAction.value === 'replace' ? { api_key: form.api_key.trim() || '' } : {}),
+        ...(copySource ? { copy_api_key_from: copySource } : {}),
+      }
+    : {
+        name: form.name.trim(),
+        base_url: form.base_url.trim() || null,
+        status: form.status,
+        ...(keyAction.value === 'replace' ? { api_key: form.api_key.trim() || '' } : {}),
+        ...(copySource ? { copy_api_key_from: copySource } : {}),
+      }
   emit('submit', { domain: props.domain, id: props.provider.id, body })
 }
 </script>

@@ -1276,4 +1276,30 @@ describe('agent-run-state timeline', () => {
     expect(state.timelineItems.find(item => item.kind === 'tool')?.tool?.status).toBe('interrupted')
   })
 
+  it('tool.error outcome retried 应投影为参数需修正（retry_required）且不视为成功', () => {
+    const state = createAgentSessionRuntimeState()
+    const options = { agentId: 'agent-coordinator', agentDisplayName: '内容助手' }
+
+    applyAgentRunEvent(state, event({ event: 'run.started', event_index: 0, sequence: null }), options)
+    applyAgentRunEvent(state, event({
+      event: 'tool.started',
+      event_index: 1,
+      sequence: null,
+      data: { tool_call_id: 'tool-retry-1', tool_name: 'update_page_source' },
+    }), options)
+    applyAgentRunEvent(state, event({
+      event: 'tool.error',
+      event_index: 2,
+      sequence: null,
+      data: {
+        tool_call_id: 'tool-retry-1',
+        tool_name: 'update_page_source',
+        outcome: 'retried',
+        code: 'AI_TOOL_RETRY_REQUIRED',
+      },
+    }), options)
+
+    expect(state.timelineItems.find(item => item.kind === 'tool')?.tool?.status).toBe('retry_required')
+  })
+
 })
