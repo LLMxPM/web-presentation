@@ -43,12 +43,16 @@ def _reject_key_and_copy_together(api_key: str | None, copy_source: ApiKeyCopySo
         raise ValueError("不能同时填写 API Key 和 copy_api_key_from。")
 
 
+ChatProviderEndpointMode = Literal["follow_default", "fixed"]
+
+
 class ChatProviderConfigCreate(BaseModel):
     """创建聊天供应商连接，必须基于 Models.dev 目录供应商。"""
 
     name: str = Field(min_length=1, max_length=128)
     scope: AiLlmConfigScope = AiLlmConfigScope.PERSONAL
     catalog_provider_key: str = Field(min_length=1, max_length=128)
+    endpoint_mode: ChatProviderEndpointMode | None = None
     base_url: str | None = Field(default=None, max_length=1024)
     api_key: str | None = Field(default=None, max_length=4096)
     copy_api_key_from: ApiKeyCopySource | None = None
@@ -65,6 +69,7 @@ class ChatProviderConfigUpdate(BaseModel):
     """更新聊天供应商连接；供应商身份和协议不可修改。"""
 
     name: str | None = Field(default=None, min_length=1, max_length=128)
+    endpoint_mode: ChatProviderEndpointMode | None = None
     base_url: str | None = Field(default=None, max_length=1024)
     api_key: str | None = Field(default=None, max_length=4096)
     copy_api_key_from: ApiKeyCopySource | None = None
@@ -88,7 +93,9 @@ class ChatProviderConfigItem(SchemaBase):
     provider_key: str
     provider_name: str
     protocol_key: str
+    endpoint_mode: ChatProviderEndpointMode = "follow_default"
     base_url: str | None = None
+    default_base_url: str | None = None
     has_api_key: bool
     api_key_masked: str | None = None
     status: str

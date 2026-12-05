@@ -1,4 +1,4 @@
-"""文件功能：归一化不同模型供应商返回的 token usage，并生成上下文占用快照。"""
+"""文件功能：归一化不同模型供应商返回的 token usage，并生成上下文占用与明细快照。"""
 
 from __future__ import annotations
 
@@ -8,25 +8,27 @@ from typing import Any
 
 @dataclass(slots=True, frozen=True)
 class AgentContextUsageSnapshot:
-    """描述一次模型调用后可用于上下文高水位判断的真实 usage。"""
+    """描述一次模型调用后可用于上下文高水位判断的真实 usage（缓存/推理只作明细，不重复累加）。"""
 
     input_tokens: int = 0
     output_tokens: int = 0
     total_tokens: int = 0
     reasoning_tokens: int = 0
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
 
     @property
     def context_used_tokens(self) -> int:
-        """返回下一次请求会继承的上下文占用，按 input + output 计算。"""
+        """返回下一次请求会继承的上下文占用，严格按 input + output 计算且不重复加回明细。"""
 
         return max(0, self.input_tokens) + max(0, self.output_tokens)
 
 
 def usage_snapshot_from_messages(messages: list[dict[str, Any]] | None) -> AgentContextUsageSnapshot:
-    """从序列化消息历史中提取最后一次模型响应 usage；缺失时返回 0。"""
+    """从序列化消息历史中提取最后一次有效模型响应（kind=='response'）usage；缺失时返回 0。"""
 
     for message in reversed(messages or []):
-        if not isinstance(message, dict):
+        if not isinstance(message, dict) or message.get("kind") != "response":
             continue
         snapshot = usage_snapshot_from_value(message.get("usage"))
         if snapshot.context_used_tokens > 0 or snapshot.total_tokens > 0:
@@ -40,17 +42,31 @@ def usage_snapshot_from_messages(messages: list[dict[str, Any]] | None) -> Agent
 
 
 def usage_snapshot_from_value(value: Any) -> AgentContextUsageSnapshot:
-    """把 Pydantic、OpenAI-compatible、Ollama 等 usage 形态归一化。"""
+    """把 Pydantic AI 2.78 RequestUsage、OpenAI-compatible、Anthropic 与 Ollama usage 归一化。"""
 
     if value is None:
         return AgentContextUsageSnapshot()
     input_tokens = _first_int(value, ("input_tokens", "request_tokens", "prompt_tokens", "prompt_eval_count"))
     output_tokens = _first_int(value, ("output_tokens", "response_tokens", "completion_tokens", "eval_count"))
     total_tokens = _first_int(value, ("total_tokens",))
+
     details = _first_mapping(value, ("details", "output_tokens_details", "completion_tokens_details"))
-    reasoning_tokens = _first_int(details, ("reasoning_tokens",)) if details is not None else 0
-    if reasoning_tokens == 0:
-        reasoning_tokens = _first_int(value, ("reasoning_tokens",))
+    reasoning_tokens = _first_int(value, ("output_reasoning_tokens", "reasoning_tokens"))
+    if reasoning_tokens == 0 and details is not None:
+        reasoning_tokens = _first_int(details, ("reasoning_tokens", "output_reasoning_tokens"))
+
+    input_details = _first_mapping(value, ("prompt_tokens_details", "input_tokens_details", "details"))
+    cache_read_tokens = _first_int(value, ("cache_read_tokens", "cache_read_input_tokens"))
+    if cache_read_tokens == 0 and input_details is not None:
+        cache_read_tokens = _first_int(input_details, ("cached_tokens", "cache_read_tokens"))
+
+    cache_write_tokens = _first_int(value, ("cache_write_tokens", "cache_creation_input_tokens"))
+    cache_write_1h_tokens = _first_int(value, ("cache_write_1h_tokens",))
+    if cache_write_tokens == 0 and cache_write_1h_tokens > 0:
+        cache_write_tokens = cache_write_1h_tokens
+    if cache_write_tokens == 0 and input_details is not None:
+        cache_write_tokens = _first_int(input_details, ("cache_creation_tokens", "cache_write_tokens"))
+
     if total_tokens <= 0 and (input_tokens > 0 or output_tokens > 0):
         total_tokens = input_tokens + output_tokens
     return AgentContextUsageSnapshot(
@@ -58,6 +74,8 @@ def usage_snapshot_from_value(value: Any) -> AgentContextUsageSnapshot:
         output_tokens=max(0, output_tokens),
         total_tokens=max(0, total_tokens),
         reasoning_tokens=max(0, reasoning_tokens),
+        cache_read_tokens=max(0, cache_read_tokens),
+        cache_write_tokens=max(0, cache_write_tokens),
     )
 
 

@@ -84,17 +84,48 @@ async def _image_model(client: AsyncClient, *, scope: str = "personal") -> dict:
 
 
 async def test_catalog_and_provider_protocol_are_server_controlled(authenticated_client: AsyncClient) -> None:
-    """目录只展示已实现协议，响应包含预算/推理选项且不暴露明文密钥。"""
+    """目录只展示已实现协议，跟随模式不把目录默认 URL 写入连接 base_url。"""
 
     catalog = await authenticated_client.get("/api/ai/chat-provider-catalog")
     assert catalog.status_code == 200
-    assert all(item["protocol_key"] not in {"anthropic", "bedrock", "openai_responses"} for item in catalog.json())
+    assert all(item["protocol_key"] not in {"bedrock", "bedrock_converse"} for item in catalog.json())
+    assert any(item["provider_key"] == "openai" and item["protocol_key"] == "openai_responses" for item in catalog.json())
+    assert any(item["provider_key"] == "anthropic" and item["protocol_key"] == "anthropic_messages" for item in catalog.json())
 
     provider = await _chat_provider(authenticated_client)
-    assert provider["protocol_key"] == "openai_chat"
+    assert provider["protocol_key"] == "openai_responses"
+    assert provider["endpoint_mode"] == "fixed"
     assert provider["has_api_key"] is True
     assert "catalog_provider_key" not in provider
     assert "sk-chat-test" not in str(provider)
+
+    follow_provider_res = await authenticated_client.post(
+        "/api/ai/chat-provider-configs",
+        json={
+            "name": "跟随默认 OpenAI",
+            "catalog_provider_key": "openai",
+            "endpoint_mode": "follow_default",
+            "api_key": "sk-follow-secret",
+        },
+    )
+    assert follow_provider_res.status_code == 201, follow_provider_res.text
+    follow_provider = follow_provider_res.json()
+    assert follow_provider["endpoint_mode"] == "follow_default"
+    assert follow_provider["base_url"] is None
+    assert follow_provider["default_base_url"] == "https://api.openai.com/v1"
+
+    template_rejected = await authenticated_client.post(
+        "/api/ai/chat-provider-configs",
+        json={
+            "name": "模板拒绝",
+            "catalog_provider_key": "openai",
+            "endpoint_mode": "fixed",
+            "base_url": "https://{resource}.openai.azure.com/v1",
+            "api_key": "sk-template",
+        },
+    )
+    assert template_rejected.status_code == 400
+    assert template_rejected.json()["code"] == "AI_LLM_BASE_URL_TEMPLATE_UNRESOLVED"
 
     model = await _chat_model(authenticated_client, provider["id"])
     assert model["effective_budget"]["input_tokens"] == 191_808

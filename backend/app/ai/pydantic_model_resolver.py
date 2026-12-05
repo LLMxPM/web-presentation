@@ -1,33 +1,43 @@
-"""文件功能：把不可变聊天模型运行上下文解析为 Pydantic AI 可执行模型对象与设置。"""
+"""文件功能：把不可变聊天模型运行上下文解析为 Pydantic AI 原生模型对象与统一 ModelSettings。"""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
-from pydantic_ai.models.openai import OpenAIChatModel
+from pydantic_ai.models.anthropic import AnthropicModel
+from pydantic_ai.models.deepseek import DeepSeekChatModel
+from pydantic_ai.models.google import GoogleModel
+from pydantic_ai.models.ollama import OllamaModel
+from pydantic_ai.models.openai import OpenAIChatModel, OpenAIResponsesModel
 from pydantic_ai.models.openrouter import OpenRouterModel
 from pydantic_ai.providers.alibaba import AlibabaProvider
+from pydantic_ai.providers.anthropic import AnthropicProvider
 from pydantic_ai.providers.deepseek import DeepSeekProvider
 from pydantic_ai.providers.google import GoogleProvider
 from pydantic_ai.providers.ollama import OllamaProvider
 from pydantic_ai.providers.openai import OpenAIProvider
+from pydantic_ai.providers.openai_compatible import OpenAICompatibleProvider
 from pydantic_ai.providers.openrouter import OpenRouterProvider
 
 from app.ai.chat_model_types import ResolvedChatModel
-from app.ai.google_model_compat import GoogleCompatibleModel
 from app.ai.llm_http_trace import build_llm_http_trace_client
 from app.ai.model_protocols import (
-    DASHSCOPE_THINKING_BUDGET_DEFAULT,
+    UNIFIED_THINKING_EFFORTS,
     ChatProtocolSpec,
+    contains_url_template_placeholder,
     get_chat_protocol_spec,
+    validate_advanced_config,
 )
 from app.ai.secret_cipher import LlmSecretCipher
 from app.core.exceptions import AppException
 from app.models.enums import RecordStatus
 
+ModelCallPurpose = Literal["chat", "history_compression", "image_understanding"]
+_VALID_EFFORT_SET = frozenset(UNIFIED_THINKING_EFFORTS)
+
 
 class PydanticLlmModelResolver:
-    """把不可变聊天模型上下文翻译为 Pydantic AI 模型对象与运行参数。"""
+    """把不可变聊天模型上下文翻译为 Pydantic AI 原生模型对象与统一运行参数。"""
 
     def __init__(self) -> None:
         """初始化密钥解密器。"""
@@ -35,7 +45,7 @@ class PydanticLlmModelResolver:
         self._cipher = LlmSecretCipher()
 
     def resolve_model(self, config: ResolvedChatModel) -> Any:
-        """严格按模型级 protocol_key 构造 Pydantic AI model。"""
+        """严格按模型级 protocol_key 构造 Pydantic AI 原生 model。"""
 
         if config.status != RecordStatus.ACTIVE.value:
             raise AppException(status_code=409, code="AI_LLM_CONFIG_DISABLED", detail="当前大模型配置不可用。")
@@ -64,33 +74,63 @@ class PydanticLlmModelResolver:
 
         api_key = self._cipher.decrypt(config.api_key_ciphertext)
         base_url = str(config.base_url or "").strip() or None
+        if base_url and contains_url_template_placeholder(base_url):
+            raise AppException(
+                status_code=400,
+                code="AI_LLM_BASE_URL_TEMPLATE_UNRESOLVED",
+                detail="检测到未展开的地址模板，请改用固定地址并填写实际可访问的 Base URL。",
+            )
         if protocol_spec.requires_base_url and not base_url:
             raise AppException(
                 status_code=400,
                 code="AI_LLM_BASE_URL_REQUIRED",
-                detail="OpenAI-compatible 聊天供应商必须配置 Base URL。",
+                detail="当前协议连接必须配置 Base URL。",
             )
 
         http_client = build_llm_http_trace_client(config)
+        provider_key = str(config.provider_key or protocol_key).strip() or protocol_key
+        use_official_openai = bool(
+            config.is_official_direct or (provider_key == "openai" and config.endpoint_mode != "fixed")
+        )
 
+        if protocol_key == "openai_responses":
+            if not use_official_openai and not base_url:
+                raise AppException(
+                    status_code=400,
+                    code="AI_LLM_BASE_URL_REQUIRED",
+                    detail="第三方 Responses 网关连接必须配置 Base URL。",
+                )
+            responses_provider: Any = (
+                OpenAIProvider(api_key=api_key or None, base_url=base_url, http_client=http_client)
+                if use_official_openai
+                else OpenAICompatibleProvider(
+                    name=provider_key,
+                    base_url=base_url,
+                    api_key=api_key or None,
+                    http_client=http_client,
+                )
+            )
+            return OpenAIResponsesModel(model_id, provider=responses_provider)
         if protocol_key == "google_chat":
-            return GoogleCompatibleModel(
+            return GoogleModel(
                 model_id,
                 provider=GoogleProvider(api_key=api_key or None, base_url=base_url, http_client=http_client),
+            )
+        if protocol_key == "anthropic_messages":
+            return AnthropicModel(
+                model_id,
+                provider=AnthropicProvider(api_key=api_key or None, base_url=base_url, http_client=http_client),
             )
         if protocol_key == "openrouter_chat":
             return OpenRouterModel(
                 model_id,
-                provider=OpenRouterProvider(api_key=api_key or None, http_client=http_client),
+                provider=OpenRouterProvider(api_key=api_key or None, base_url=base_url, http_client=http_client),
             )
         if protocol_key == "ollama_openai_compatible":
-            return OpenAIChatModel(
+            assert base_url is not None
+            return OllamaModel(
                 model_id,
-                provider=OllamaProvider(
-                    base_url=base_url or "http://localhost:11434/v1",
-                    api_key=api_key or None,
-                    http_client=http_client,
-                ),
+                provider=OllamaProvider(base_url=base_url, api_key=api_key or None, http_client=http_client),
             )
         if protocol_key == "alibaba_openai_compatible":
             return OpenAIChatModel(
@@ -98,93 +138,108 @@ class PydanticLlmModelResolver:
                 provider=AlibabaProvider(api_key=api_key or None, base_url=base_url, http_client=http_client),
             )
         if protocol_key == "deepseek_openai_compatible":
-            return OpenAIChatModel(
+            return DeepSeekChatModel(
                 model_id,
-                provider=DeepSeekProvider(api_key=api_key or None, http_client=http_client),
+                provider=DeepSeekProvider(api_key=api_key or None, base_url=base_url, http_client=http_client),
             )
-        if protocol_key in {"openai_chat", "openai_compatible_chat", "xiaomi_openai_compatible"}:
+        if protocol_key == "openai_chat":
+            provider: Any = (
+                OpenAIProvider(api_key=api_key or None, base_url=base_url, http_client=http_client)
+                if provider_key == "openai"
+                else OpenAICompatibleProvider(
+                    name=provider_key,
+                    base_url=base_url,
+                    api_key=api_key or None,
+                    http_client=http_client,
+                )
+            )
+            return OpenAIChatModel(model_id, provider=provider)
+        if protocol_key in {"openai_compatible_chat", "xiaomi_openai_compatible"}:
             return OpenAIChatModel(
                 model_id,
-                provider=OpenAIProvider(api_key=api_key or None, base_url=base_url, http_client=http_client),
+                provider=OpenAICompatibleProvider(
+                    name=provider_key,
+                    base_url=base_url,
+                    api_key=api_key or None,
+                    http_client=http_client,
+                ),
             )
         raise AppException(status_code=400, code="AI_LLM_PROVIDER_UNSUPPORTED", detail="当前模型协议暂不支持 Pydantic AI。")
 
-    def resolve_model_settings(self, config: ResolvedChatModel) -> dict[str, Any]:
-        """把不可变运行上下文翻译为 Pydantic AI model_settings。"""
+    def resolve_model_settings(
+        self,
+        config: ResolvedChatModel,
+        *,
+        purpose: ModelCallPurpose = "chat",
+        max_tokens_override: int | None = None,
+    ) -> dict[str, Any]:
+        """按调用用途统一装配 Pydantic AI ModelSettings（thinking/cache/store/max_tokens）。"""
 
-        settings: dict[str, Any] = dict(config.advanced_config or {})
-        protocol_spec = get_chat_protocol_spec(config.protocol_key)
-        max_tokens = int(config.budget.max_output_tokens)
-        if protocol_spec is not None and protocol_spec.max_completion_tokens is not None:
-            max_tokens = min(max_tokens, protocol_spec.max_completion_tokens)
+        settings = validate_advanced_config(config.advanced_config)
+        max_tokens = max(1, int(config.budget.max_output_tokens))
+        if isinstance(max_tokens_override, int) and max_tokens_override > 0:
+            max_tokens = min(max_tokens, max_tokens_override)
         settings["max_tokens"] = max_tokens
+
+        protocol_spec = get_chat_protocol_spec(config.protocol_key)
+        if protocol_spec is not None and protocol_spec.protocol_key == "openai_responses":
+            # 平台自持本地消息历史与签名状态，禁止在 OpenAI Responses 服务端存储会话状态。
+            settings["openai_store"] = False
+
+        if purpose == "image_understanding":
+            settings.setdefault("temperature", 0.1)
+
         if protocol_spec is not None:
-            self._apply_thinking_settings(config, protocol_spec, settings)
+            if purpose == "chat":
+                self._apply_chat_reasoning_and_cache(config, protocol_spec, settings)
+            else:
+                self._apply_lightweight_purpose_reasoning(config, protocol_spec, settings)
         return settings
 
-    def _apply_thinking_settings(
-        self,
+    @staticmethod
+    def _apply_chat_reasoning_and_cache(
         config: ResolvedChatModel,
         protocol_spec: ChatProtocolSpec,
         settings: dict[str, Any],
     ) -> None:
-        """按协议注册表声明的运输方式写入推理控制参数。"""
+        """为主对话用途写入统一 `thinking` 策略与官方直连默认提示词缓存。"""
 
         reasoning = config.reasoning
-        if reasoning.mode == "auto":
-            return
-        enabled = reasoning.mode in {"effort", "budget_tokens"}
-        if enabled and not bool(config.capability.get("supports_reasoning", False)):
-            return
+        supports_reasoning = bool(config.capability.get("supports_reasoning", False))
+        controls = protocol_spec.reasoning_controls
 
-        transport = protocol_spec.reasoning_transport
-        if transport == "openai_reasoning":
-            effort_val = str(reasoning.value) if reasoning.mode == "effort" and reasoning.value else "none"
-            settings.setdefault("openai_reasoning_effort", effort_val)
-            return
-        if transport == "openrouter_reasoning":
-            effort_val = str(reasoning.value) if reasoning.mode == "effort" and reasoning.value else "none"
-            settings.setdefault("openrouter_reasoning", {"effort": effort_val})
-            return
-        if transport == "google_thinking_level":
-            if enabled and reasoning.mode == "effort" and reasoning.value:
-                settings.setdefault(
-                    "google_thinking_config",
-                    {"thinking_level": str(reasoning.value).upper(), "include_thoughts": True},
-                )
-            return
-        if transport == "ollama_think":
-            think_val: Any = str(reasoning.value) if reasoning.mode == "effort" and reasoning.value else False
-            self._merge_extra_body(settings, {"think": think_val})
-            return
-        if transport == "dashscope_enable_thinking":
-            body: dict[str, Any] = {"enable_thinking": enabled}
-            if enabled:
-                budget_val = (
-                    int(reasoning.value)
-                    if reasoning.mode == "budget_tokens" and reasoning.value is not None
-                    else DASHSCOPE_THINKING_BUDGET_DEFAULT
-                )
-                body["thinking_budget"] = budget_val
-            self._merge_extra_body(settings, body)
-            return
-        if transport == "openai_extra_body_thinking":
-            self._merge_extra_body(settings, {"thinking": {"type": "enabled" if enabled else "disabled"}})
+        if reasoning.mode == "disabled":
+            if protocol_spec.dashscope_enable_thinking_fallback:
+                settings["extra_body"] = {"enable_thinking": False}
+            elif "toggle" in controls or "effort" in controls:
+                settings["thinking"] = False
+        elif reasoning.mode == "effort" and supports_reasoning and reasoning.value:
+            effort = str(reasoning.value).strip()
             if (
-                enabled
-                and protocol_spec.protocol_key == "deepseek_openai_compatible"
-                and reasoning.mode == "effort"
-                and reasoning.value
+                not protocol_spec.dashscope_enable_thinking_fallback
+                and "effort" in controls
+                and effort in _VALID_EFFORT_SET
             ):
-                settings.setdefault("openai_reasoning_effort", str(reasoning.value))
+                settings["thinking"] = effort
+
+        if protocol_spec.supports_default_prompt_cache and config.is_official_direct:
+            settings["cache"] = True
 
     @staticmethod
-    def _merge_extra_body(settings: dict[str, Any], patch: dict[str, Any]) -> None:
-        """把平台派生的 extra_body 合并进高级配置，避免覆盖用户自定义字段。"""
+    def _apply_lightweight_purpose_reasoning(
+        config: ResolvedChatModel,
+        protocol_spec: ChatProtocolSpec,
+        settings: dict[str, Any],
+    ) -> None:
+        """为历史压缩和图片理解应用固定轻量推理策略（不沿用会话高强度推理，不启用缓存）。"""
 
-        current = settings.get("extra_body")
-        if isinstance(current, dict):
-            merged = {**current, **patch}
-        else:
-            merged = dict(patch)
-        settings["extra_body"] = merged
+        supports_reasoning = bool(config.capability.get("supports_reasoning", False))
+        controls = protocol_spec.reasoning_controls
+
+        if protocol_spec.dashscope_enable_thinking_fallback:
+            settings["extra_body"] = {"enable_thinking": False}
+            return
+        if not supports_reasoning:
+            return
+        if "effort" in controls or "toggle" in controls:
+            settings["thinking"] = False

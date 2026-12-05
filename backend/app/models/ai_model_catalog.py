@@ -80,6 +80,7 @@ class AiModelCatalogSyncState(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
     etag: Mapped[str | None] = mapped_column(String(512), nullable=True)
     catalog_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    rule_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
     last_attempt_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     last_success_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)

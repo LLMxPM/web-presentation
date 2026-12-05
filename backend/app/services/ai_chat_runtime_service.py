@@ -16,7 +16,14 @@ from app.ai.model_budget import (
     derive_legacy_model_run_budget,
     derive_model_run_budget,
 )
-from app.ai.model_protocols import CHAT_SLOT_DEFINITIONS, get_chat_slot_spec
+from app.ai.model_protocols import (
+    CHAT_SLOT_DEFINITIONS,
+    extract_model_catalog_api_url,
+    extract_url_origin,
+    get_chat_slot_spec,
+    resolve_effective_endpoint,
+    validate_advanced_config,
+)
 from app.core.exceptions import AppException
 from app.models.ai_chat_model import AiChatModelConfig, AiChatSlotBinding
 from app.models.ai_model_catalog import AiChatModelCatalog, AiChatProviderCatalog
@@ -106,44 +113,120 @@ class AiChatRuntimeService:
         *,
         slot: str,
     ) -> ResolvedChatModel:
-        """使用 DB 当前凭证与状态，从 Run 不可变快照恢复冻结的模型参数与预算。"""
+        """从 Run 不可变快照恢复冻结端点、协议与参数，仅复核权限、启停、连接绑定与源站未漂移。"""
 
-        current = await self.resolve_selectable_active_model(config_id, slot=slot)
-        restored_model_id = str(snapshot.get("model_id") or current.model_id).strip()
-        restored_protocol = str(snapshot.get("protocol_key") or current.protocol_key).strip()
-        restored_capability = (
-            dict(snapshot["model_capability_json"])
-            if isinstance(snapshot.get("model_capability_json"), dict) and snapshot["model_capability_json"]
-            else dict(current.capability)
-        )
+        _ = slot
+        row = await self._get_selectable_model_row_or_raise(config_id)
+        if row.status != RecordStatus.ACTIVE.value:
+            raise AppException(status_code=409, code="AI_LLM_CONFIG_DISABLED", detail="只能恢复启用中的大模型配置。")
+        provider = row.provider_config
+        if provider is None or provider.status != RecordStatus.ACTIVE.value:
+            raise AppException(
+                status_code=409,
+                code="AI_LLM_PROVIDER_CONFIG_DISABLED",
+                detail="该运行绑定的供应商连接已停用，无法继续恢复。",
+            )
+
+        snapshot_provider_id = snapshot.get("provider_config_id")
+        if snapshot_provider_id is not None and int(snapshot_provider_id) != provider.id:
+            raise AppException(
+                status_code=409,
+                code="AI_LLM_RUN_SNAPSHOT_ENDPOINT_DRIFT",
+                detail="该运行绑定的模型已更换供应商连接，无法继续恢复，请发起新对话。",
+            )
+        snapshot_provider_key = str(snapshot.get("provider_key") or "").strip()
+        if snapshot_provider_key and snapshot_provider_key != provider.provider_key:
+            raise AppException(
+                status_code=409,
+                code="AI_LLM_RUN_SNAPSHOT_ENDPOINT_DRIFT",
+                detail="该运行绑定的供应商身份已变化，无法继续恢复，请发起新对话。",
+            )
+
+        provider_catalog = await self.session.get(AiChatProviderCatalog, provider.provider_key)
+        snapshot_origin = str(snapshot.get("endpoint_origin") or "").strip() or None
+        current_mode = getattr(provider, "endpoint_mode", None) or ("fixed" if str(provider.base_url or "").strip() else "follow_default")
+        current_cred_origin = getattr(provider, "credential_origin", None)
+
+        if snapshot_origin is not None:
+            if provider.api_key_ciphertext and current_cred_origin and current_cred_origin != snapshot_origin:
+                raise AppException(
+                    status_code=409,
+                    code="AI_LLM_RUN_SNAPSHOT_ENDPOINT_DRIFT",
+                    detail="该运行绑定的凭证目标源站已变更，无法继续恢复，请发起新对话。",
+                )
+            if current_mode == "fixed":
+                fixed_origin = extract_url_origin(provider.base_url)
+                if fixed_origin != snapshot_origin:
+                    raise AppException(
+                        status_code=409,
+                        code="AI_LLM_RUN_SNAPSHOT_ENDPOINT_DRIFT",
+                        detail="该运行绑定的固定请求地址已变更，无法继续恢复，请发起新对话。",
+                    )
+
+        restored_model_id = str(snapshot.get("model_id") or row.model_id).strip()
+        restored_protocol = str(snapshot.get("protocol_key") or row.protocol_key).strip()
+        if "endpoint_mode" in snapshot:
+            restored_endpoint_mode = str(snapshot.get("endpoint_mode") or "follow_default")
+            restored_base_url = snapshot.get("endpoint_base_url")
+            restored_origin = snapshot_origin
+            restored_official = bool(snapshot.get("is_official_direct", False))
+            restored_source = snapshot.get("catalog_endpoint_source") or "sdk_default"
+        else:
+            # 历史旧快照缺少冻结端点字段时，按当前连接与供应商目录补全一次。
+            endpoint = resolve_effective_endpoint(
+                provider_key=provider.provider_key,
+                protocol_key=restored_protocol,
+                endpoint_mode=current_mode,
+                fixed_base_url=provider.base_url,
+                provider_catalog_api_url=provider_catalog.api_url if provider_catalog else None,
+                has_api_key=bool(provider.api_key_ciphertext),
+                credential_origin=current_cred_origin,
+                enforce_origin_drift=True,
+            )
+            restored_endpoint_mode = current_mode
+            restored_base_url = endpoint.base_url
+            restored_origin = endpoint.endpoint_origin
+            restored_official = endpoint.is_official_direct
+            restored_source = endpoint.endpoint_source
+
+        raw_capability = snapshot.get("model_capability_json")
+        if isinstance(raw_capability, dict) and raw_capability:
+            restored_capability = dict(raw_capability)
+        else:
+            restored_capability = {"supports_tool_call": True, "supports_image_input": bool(snapshot.get("supports_image_input", False))}
         if "supports_image_input" in snapshot and "supports_image_input" not in restored_capability:
             restored_capability["supports_image_input"] = bool(snapshot["supports_image_input"])
-        restored_advanced = (
-            dict(snapshot["advanced_config_json"])
-            if isinstance(snapshot.get("advanced_config_json"), dict)
-            else dict(current.advanced_config)
+
+        raw_advanced = snapshot.get("advanced_config_json")
+        restored_advanced = validate_advanced_config(
+            dict(raw_advanced) if isinstance(raw_advanced, dict) else dict(row.advanced_config_json or {})
         )
-        restored_budget = self._restore_budget_from_snapshot(snapshot, current.budget)
+        fallback_budget = derive_chat_run_budget(restored_capability, restored_protocol)
+        restored_budget = self._restore_budget_from_snapshot(snapshot, fallback_budget)
         restored_reasoning = self._restore_reasoning_from_snapshot(snapshot)
         return ResolvedChatModel(
-            id=current.id,
-            scope=current.scope,
-            name=str(snapshot.get("name") or current.name),
-            status=current.status,
-            provider_config_id=current.provider_config_id,
-            provider_config_name=current.provider_config_name,
-            provider_key=current.provider_key,
-            provider_name=current.provider_name,
-            provider_status=current.provider_status,
-            base_url=current.base_url,
-            api_key_ciphertext=current.api_key_ciphertext,
+            id=row.id,
+            scope=row.scope,
+            name=str(snapshot.get("name") or row.name),
+            status=row.status,
+            provider_config_id=provider.id,
+            provider_config_name=provider.name,
+            provider_key=provider.provider_key,
+            provider_name=provider_catalog.name if provider_catalog else provider.provider_key,
+            provider_status=provider.status,
+            base_url=restored_base_url,
+            api_key_ciphertext=provider.api_key_ciphertext,
             model_id=restored_model_id,
             protocol_key=restored_protocol,
-            catalog_version=snapshot.get("catalog_version") or current.catalog_version,
+            catalog_version=snapshot.get("catalog_version") or row.catalog_version,
             capability=restored_capability,
             advanced_config=restored_advanced,
             budget=restored_budget,
             reasoning=restored_reasoning,
+            endpoint_mode=restored_endpoint_mode,
+            endpoint_origin=restored_origin,
+            is_official_direct=restored_official,
+            catalog_endpoint_source=restored_source,
         )
 
     def build_session_llm_metadata(
@@ -208,6 +291,11 @@ class AiChatRuntimeService:
             "protocol_key": resolved.protocol_key,
             "catalog_version": resolved.catalog_version,
             "base_url_configured": bool(resolved.base_url),
+            "endpoint_mode": resolved.endpoint_mode,
+            "endpoint_base_url": resolved.base_url,
+            "endpoint_origin": resolved.endpoint_origin,
+            "is_official_direct": resolved.is_official_direct,
+            "catalog_endpoint_source": resolved.catalog_endpoint_source,
         }
 
     async def get_slot_binding_lookup(self) -> dict[str, ChatBindingItem]:
@@ -371,6 +459,22 @@ class AiChatRuntimeService:
         if slot:
             validate_chat_slot_capability(slot, capability)
         budget = derive_chat_run_budget(capability, protocol_key)
+        endpoint_mode = getattr(provider, "endpoint_mode", None) or (
+            "fixed" if str(provider.base_url or "").strip() else "follow_default"
+        )
+        model_api_url = extract_model_catalog_api_url(model_catalog.source_json if model_catalog else None)
+        endpoint = resolve_effective_endpoint(
+            provider_key=provider.provider_key,
+            protocol_key=protocol_key,
+            endpoint_mode=endpoint_mode,
+            fixed_base_url=provider.base_url,
+            provider_catalog_api_url=provider_catalog.api_url if provider_catalog else None,
+            model_catalog_api_url=model_api_url,
+            has_api_key=bool(provider.api_key_ciphertext),
+            credential_origin=getattr(provider, "credential_origin", None),
+            enforce_origin_drift=True,
+        )
+        advanced_config = validate_advanced_config(dict(row.advanced_config_json or {}))
 
         return ResolvedChatModel(
             id=row.id,
@@ -382,14 +486,18 @@ class AiChatRuntimeService:
             provider_key=provider.provider_key,
             provider_name=provider_catalog.name if provider_catalog else provider.provider_key,
             provider_status=provider.status,
-            base_url=provider.base_url,
+            base_url=endpoint.base_url,
             api_key_ciphertext=provider.api_key_ciphertext,
             model_id=row.model_id,
             protocol_key=protocol_key,
             catalog_version=version or row.catalog_version,
             capability=capability,
-            advanced_config=dict(row.advanced_config_json or {}),
+            advanced_config=advanced_config,
             budget=budget,
+            endpoint_mode=endpoint_mode,
+            endpoint_origin=endpoint.endpoint_origin,
+            is_official_direct=endpoint.is_official_direct,
+            catalog_endpoint_source=endpoint.endpoint_source,
         )
 
     async def _get_selectable_model_row_or_raise(self, config_id: int) -> AiChatModelConfig:

@@ -9,10 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.ai.model_protocols import (
-    MANAGED_ADVANCED_NESTED_KEYS,
-    PROTECTED_ADVANCED_CONFIG_KEYS,
+    adapt_catalog_base_url,
+    contains_url_template_placeholder,
     get_chat_protocol_spec,
     get_chat_slot_spec,
+    resolve_effective_endpoint,
+    validate_advanced_config,
 )
 from app.ai.secret_cipher import LlmSecretCipher
 from app.core.exceptions import AppException
@@ -86,14 +88,35 @@ class AiChatConfigService:
         if catalog is None or not catalog.is_current:
             raise AppException(status_code=400, code="AI_CHAT_PROVIDER_CATALOG_UNKNOWN", detail="目录中不存在当前供应商。")
 
-        base_url = self._text(payload.base_url) or catalog.default_base_url
-        protocol_spec = get_chat_protocol_spec(catalog.protocol_key)
-        if protocol_spec is not None and protocol_spec.requires_base_url and not base_url:
-            raise AppException(
-                status_code=400,
-                code="AI_CHAT_BASE_URL_REQUIRED",
-                detail="当前供应商协议必须配置 Base URL。",
-            )
+        requested_base_url = self._text(payload.base_url)
+        if payload.endpoint_mode is None:
+            endpoint_mode = "fixed" if requested_base_url is not None else "follow_default"
+        else:
+            endpoint_mode = payload.endpoint_mode
+            if endpoint_mode == "follow_default" and requested_base_url is not None:
+                raise AppException(
+                    status_code=400,
+                    code="AI_LLM_ENDPOINT_MODE_CONFLICT",
+                    detail="跟随目录默认地址模式不能同时填写自定义 Base URL。",
+                )
+            if endpoint_mode == "fixed" and requested_base_url is None:
+                raise AppException(
+                    status_code=400,
+                    code="AI_LLM_BASE_URL_REQUIRED",
+                    detail="使用固定地址模式时必须填写 Base URL。",
+                )
+
+        # 跟随模式下绝不把目录 default_base_url 写入连接表；仅保存真实手填的固定地址。
+        stored_base_url = requested_base_url if endpoint_mode == "fixed" else None
+        endpoint = resolve_effective_endpoint(
+            provider_key=catalog.provider_key,
+            protocol_key=catalog.protocol_key,
+            endpoint_mode=endpoint_mode,
+            fixed_base_url=stored_base_url,
+            provider_catalog_api_url=catalog.api_url,
+            has_api_key=False,
+            enforce_origin_drift=False,
+        )
 
         if payload.copy_api_key_from is not None:
             api_key_ciphertext: str | None = await resolve_copied_api_key_ciphertext(
@@ -113,7 +136,9 @@ class AiChatConfigService:
             name=payload.name.strip(),
             provider_key=catalog.provider_key,
             protocol_key=catalog.protocol_key,
-            base_url=base_url,
+            endpoint_mode=endpoint_mode,
+            base_url=stored_base_url,
+            credential_origin=endpoint.endpoint_origin if api_key_ciphertext else None,
             api_key_ciphertext=api_key_ciphertext,
             status=RecordStatus.ACTIVE.value,
             created_by=operator_id,
@@ -131,22 +156,55 @@ class AiChatConfigService:
         *,
         operator_id: int,
     ) -> ChatProviderConfigItem:
-        """更新名称、凭证和地址，目录身份与协议保持只读。"""
+        """更新名称、凭证、地址模式与固定地址，并在主动保存时刷新凭证源站。"""
 
         row = await self._provider(row_id, editable=True)
         catalog = await self.session.get(AiChatProviderCatalog, row.provider_key)
         if payload.name is not None:
             row.name = payload.name.strip()
-        if "base_url" in payload.model_fields_set:
-            requested_base_url = self._text(payload.base_url)
-            row.base_url = requested_base_url or (catalog.default_base_url if catalog else None)
-        protocol_spec = get_chat_protocol_spec(row.protocol_key)
-        if protocol_spec is not None and protocol_spec.requires_base_url and not self._text(row.base_url):
-            raise AppException(
-                status_code=400,
-                code="AI_CHAT_BASE_URL_REQUIRED",
-                detail="当前供应商协议必须配置 Base URL。",
-            )
+
+        has_mode_update = "endpoint_mode" in payload.model_fields_set and payload.endpoint_mode is not None
+        has_base_url_update = "base_url" in payload.model_fields_set
+        requested_base_url = self._text(payload.base_url) if has_base_url_update else None
+
+        if has_mode_update:
+            next_mode = str(payload.endpoint_mode)
+            if next_mode == "follow_default" and has_base_url_update and requested_base_url is not None:
+                raise AppException(
+                    status_code=400,
+                    code="AI_LLM_ENDPOINT_MODE_CONFLICT",
+                    detail="跟随目录默认地址模式不能同时填写自定义 Base URL。",
+                )
+        elif has_base_url_update:
+            next_mode = "fixed" if requested_base_url is not None else "follow_default"
+        else:
+            next_mode = row.endpoint_mode or "follow_default"
+
+        if next_mode == "follow_default":
+            next_base_url: str | None = None
+        else:
+            next_base_url = requested_base_url if has_base_url_update else self._text(row.base_url)
+            if next_base_url is None:
+                raise AppException(
+                    status_code=400,
+                    code="AI_LLM_BASE_URL_REQUIRED",
+                    detail="使用固定地址模式时必须填写 Base URL。",
+                )
+
+        endpoint = resolve_effective_endpoint(
+            provider_key=row.provider_key,
+            protocol_key=row.protocol_key,
+            endpoint_mode=next_mode,
+            fixed_base_url=next_base_url,
+            provider_catalog_api_url=catalog.api_url if catalog else None,
+            has_api_key=False,
+            enforce_origin_drift=False,
+        )
+        endpoint_changed = (next_mode != row.endpoint_mode) or (next_base_url != row.base_url)
+        row.endpoint_mode = next_mode
+        row.base_url = next_base_url
+
+        key_updated = False
         if payload.copy_api_key_from is not None:
             row.api_key_ciphertext = await resolve_copied_api_key_ciphertext(
                 self.session,
@@ -156,8 +214,16 @@ class AiChatConfigService:
                 user_role=self.user_role,
                 cipher=self.cipher,
             )
+            key_updated = True
         elif "api_key" in payload.model_fields_set:
             row.api_key_ciphertext = self.cipher.encrypt(self._text(payload.api_key))
+            key_updated = True
+
+        if not row.api_key_ciphertext:
+            row.credential_origin = None
+        elif key_updated or endpoint_changed or has_mode_update or has_base_url_update or row.credential_origin is None:
+            row.credential_origin = endpoint.endpoint_origin
+
         if payload.status is not None:
             row.status = payload.status
         row.updated_by = operator_id
@@ -414,6 +480,15 @@ class AiChatConfigService:
         """转换供应商连接响应并脱敏凭证。"""
 
         secret = self.cipher.decrypt(row.api_key_ciphertext)
+        default_url: str | None = None
+        if catalog is not None:
+            raw_default = str(catalog.api_url or catalog.default_base_url or "").strip()
+            if raw_default:
+                default_url = (
+                    raw_default
+                    if contains_url_template_placeholder(raw_default)
+                    else adapt_catalog_base_url(raw_default, row.protocol_key)
+                )
         return ChatProviderConfigItem(
             id=row.id,
             scope=row.scope,
@@ -422,7 +497,9 @@ class AiChatConfigService:
             provider_key=row.provider_key,
             provider_name=catalog.name if catalog else row.provider_key,
             protocol_key=row.protocol_key,
+            endpoint_mode="fixed" if row.endpoint_mode == "fixed" else "follow_default",
             base_url=row.base_url,
+            default_base_url=default_url,
             has_api_key=bool(secret),
             api_key_masked=self.cipher.mask(secret) if secret else None,
             status=row.status,
@@ -562,39 +639,7 @@ class AiChatConfigService:
     def _validate_advanced(cls, value: dict[str, Any]) -> dict[str, Any]:
         """禁止高级参数顶层或深层覆盖协议、凭证、推理与预算受管字段。"""
 
-        if not isinstance(value, dict):
-            raise AppException(status_code=400, code="AI_CHAT_ADVANCED_INVALID", detail="高级配置必须是 JSON 对象。")
-        conflicts = sorted(PROTECTED_ADVANCED_CONFIG_KEYS.intersection(value))
-        if conflicts:
-            raise AppException(
-                status_code=400,
-                code="AI_CHAT_ADVANCED_CONFLICT",
-                detail=f"高级配置包含受管字段：{', '.join(conflicts)}。",
-            )
-        nested = cls._find_nested_keys(value, MANAGED_ADVANCED_NESTED_KEYS)
-        if nested:
-            raise AppException(
-                status_code=400,
-                code="AI_CHAT_ADVANCED_CONFLICT",
-                detail=f"高级配置包含受管字段：{', '.join(nested)}。",
-            )
-        return dict(value)
-
-    @classmethod
-    def _find_nested_keys(cls, value: Any, managed_keys: frozenset[str], path: str = "") -> list[str]:
-        """递归查找高级 JSON 中的受管推理与预算字段。"""
-
-        conflicts: list[str] = []
-        if isinstance(value, dict):
-            for key, child in value.items():
-                child_path = f"{path}.{key}" if path else str(key)
-                if str(key).lower() in managed_keys:
-                    conflicts.append(child_path)
-                conflicts.extend(cls._find_nested_keys(child, managed_keys, child_path))
-        elif isinstance(value, list):
-            for index, child in enumerate(value):
-                conflicts.extend(cls._find_nested_keys(child, managed_keys, f"{path}[{index}]"))
-        return sorted(set(conflicts))
+        return validate_advanced_config(value)
 
     def _require_scope_write(self, scope: AiLlmConfigScope) -> None:
         """全局配置仅平台管理员可写。"""

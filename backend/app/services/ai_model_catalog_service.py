@@ -16,7 +16,11 @@ from sqlalchemy import or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.ai.model_protocols import resolve_catalog_protocol, resolve_model_catalog_protocol
+from app.ai.model_protocols import (
+    CATALOG_RULE_FINGERPRINT,
+    resolve_catalog_protocol,
+    resolve_model_catalog_protocol,
+)
 from app.ai.reasoning_controls import normalize_reasoning_options
 from app.core.exceptions import AppException
 from app.core.time_utils import utc_now
@@ -94,7 +98,10 @@ class AiModelCatalogService:
         self.session = session
 
     async def list_providers(self, *, query: str | None = None) -> list[AiChatProviderCatalog]:
-        """返回当前受支持供应商，目录失效项不再用于新建配置。"""
+        """返回当前受支持供应商，目录失效项不再用于新建配置；空库时自动初始化最小启动目录。"""
+
+        if await self.session.scalar(select(AiChatProviderCatalog.provider_key).limit(1)) is None:
+            await self.ensure_minimal_catalog()
 
         statement = select(AiChatProviderCatalog).where(AiChatProviderCatalog.is_current.is_(True))
         normalized = str(query or "").strip()
@@ -153,9 +160,13 @@ class AiModelCatalogService:
         return state or AiModelCatalogSyncState(id=1)
 
     async def ensure_minimal_catalog(self) -> None:
-        """空库写入小型启动目录，离线部署也可完成首次配置。"""
+        """空库写入启动目录；规则版本变更时基于已有源快照离线重投影协议与模型。"""
 
-        if await self.session.scalar(select(AiChatProviderCatalog.provider_key).limit(1)) is not None:
+        has_catalog = await self.session.scalar(select(AiChatProviderCatalog.provider_key).limit(1)) is not None
+        if has_catalog:
+            state = await self.session.get(AiModelCatalogSyncState, 1)
+            if state is None or state.rule_version != CATALOG_RULE_FINGERPRINT:
+                await self._reproject_existing_catalog_from_snapshots()
             return
         raw: dict[str, Any] = {
             "openai": {"id": "openai", "name": "OpenAI", "api": "https://api.openai.com/v1", "doc": "https://developers.openai.com/api/docs", "env": ["OPENAI_API_KEY"], "npm": "@ai-sdk/openai", "models": {
@@ -163,6 +174,9 @@ class AiModelCatalogService:
             }},
             "openrouter": {"id": "openrouter", "name": "OpenRouter", "api": "https://openrouter.ai/api/v1", "doc": "https://openrouter.ai/docs", "env": ["OPENROUTER_API_KEY"], "npm": "@openrouter/ai-sdk-provider", "models": {}},
             "google": {"id": "google", "name": "Google", "doc": "https://ai.google.dev/gemini-api/docs", "env": ["GOOGLE_GENERATIVE_AI_API_KEY"], "npm": "@ai-sdk/google", "models": {}},
+            "anthropic": {"id": "anthropic", "name": "Anthropic", "api": "https://api.anthropic.com/v1", "doc": "https://docs.anthropic.com", "env": ["ANTHROPIC_API_KEY"], "npm": "@ai-sdk/anthropic", "models": {
+                "claude-sonnet-4-6": {"id": "claude-sonnet-4-6", "name": "Claude Sonnet 4.6", "limit": {"context": 200000, "input": 168000, "output": 32000}, "modalities": {"input": ["text", "image"], "output": ["text"]}, "tool_call": True, "structured_output": True, "reasoning": True}
+            }},
             "deepseek": {"id": "deepseek", "name": "DeepSeek", "api": "https://api.deepseek.com", "doc": "https://api-docs.deepseek.com", "env": ["DEEPSEEK_API_KEY"], "npm": "@ai-sdk/openai-compatible", "models": {}},
             "alibaba": {"id": "alibaba", "name": "Alibaba Cloud", "api": "https://dashscope.aliyuncs.com/compatible-mode/v1", "doc": "https://help.aliyun.com/model-studio", "env": ["DASHSCOPE_API_KEY"], "npm": "@ai-sdk/openai-compatible", "models": {}},
         }
@@ -175,21 +189,42 @@ class AiModelCatalogService:
         state.catalog_version = state.catalog_version or "bootstrap-v1"
         await self.session.commit()
 
+    async def _reproject_existing_catalog_from_snapshots(self) -> None:
+        """规则版本变化但尚未完成在线同步时，根据已保存的 source_json 重算协议与可用模型。"""
+
+        provider_rows = list((await self.session.scalars(select(AiChatProviderCatalog))).all())
+        raw_providers: dict[str, Any] = {}
+        parsed_providers: dict[str, ModelsDevProvider] = {}
+        version = "reprojected-v1"
+        for row in provider_rows:
+            snapshot = dict(row.source_json or {})
+            if not snapshot:
+                continue
+            try:
+                parsed_providers[row.provider_key] = ModelsDevProvider.model_validate(snapshot)
+                raw_providers[row.provider_key] = snapshot
+                version = row.catalog_version or version
+            except ValidationError:
+                continue
+        if parsed_providers:
+            await self._apply_catalog(parsed_providers, raw_providers, version=version)
+            await self.session.commit()
+
     async def sync(self, *, force: bool = False, client: httpx.AsyncClient | None = None) -> AiModelCatalogSyncState:
-        """抓取并原子写入目录；任何解析或写入失败均保留旧目录。"""
+        """抓取并原子写入目录；规则版本变更时跳过周期缓存并绕过 304 强制全量更新。"""
 
         owner = uuid.uuid4().hex
-        state = await self._acquire_lease(owner, force=force)
+        state, rule_changed = await self._acquire_lease(owner, force=force)
         if state.lease_owner != owner:
             return state
         headers = {"Accept": "application/json"}
-        if state.etag and not force:
+        if state.etag and not force and not rule_changed:
             headers["If-None-Match"] = state.etag
         owns_client = client is None
         http = client or httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=15.0), follow_redirects=True)
         try:
             response = await http.get(MODELS_DEV_URL, headers=headers)
-            if response.status_code == 304:
+            if response.status_code == 304 and not rule_changed:
                 state.last_attempt_at = utc_now()
                 state.last_success_at = utc_now()
                 state.last_error = None
@@ -208,6 +243,7 @@ class AiModelCatalogService:
             await self._apply_catalog(providers, raw, version=version)
             state.etag = response.headers.get("etag")
             state.catalog_version = version
+            state.rule_version = CATALOG_RULE_FINGERPRINT
             state.last_attempt_at = utc_now()
             state.last_success_at = utc_now()
             state.last_error = None
@@ -227,8 +263,8 @@ class AiModelCatalogService:
             if owns_client:
                 await http.aclose()
 
-    async def _acquire_lease(self, owner: str, *, force: bool) -> AiModelCatalogSyncState:
-        """锁定单例状态行，避免多个 Backend 同时更新目录。"""
+    async def _acquire_lease(self, owner: str, *, force: bool) -> tuple[AiModelCatalogSyncState, bool]:
+        """锁定单例状态行；若目录规则指纹已变更则返回 rule_changed=True 触发全量刷新。"""
 
         now = utc_now()
         state = await self.session.get(AiModelCatalogSyncState, 1, with_for_update=True)
@@ -236,15 +272,16 @@ class AiModelCatalogService:
             state = AiModelCatalogSyncState(id=1)
             self.session.add(state)
             await self.session.flush()
+        rule_changed = state.rule_version != CATALOG_RULE_FINGERPRINT
         if state.lease_expires_at and state.lease_expires_at > now:
             raise AppException(status_code=409, code="AI_MODEL_CATALOG_SYNC_RUNNING", detail="模型目录正在同步。")
-        if not force and state.last_success_at and now - state.last_success_at < SYNC_INTERVAL:
-            return state
+        if not force and not rule_changed and state.last_success_at and now - state.last_success_at < SYNC_INTERVAL:
+            return state, False
         state.lease_owner = owner
         state.lease_expires_at = now + LEASE_DURATION
         state.last_attempt_at = now
         await self.session.commit()
-        return state
+        return state, rule_changed
 
     async def _apply_catalog(
         self,

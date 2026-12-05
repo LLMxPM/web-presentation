@@ -62,3 +62,32 @@ def test_usage_snapshot_from_messages_uses_latest_response() -> None:
 
     assert snapshot.context_used_tokens == 35
     assert missing.context_used_tokens == 0
+
+
+def test_usage_snapshot_tracks_cache_and_reasoning_without_double_counting() -> None:
+    """2.78 顶层缓存与推理明细不应再次加进 input/output/context_used_tokens，且只认 kind==response。"""
+
+    usage = RequestUsage(
+        input_tokens=100,
+        output_tokens=50,
+        cache_read_tokens=40,
+        cache_write_tokens=10,
+        output_reasoning_tokens=12,
+    )
+    snapshot = usage_snapshot_from_value(usage)
+
+    assert snapshot.input_tokens == 100
+    assert snapshot.output_tokens == 50
+    assert snapshot.context_used_tokens == 150
+    assert snapshot.total_tokens == 150
+    assert snapshot.reasoning_tokens == 12
+    assert snapshot.cache_read_tokens == 40
+    assert snapshot.cache_write_tokens == 10
+
+    ignored_request = usage_snapshot_from_messages(
+        [
+            {"kind": "response", "usage": {"input_tokens": 30, "output_tokens": 5}},
+            {"kind": "request", "usage": {"input_tokens": 999, "output_tokens": 999}, "parts": []},
+        ]
+    )
+    assert ignored_request.context_used_tokens == 35

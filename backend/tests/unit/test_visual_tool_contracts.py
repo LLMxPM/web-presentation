@@ -24,7 +24,6 @@ from app.services.image_understanding_service import (
     ImageUnderstandingOutput,
     ImageUnderstandingService,
     _model_failure_detail,
-    _resolve_image_analysis_model_settings,
 )
 from app.services.image_generation.registry import get_image_provider_spec
 
@@ -268,9 +267,15 @@ async def test_image_understanding_service_uses_one_shot_request_and_injects_sou
         assert slot == "image_understanding"
         return model_config
 
+    captured_resolve_kwargs: list[dict[str, object]] = []
+
+    def fake_resolve_model_settings(self, config, **kwargs):  # noqa: ANN001, ANN003
+        captured_resolve_kwargs.append(dict(kwargs))
+        return {"max_tokens": 1024, "thinking": False, "temperature": 0.1}
+
     monkeypatch.setattr("app.services.image_understanding_service.AiChatRuntimeService.resolve_bound_model", fake_bound_config)
     monkeypatch.setattr("app.services.image_understanding_service.PydanticLlmModelResolver.resolve_model", lambda self, config: "vision-model")
-    monkeypatch.setattr("app.services.image_understanding_service.PydanticLlmModelResolver.resolve_model_settings", lambda self, config: {})
+    monkeypatch.setattr("app.services.image_understanding_service.PydanticLlmModelResolver.resolve_model_settings", fake_resolve_model_settings)
     monkeypatch.setattr("app.services.image_understanding_service.Agent", FakeAnalyzer)
 
     result = await ImageUnderstandingService(object(), user_id=1).analyze(  # type: ignore[arg-type]
@@ -287,6 +292,8 @@ async def test_image_understanding_service_uses_one_shot_request_and_injects_sou
     )
 
     assert captured["model"] == "vision-model"
+    assert captured_resolve_kwargs == [{"purpose": "image_understanding"}]
+    assert captured["run_kwargs"]["model_settings"] == {"max_tokens": 1024, "thinking": False, "temperature": 0.1}
     assert "message_history" not in captured["run_kwargs"]
     assert any(isinstance(part, BinaryContent) and part.data == b"local-image-bytes" for part in captured["parts"])
     assert result["items"][0]["source"] == {"source_type": "attachment", "attachment_id": 7}
@@ -294,23 +301,38 @@ async def test_image_understanding_service_uses_one_shot_request_and_injects_sou
     assert result["items"][0]["aspect_ratio"] == "16:9"
 
 
-def test_dashscope_image_understanding_disables_thinking_for_structured_output() -> None:
-    """DashScope 视觉结构化输出应关闭思考模式，避免与强制结果工具冲突。"""
+def test_dashscope_image_understanding_disables_thinking_via_unified_resolver() -> None:
+    """DashScope 视觉结构化输出通过统一 model_settings 装配层写入 enable_thinking=False，而非调用侧补丁。"""
 
-    model_config = SimpleNamespace(protocol_key="alibaba_openai_compatible")
+    from app.ai.chat_model_types import ResolvedChatModel
+    from app.ai.model_budget import derive_model_run_budget
+    from app.ai.pydantic_model_resolver import PydanticLlmModelResolver
 
-    class FakeResolver:
-        def resolve_model_settings(self, config):  # noqa: ANN001
-            assert config is model_config
-            return {
-                "max_tokens": 64000,
-                "extra_body": {"enable_thinking": True, "thinking_budget": 10000},
-            }
+    model_config = ResolvedChatModel(
+        id=3,
+        scope="personal",
+        name="Qwen-VL",
+        status="active",
+        provider_config_id=5,
+        provider_config_name="DashScope",
+        provider_key="alibaba-cn",
+        provider_name="Alibaba CN",
+        provider_status="active",
+        base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
+        api_key_ciphertext=None,
+        model_id="qwen3-vl-plus",
+        protocol_key="alibaba_openai_compatible",
+        catalog_version="v1",
+        capability={"supports_tool_call": True, "supports_image_input": True, "supports_reasoning": True},
+        advanced_config={},
+        budget=derive_model_run_budget(128_000, provider_output_limit=64_000),
+    )
 
-    settings = _resolve_image_analysis_model_settings(model_config, FakeResolver())  # type: ignore[arg-type]
+    settings = PydanticLlmModelResolver().resolve_model_settings(model_config, purpose="image_understanding")
 
     assert settings == {
-        "max_tokens": 64000,
+        "max_tokens": 32_768,
+        "temperature": 0.1,
         "extra_body": {"enable_thinking": False},
     }
 

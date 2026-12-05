@@ -13,7 +13,6 @@ from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.messages import BinaryContent, UserContent
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai.model_protocols import get_chat_protocol_spec
 from app.ai.pydantic_model_resolver import PydanticLlmModelResolver
 from app.core.exceptions import AppException
 from app.models.enums import AiLlmSlot
@@ -123,7 +122,7 @@ class ImageUnderstandingService:
             )
             result = await analyzer.run(
                 parts,
-                model_settings=_resolve_image_analysis_model_settings(model_config, resolver) or None,
+                model_settings=resolver.resolve_model_settings(model_config, purpose="image_understanding") or None,
                 infer_name=False,
             )
         except Exception as exc:  # noqa: BLE001
@@ -167,25 +166,6 @@ class ImageUnderstandingService:
             "model_id": model_config.model_id,
         }
         return output
-
-
-def _resolve_image_analysis_model_settings(
-    model_config: Any,
-    resolver: PydanticLlmModelResolver,
-) -> dict[str, Any]:
-    """生成视觉结构化调用参数，并规避 DashScope 思考模式与强制结果工具冲突。"""
-
-    settings = dict(resolver.resolve_model_settings(model_config) or {})
-    protocol_key = str(getattr(model_config, "protocol_key", "") or "").strip()
-    protocol_spec = get_chat_protocol_spec(protocol_key)
-    if protocol_spec is None or not protocol_spec.disable_thinking_for_structured_vision:
-        return settings
-
-    extra_body = dict(settings.get("extra_body") or {})
-    extra_body["enable_thinking"] = False
-    extra_body.pop("thinking_budget", None)
-    settings["extra_body"] = extra_body
-    return settings
 
 
 def _model_failure_detail(exc: Exception, *, protocol_key: str) -> str:

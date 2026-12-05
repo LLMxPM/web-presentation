@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from app.ai.model_budget import ModelRunBudget
 from app.schemas.model_config import ReasoningPolicy
@@ -31,6 +31,10 @@ class ResolvedChatModel:
     advanced_config: dict[str, Any]
     budget: ModelRunBudget
     reasoning: ReasoningPolicy = field(default_factory=ReasoningPolicy)
+    endpoint_mode: str = "follow_default"
+    endpoint_origin: str | None = None
+    is_official_direct: bool = False
+    catalog_endpoint_source: Literal["fixed", "model_catalog", "provider_catalog", "sdk_default"] = "sdk_default"
 
     @property
     def supports_image_input(self) -> bool:

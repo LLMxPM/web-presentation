@@ -309,6 +309,58 @@ def test_model_split_migration_should_reset_legacy_values_and_restore_empty_tabl
         assert connection.execute("SELECT COUNT(*) FROM ai_llm_configs").fetchone() == (0,)
 
 
+def test_chat_provider_endpoint_mode_migration_on_old_and_empty_sqlite_db(tmp_path: Path) -> None:
+    """20261205_0100 迁移应在空库与含固定/默认连接旧库上回填 endpoint_mode、credential_origin 与 rule_version。"""
+
+    backend_root = Path(__file__).resolve().parents[2]
+    empty_db = tmp_path / "endpoint-empty.db"
+    empty_env = os.environ.copy()
+    empty_env["DATABASE_URL"] = f"sqlite+aiosqlite:///{empty_db.as_posix()}"
+    empty_env["REDIS_URL"] = "memory://endpoint-empty-test"
+    _run_alembic(backend_root, empty_env, "head")
+    with sqlite3.connect(empty_db) as conn:
+        provider_cols = {row[1] for row in conn.execute("PRAGMA table_info(ai_chat_provider_configs)").fetchall()}
+        sync_cols = {row[1] for row in conn.execute("PRAGMA table_info(ai_model_catalog_sync_state)").fetchall()}
+        assert {"endpoint_mode", "credential_origin"}.issubset(provider_cols)
+        assert "rule_version" in sync_cols
+
+    legacy_db = tmp_path / "endpoint-legacy.db"
+    legacy_env = os.environ.copy()
+    legacy_env["DATABASE_URL"] = f"sqlite+aiosqlite:///{legacy_db.as_posix()}"
+    legacy_env["REDIS_URL"] = "memory://endpoint-legacy-test"
+    _run_alembic(backend_root, legacy_env, "20261204_0100")
+
+    with sqlite3.connect(legacy_db) as conn:
+        conn.execute(
+            "INSERT INTO ai_chat_provider_catalog "
+            "(provider_key, name, api_url, env_keys_json, protocol_key, is_current, catalog_version, source_json, synced_at, created_at, updated_at) "
+            "VALUES ('openai', 'OpenAI', 'https://api.openai.com/v1', '[]', 'openai_chat', 1, 'v1', '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        )
+        conn.execute(
+            "INSERT INTO ai_chat_provider_configs "
+            "(id, scope, name, provider_key, protocol_key, base_url, api_key_ciphertext, status, created_at, updated_at) "
+            "VALUES "
+            "(1, 'global', '自定义网关', 'openai', 'openai_chat', ' https://proxy.example.com/v1 ', 'enc:k1', 'active', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP), "
+            "(2, 'global', '默认连接', 'openai', 'openai_chat', NULL, 'enc:k2', 'active', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        )
+        conn.commit()
+
+    _run_alembic(backend_root, legacy_env, "head")
+    with sqlite3.connect(legacy_db) as conn:
+        rows = conn.execute(
+            "SELECT id, endpoint_mode, base_url, credential_origin FROM ai_chat_provider_configs ORDER BY id"
+        ).fetchall()
+        assert rows == [
+            (1, "fixed", "https://proxy.example.com/v1", "https://proxy.example.com"),
+            (2, "follow_default", None, "https://api.openai.com"),
+        ]
+
+    _run_alembic(backend_root, legacy_env, "20261204_0100", command="downgrade")
+    with sqlite3.connect(legacy_db) as conn:
+        provider_cols = {row[1] for row in conn.execute("PRAGMA table_info(ai_chat_provider_configs)").fetchall()}
+        assert {"endpoint_mode", "credential_origin"}.isdisjoint(provider_cols)
+
+
 def test_pat_flexible_authorization_migration_preserves_old_tokens_and_downgrades_long_lived_tokens(tmp_path: Path) -> None:
     """PAT 迁移应保留旧令牌，并能将长期令牌安全降级为有限有效期。"""
 

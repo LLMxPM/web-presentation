@@ -66,14 +66,12 @@ def test_reasoning_controls_require_model_and_protocol_intersection() -> None:
     assert disabled_error.value.code == "AI_CHAT_REASONING_DISABLE_UNSUPPORTED"
 
     budget = _capability(reasoning_options={"types": ["budget_tokens"], "budget_tokens": {"min": 1024}})
-    validate_chat_reasoning_policy("agent_coordinator", "alibaba_openai_compatible", budget, ReasoningPolicy(mode="budget_tokens", value=2048))
+    with pytest.raises(AppException) as dashscope_budget_error:
+        validate_chat_reasoning_policy("agent_coordinator", "alibaba_openai_compatible", budget, ReasoningPolicy(mode="budget_tokens", value=2048))
+    assert dashscope_budget_error.value.code == "AI_CHAT_REASONING_BUDGET_UNSUPPORTED"
     with pytest.raises(AppException) as budget_error:
         validate_chat_reasoning_policy("agent_coordinator", "openai_chat", budget, ReasoningPolicy(mode="budget_tokens", value=2048))
     assert budget_error.value.code == "AI_CHAT_REASONING_BUDGET_UNSUPPORTED"
-
-    with pytest.raises(AppException) as range_error:
-        validate_chat_reasoning_policy("agent_coordinator", "alibaba_openai_compatible", budget, ReasoningPolicy(mode="budget_tokens", value=512))
-    assert range_error.value.code == "AI_CHAT_REASONING_BUDGET_INVALID"
 
 
 def test_run_policy_uses_model_input_and_platform_output_cap() -> None:

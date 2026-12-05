@@ -95,7 +95,7 @@ ALLOWED_SERVICES_TO_AI: dict[str, frozenset[str]] = {
     "code_check_service.py": frozenset({"app.ai.tools.shared"}),
     "dashscope_image_generation_adapter.py": frozenset({"app.ai.secret_cipher"}),
     "image_generation_adapters.py": frozenset({"app.ai.secret_cipher"}),
-    "image_understanding_service.py": frozenset({"app.ai.model_protocols", "app.ai.pydantic_model_resolver"}),
+    "image_understanding_service.py": frozenset({"app.ai.pydantic_model_resolver"}),
     "image_generation/registry.py": frozenset({"app.ai.testing.dispatch"}),
     "mutation_job_service.py": frozenset({"app.ai.validation_result_formatter"}),
     "mutation_planners/component_mutation_planner.py": frozenset(

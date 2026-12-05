@@ -14,7 +14,7 @@ from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from uuid import uuid4
 
-import httpx
+import httpx2
 from pydantic_ai.models import get_user_agent
 
 from app.core.config import get_settings
@@ -29,6 +29,7 @@ _SENSITIVE_HEADER_KEYS = {
     "authorization",
     "api-key",
     "x-api-key",
+    "x-goog-api-key",
     "anthropic-api-key",
     "cookie",
     "set-cookie",
@@ -46,6 +47,7 @@ _SENSITIVE_PAYLOAD_KEYS = {
     "credential",
 }
 _SENSITIVE_QUERY_KEYS = {
+    "key",
     "api_key",
     "apikey",
     "authorization",
@@ -69,8 +71,8 @@ _FIELD_SECRET_PATTERN = re.compile(
 )
 
 
-def build_llm_http_trace_client(config: Any) -> httpx.AsyncClient | None:
-    """按当前配置返回可注入 Pydantic AI provider 的 trace HTTP client；默认关闭。"""
+def build_llm_http_trace_client(config: Any) -> httpx2.AsyncClient | None:
+    """按当前配置返回可注入 Pydantic AI provider 的 trace httpx2 client；默认关闭。"""
 
     settings = get_settings()
     if not settings.ai_llm_http_trace_enabled:
@@ -107,10 +109,10 @@ def build_llm_http_trace_hooks(
     body_max_bytes: int,
     metadata: dict[str, Any],
 ) -> dict[str, list[Any]]:
-    """构造 httpx event hooks，便于业务注入与单元测试复用同一套记录逻辑。"""
+    """构造 httpx2 event hooks，便于业务注入与单元测试复用同一套记录逻辑。"""
 
-    async def on_request(request: httpx.Request) -> None:
-        """记录发往供应商的请求头和请求体；读取请求体后交还给 httpx 继续发送。"""
+    async def on_request(request: httpx2.Request) -> None:
+        """记录发往供应商的请求头和请求体；读取请求体后交还给 httpx2 继续发送。"""
 
         trace_id = uuid4().hex
         request.extensions[_TRACE_ID_EXTENSION] = trace_id
@@ -134,7 +136,7 @@ def build_llm_http_trace_hooks(
                 extra={"event": "llm.http_trace.request_failed"},
             )
 
-    async def on_response(response: httpx.Response) -> None:
+    async def on_response(response: httpx2.Response) -> None:
         """记录供应商响应状态、响应头和错误响应体，不影响正常流式响应消费。"""
 
         trace_id = str(response.request.extensions.get(_TRACE_ID_EXTENSION) or uuid4().hex)
@@ -187,7 +189,7 @@ def _cached_trace_client(
     provider_config_id: int | None,
     provider_key: str,
     model_id: str,
-) -> httpx.AsyncClient:
+) -> httpx2.AsyncClient:
     """按模型配置缓存 trace client，避免每次 run 新建未关闭的连接池。"""
 
     metadata = {
@@ -196,8 +198,8 @@ def _cached_trace_client(
         "provider_key": provider_key,
         "model_id": model_id,
     }
-    return httpx.AsyncClient(
-        timeout=httpx.Timeout(timeout=600, connect=5),
+    return httpx2.AsyncClient(
+        timeout=httpx2.Timeout(timeout=600, connect=5),
         headers={"User-Agent": get_user_agent()},
         event_hooks=build_llm_http_trace_hooks(
             trace_dir=Path(trace_dir),
@@ -269,7 +271,7 @@ def _format_body(body: bytes, *, max_bytes: int) -> dict[str, Any]:
     }
 
 
-def _redact_headers(headers: httpx.Headers) -> dict[str, str]:
+def _redact_headers(headers: httpx2.Headers) -> dict[str, str]:
     """脱敏 HTTP headers，保留排障常用的非敏感字段。"""
 
     redacted: dict[str, str] = {}

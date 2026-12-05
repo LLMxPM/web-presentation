@@ -24,7 +24,9 @@ class AiChatProviderConfig(TimestampMixin, AuditMixin, Base):
         ForeignKey("ai_chat_provider_catalog.provider_key"), nullable=False, index=True
     )
     protocol_key: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    endpoint_mode: Mapped[str] = mapped_column(String(32), nullable=False, default="follow_default")
     base_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    credential_origin: Mapped[str | None] = mapped_column(String(255), nullable=True)
     api_key_ciphertext: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default=RecordStatus.ACTIVE.value, index=True)
 

@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import json
+import warnings
 from pathlib import Path
 
-import httpx
+import httpx2
 import pytest
 from app.ai.chat_model_types import ResolvedChatModel
 from app.ai.llm_http_trace import (
@@ -22,11 +23,11 @@ from app.models.enums import RecordStatus
 async def test_llm_http_trace_hooks_should_write_redacted_jsonl(tmp_path: Path) -> None:
     """trace hook 应记录请求与响应摘要，并脱敏 headers、token 字段和 URL 密钥参数。"""
 
-    async def handler(request: httpx.Request) -> httpx.Response:
+    async def handler(request: httpx2.Request) -> httpx2.Response:
         """模拟供应商响应，并确认 request hook 读取请求体后不影响后续发送。"""
 
         assert b"hello" in request.content
-        return httpx.Response(
+        return httpx2.Response(
             200,
             headers={"set-cookie": "session=secret", "x-request-id": "req-test"},
             json={"ok": True},
@@ -37,10 +38,14 @@ async def test_llm_http_trace_hooks_should_write_redacted_jsonl(tmp_path: Path) 
         body_max_bytes=20_000,
         metadata={"llm_config_id": 7, "provider_key": "openai", "model_id": "gpt-test"},
     )
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler), event_hooks=hooks) as client:
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler), event_hooks=hooks) as client:
         response = await client.post(
-            "https://api.example.com/v1/chat/completions?api_key=url-secret&x=1",
-            headers={"Authorization": "Bearer sk-test-token-value", "X-Api-Key": "sk-header"},
+            "https://api.example.com/v1/chat/completions?api_key=url-secret&key=goog-secret&x=1",
+            headers={
+                "Authorization": "Bearer sk-test-token-value",
+                "X-Api-Key": "sk-header",
+                "x-goog-api-key": "goog-header-secret",
+            },
             json={
                 "model": "gpt-test",
                 "max_tokens": 123,
@@ -56,9 +61,12 @@ async def test_llm_http_trace_hooks_should_write_redacted_jsonl(tmp_path: Path) 
 
     request_record = records[0]
     assert request_record["provider_key"] == "openai"
-    assert request_record["url"] == "https://api.example.com/v1/chat/completions?api_key=[redacted]&x=1"
+    assert request_record["url"] == "https://api.example.com/v1/chat/completions?api_key=[redacted]&key=[redacted]&x=1"
     assert request_record["headers"]["authorization"] == "[redacted]"
     assert request_record["headers"]["x-api-key"] == "[redacted]"
+    assert request_record["headers"]["x-goog-api-key"] == "[redacted]"
+    assert "goog-header-secret" not in json.dumps(request_record)
+    assert "goog-secret" not in json.dumps(request_record)
     assert "\"content\":\"hello\"" in request_record["body"]["content"]
     assert "\"max_tokens\":123" in request_record["body"]["content"]
     assert "sk-body" not in request_record["body"]["content"]
@@ -74,11 +82,11 @@ async def test_llm_http_trace_hooks_should_write_redacted_jsonl(tmp_path: Path) 
 async def test_llm_http_trace_hooks_should_capture_redacted_error_response_body(tmp_path: Path) -> None:
     """非 2xx 响应应记录脱敏 body，且读取 trace 后调用方仍能读取响应内容。"""
 
-    async def handler(request: httpx.Request) -> httpx.Response:
+    async def handler(request: httpx2.Request) -> httpx2.Response:
         """返回一个包含供应商错误详情和敏感字段的模拟响应。"""
 
         _ = request
-        return httpx.Response(
+        return httpx2.Response(
             400,
             json={
                 "error": {
@@ -95,7 +103,7 @@ async def test_llm_http_trace_hooks_should_capture_redacted_error_response_body(
         body_max_bytes=20_000,
         metadata={"llm_config_id": 7, "provider_key": "openrouter", "model_id": "gpt-test"},
     )
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler), event_hooks=hooks) as client:
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler), event_hooks=hooks) as client:
         response = await client.post("https://api.example.com/v1/chat/completions", json={"model": "gpt-test"})
 
     assert response.status_code == 400
@@ -152,10 +160,14 @@ async def test_model_resolver_should_inject_trace_client_when_enabled(
         budget=derive_model_run_budget(128_000),
     )
 
-    expected_client: httpx.AsyncClient | None = None
+    expected_client: httpx2.AsyncClient | None = None
     try:
-        model = PydanticLlmModelResolver().resolve_model(config)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", DeprecationWarning)
+            model = PydanticLlmModelResolver().resolve_model(config)
         expected_client = build_llm_http_trace_client(config)
+        assert not [item for item in caught if issubclass(item.category, DeprecationWarning)]
+        assert isinstance(expected_client, httpx2.AsyncClient)
         assert model.client._client is expected_client
         assert expected_client is not None
         assert len(expected_client.event_hooks["request"]) == 1

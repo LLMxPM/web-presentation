@@ -13,7 +13,6 @@ from app.ai.model_protocols import (
 from app.ai.reasoning_controls import (
     build_reasoning_choices,
     protocol_reasoning_controls,
-    reasoning_budget_limits,
     reasoning_control_types,
     reasoning_effort_options,
     supports_explicit_disable,
@@ -153,13 +152,11 @@ def resolve_catalog_model_protocol(
 
 
 def derive_chat_run_budget(capability: dict[str, Any], protocol_key: str) -> ModelRunBudget:
-    """按合并后的输入上限、输出上限和协议硬上限计算固定运行预算。"""
+    """按合并后的输入上限和输出上限计算固定运行预算（统一受平台 32K 封顶，不按厂商设特判截断）。"""
 
+    _ = protocol_key
     input_tokens = int(capability.get("input_tokens") or DEFAULT_CONTEXT_TOKENS)
     output_limit = int(capability.get("output_tokens") or DEFAULT_OUTPUT_TOKENS)
-    protocol_spec = get_chat_protocol_spec(protocol_key)
-    if protocol_spec is not None and protocol_spec.max_completion_tokens is not None:
-        output_limit = min(output_limit, protocol_spec.max_completion_tokens)
     return derive_model_run_budget(input_tokens, provider_output_limit=output_limit)
 
 
@@ -274,7 +271,7 @@ def validate_chat_reasoning_policy(
             detail="模型与协议不能共同保证关闭推理。",
         )
     if reasoning.mode == "effort":
-        options = reasoning_effort_options(capability.get("reasoning_options"))
+        options = [item for item in reasoning_effort_options(capability.get("reasoning_options")) if item != "none"]
         if "effort" not in model_controls.intersection(protocol_controls) or str(reasoning.value) not in options:
             raise AppException(
                 status_code=400,
@@ -282,17 +279,8 @@ def validate_chat_reasoning_policy(
                 detail="推理强度不在当前目录模型公布的可用选项中。",
             )
     if reasoning.mode == "budget_tokens":
-        if "budget_tokens" not in model_controls.intersection(protocol_controls):
-            raise AppException(
-                status_code=400,
-                code="AI_CHAT_REASONING_BUDGET_UNSUPPORTED",
-                detail="当前协议不支持推理 token 预算。",
-            )
-        limits = reasoning_budget_limits(capability.get("reasoning_options"))
-        value = int(reasoning.value or 0)
-        if value < limits.get("min", 1) or (limits.get("max") is not None and value > limits["max"]):
-            raise AppException(
-                status_code=400,
-                code="AI_CHAT_REASONING_BUDGET_INVALID",
-                detail="推理 token 预算超出当前模型公布的范围。",
-            )
+        raise AppException(
+            status_code=400,
+            code="AI_CHAT_REASONING_BUDGET_UNSUPPORTED",
+            detail="当前版本已统一使用推理强度（effort）控制，不再支持手填 budget_tokens。",
+        )
