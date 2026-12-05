@@ -11,6 +11,7 @@ from pydantic_ai.messages import (
     ModelMessagesTypeAdapter,
     ModelRequest,
     ModelResponse,
+    RetryFeedbackPart,
     RetryPromptPart,
     ToolCallPart,
     ToolReturnPart,
@@ -28,7 +29,7 @@ from app.ai.history_compression_input import (
 )
 from app.ai.image_history_hydration import hydrate_agent_image_refs
 from app.ai.image_refs import normalize_agent_image_ref
-from app.ai.message_history_recovery import recover_run_message_history
+from app.ai.message_history_recovery import normalize_legacy_retry_parts, recover_run_message_history
 from app.ai.model_budget import (
     CONTEXT_WINDOW_TOKEN_DEFAULT,
     derive_legacy_model_run_budget,
@@ -464,9 +465,9 @@ def build_context_limit_processor(
 
 
 def trim_unprocessed_tool_call_history(message_history: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
-    """清理坏工具链路，避免孤立工具返回或未闭合工具调用污染后续会话。"""
+    """先归一化旧 retry-prompt 再清理坏工具链路，保留工具重试与 RetryFeedbackPart 语义。"""
 
-    messages = _drop_orphan_tool_result_history(_message_dicts(message_history or []))
+    messages = _drop_orphan_tool_result_history(normalize_legacy_retry_parts(_message_dicts(message_history or [])))
     pending_tool_calls: dict[str, int] = {}
     for message_index, message in enumerate(messages):
         parts = message.get("parts")
@@ -656,7 +657,7 @@ def _preserved_suffix_start(messages: list[ModelMessage]) -> int:
     if not isinstance(last_message, ModelRequest):
         return last_index
     suffix_start = last_index
-    if any(isinstance(part, ToolReturnPart | RetryPromptPart) for part in last_message.parts):
+    if any(isinstance(part, ToolReturnPart | RetryFeedbackPart | RetryPromptPart) for part in last_message.parts):
         for index in range(last_index - 1, -1, -1):
             message = messages[index]
             if isinstance(message, ModelResponse) and any(isinstance(part, ToolCallPart) for part in message.parts):
@@ -729,11 +730,12 @@ async def _require_session(session: AsyncSession, *, user_id: int, session_id: s
 
 
 def _validate_message_json(messages: list[dict[str, Any]]) -> list[ModelMessage]:
-    """把消息 JSON 校验为 Pydantic AI 消息对象。"""
+    """把消息 JSON 校验为 Pydantic AI 消息对象，先归一化旧 retry-prompt。"""
 
     if not messages:
         return []
-    return list(ModelMessagesTypeAdapter.validate_python(messages))
+    normalized = normalize_legacy_retry_parts(messages)
+    return list(ModelMessagesTypeAdapter.validate_python(normalized))
 
 
 def _message_dicts(value: list[Any]) -> list[dict[str, Any]]:

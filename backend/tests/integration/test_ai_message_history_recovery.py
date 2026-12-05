@@ -144,6 +144,50 @@ async def test_unknown_tool_outcome_should_not_create_tool_return(
     assert rebuilt.recovery_by_run[started.run_model.run_id]["trimmed_tool_call_ids"] == ["tool-update-page"]
 
 
+async def test_error_and_retry_ledger_should_restore_explicit_tool_return_outcomes(
+    authenticated_client: AsyncClient,
+) -> None:
+    """从错误或参数重试工具账本补写历史时，ToolReturnPart.outcome 必须分别设为 failed 与 retried。"""
+
+    session_id, scope = await _create_session(authenticated_client, "错误工具恢复")
+    raw_history = _tool_call_history("读取页面", "get_page_content", "tool-err")
+    async with get_session_factory()() as db_session:
+        store = PlatformAgentRuntimeStore(db_session, user_id=1)
+        started = await store.start_run(
+            session_id=session_id,
+            agent_id="agent-coordinator",
+            scope=scope,
+            run_id="history-recovery-error-outcome",
+            message="读取页面",
+            image_attachment_ids=[],
+        )
+        await store.save_run_message_history(started.run_model, raw_history)
+        await store.append_event(started.run_model, AgentRunEvent(
+            event="tool.started",
+            data={"tool_name": "get_page_content", "tool_call_id": "tool-err", "tool_args": {"page_id": 12}},
+        ))
+        await store.append_event(started.run_model, AgentRunEvent(
+            event="tool.error",
+            data={"tool_name": "get_page_content", "tool_call_id": "tool-err", "message": "页面不存在"},
+        ))
+        await store.mark_terminal(started.run_model, status="failed", error_code="AI_RUN_FAILED", error_message="失败。")
+        rebuilt = await rebuild_agent_message_history(
+            session=db_session,
+            user_id=1,
+            session_id=session_id,
+            agent_id="agent-coordinator",
+        )
+
+    tool_returns = [
+        part
+        for msg in rebuilt.message_json
+        for part in (msg.get("parts") or [])
+        if isinstance(part, dict) and part.get("part_kind") == "tool-return"
+    ]
+    assert len(tool_returns) == 1
+    assert tool_returns[0]["outcome"] == "failed"
+
+
 async def _create_session(authenticated_client: AsyncClient, suffix: str) -> tuple[str, AgentScopeContext]:
     """创建恢复集成测试所需工作空间、模型配置和智能体会话。"""
 

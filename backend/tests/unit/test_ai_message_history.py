@@ -129,3 +129,51 @@ def test_trim_unprocessed_tool_call_history_should_keep_consecutive_tool_returns
     ]
 
     assert trim_unprocessed_tool_call_history(history) == history
+
+
+def test_trim_unprocessed_tool_call_history_normalizes_legacy_retry_prompts_and_keeps_image_refs() -> None:
+    """旧 retry-prompt 应逐 part 转换为 retried/retry-feedback，且不破坏自定义 agent-image-ref。"""
+
+    history = [
+        {
+            "kind": "request",
+            "parts": [
+                {
+                    "part_kind": "user-prompt",
+                    "content": [
+                        "看图",
+                        {"kind": "agent-image-ref", "attachment_id": 9, "original_name": "a.png", "source_kind": "user_upload"},
+                    ],
+                }
+            ],
+        },
+        {
+            "kind": "response",
+            "parts": [{"part_kind": "tool-call", "tool_name": "read_page", "args": {}, "tool_call_id": "call-1"}],
+        },
+        {
+            "kind": "request",
+            "parts": [
+                {
+                    "part_kind": "retry-prompt",
+                    "tool_name": "read_page",
+                    "content": "missing page_id",
+                    "tool_call_id": "call-1",
+                },
+                {
+                    "part_kind": "retry-prompt",
+                    "content": "请给出结构化输出",
+                    "tool_call_id": "call-out",
+                },
+            ],
+        },
+    ]
+
+    cleaned = trim_unprocessed_tool_call_history(history)
+
+    assert len(cleaned) == 3
+    assert cleaned[0]["parts"][0]["content"][1]["kind"] == "agent-image-ref"
+    retry_parts = cleaned[2]["parts"]
+    assert retry_parts[0]["part_kind"] == "tool-return"
+    assert retry_parts[0]["outcome"] == "retried"
+    assert retry_parts[1]["part_kind"] == "retry-feedback"

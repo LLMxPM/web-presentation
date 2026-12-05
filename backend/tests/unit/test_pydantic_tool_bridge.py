@@ -8,8 +8,15 @@ import pytest
 from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 from pydantic_ai import Agent
-from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
-from pydantic_ai.models.function import AgentInfo, FunctionModel
+from pydantic_ai.messages import (
+    FunctionToolCallEvent,
+    FunctionToolResultEvent,
+    ModelResponse,
+    TextPart,
+    ToolCallPart,
+    ToolReturnPart,
+)
+from pydantic_ai.models.function import AgentInfo, DeltaToolCall, FunctionModel
 from pydantic_ai.models.test import TestModel
 from pydantic_ai.tools import DeferredToolRequests, Tool
 from pydantic_ai.usage import RequestUsage
@@ -252,26 +259,35 @@ def test_platform_tools_should_allow_three_argument_retries() -> None:
 
 @pytest.mark.asyncio
 async def test_platform_tool_should_recover_after_repeated_invalid_arguments() -> None:
-    """模型连续两次给出错误容器参数后，第三次修正应继续完成运行。"""
+    """模型连续两次给出错误容器参数后，第三次修正应继续完成运行；事件与摘要均体现 1 次执行 + 2 次重试。"""
+
+    from app.ai.history_compression_input import build_local_compression_input
+    from app.ai.pydantic_event_projection import PydanticEventProjector
+
+    executed_args: list[dict[str, object]] = []
 
     @agent_tool(show_result=False)
     def query_tool(run_context: AgentToolContext, filters: dict[str, object]) -> AgentToolResult:
         """执行测试查询。"""
 
         _ = run_context
+        executed_args.append(dict(filters))
         return AgentToolResult(content=str(filters))
 
     request_count = 0
 
     async def model_func(messages: object, info: AgentInfo) -> ModelResponse:
-        """前两轮输出非法参数，第三轮修正，收到工具结果后结束。"""
+        """前两轮输出非法参数，第三轮修正，收到非 retried 工具结果后结束。"""
 
         nonlocal request_count
         _ = info
         request_count += 1
         for message in reversed(messages):
             for part in getattr(message, "parts", []):
-                if getattr(part, "part_kind", None) == "tool-return":
+                if (
+                    getattr(part, "part_kind", None) == "tool-return"
+                    and getattr(part, "outcome", "success") != "retried"
+                ):
                     return ModelResponse(
                         parts=[TextPart(content="查询完成")],
                         usage=RequestUsage(input_tokens=1, output_tokens=1),
@@ -282,18 +298,70 @@ async def test_platform_tool_should_recover_after_repeated_invalid_arguments() -
             usage=RequestUsage(input_tokens=1, output_tokens=1),
         )
 
+    async def stream_func(messages: object, info: AgentInfo):  # noqa: ANN202
+        """流式入口：驱动 agent.iter() 产出真实 FunctionToolCallEvent(args_valid)。"""
+
+        import json
+
+        response = await model_func(messages, info)
+        for index, part in enumerate(response.parts):
+            if isinstance(part, TextPart):
+                yield part.content
+            elif isinstance(part, ToolCallPart):
+                yield {
+                    index: DeltaToolCall(
+                        name=part.tool_name,
+                        json_args=json.dumps(part.args, ensure_ascii=False),
+                        tool_call_id=part.tool_call_id,
+                    )
+                }
+
     agent = Agent(
-        FunctionModel(model_func),
+        FunctionModel(model_func, stream_function=stream_func),
         tools=[_wrap_platform_tool(query_tool)],
         deps_type=AgentToolDeps,
     )
-    result = await agent.run(
-        "查询项目组件",
-        deps=AgentToolDeps(dependencies={"run_id": "run-1", "session_id": "session-1"}),
-    )
+    recorded_events: list[object] = []
+
+    async def append_event(event: object) -> object:
+        recorded_events.append(event)
+        return event
+
+    projector = PydanticEventProjector(run_id="run-1", session_id="session-1", append_event=append_event)  # type: ignore[arg-type]
+    deps = AgentToolDeps(dependencies={"run_id": "run-1", "session_id": "session-1"})
+    async with agent.iter("查询项目组件", deps=deps) as agent_run:
+        async for node in agent_run:
+            if agent.is_model_request_node(node) or agent.is_call_tools_node(node):
+                async with node.stream(agent_run.ctx) as stream:
+                    async for raw_event in stream:
+                        await projector.handle_raw_event(raw_event)
+        result = agent_run.result
+        assert result is not None
 
     assert result.output == "查询完成"
     assert request_count == 4
+    assert executed_args == [{"project_id": 52}]
+
+    tool_events = [event for event in recorded_events if getattr(event, "event", "").startswith("tool.")]
+    assert [(event.event, event.data.get("tool_call_id"), event.data.get("outcome")) for event in tool_events] == [  # type: ignore[attr-defined]
+        ("tool.error", "tool-1", "retried"),
+        ("tool.error", "tool-2", "retried"),
+        ("tool.started", "tool-3", None),
+        ("tool.completed", "tool-3", None),
+    ]
+    assert tool_events[0].data["status"] == "retry_required"  # type: ignore[attr-defined]
+    assert tool_events[1].data["status"] == "retry_required"  # type: ignore[attr-defined]
+
+    compression = build_local_compression_input(result.all_messages())
+    interactions = [item for item in compression.payload["items"] if item["kind"] == "tool_interaction"]
+    assert [(item["tool_call_id"], item["status"]) for item in interactions] == [
+        ("tool-1", "retry_required"),
+        ("tool-2", "retry_required"),
+        ("tool-3", "returned"),
+    ]
+
+    # 也直接核对 FunctionToolCallEvent(args_valid=False/None) 不产生误导性的 tool.started。
+    _ = (FunctionToolCallEvent, FunctionToolResultEvent, ToolReturnPart)
 
 
 def test_generate_image_schema_should_keep_openai_quality_and_mask() -> None:

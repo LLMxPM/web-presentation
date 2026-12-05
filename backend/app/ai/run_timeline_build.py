@@ -474,7 +474,13 @@ class RunTimelineProjector:
                         "tool.started": "running",
                         "tool.progress": "running",
                         "tool.completed": "completed",
-                        "tool.error": "interrupted" if event.data.get("outcome") == "unknown" else "error",
+                        "tool.error": (
+                            "retry_required"
+                            if event.data.get("outcome") == "retried" or event.data.get("status") == "retry_required"
+                            else "interrupted"
+                            if event.data.get("outcome") == "unknown"
+                            else "error"
+                        ),
                     }[event.event],
                 )
                 if event.event == "tool.progress" and item.tool is not None:
@@ -593,7 +599,7 @@ class RunTimelineProjector:
                 tool=AgentTimelineToolItem(
                     tool_call_id=tool_call_id or None,
                     tool_name=tool_name,
-                    status=status if status in {"running", "waiting_external", "completed", "error", "cancelled", "interrupted"} else "running",  # type: ignore[arg-type]
+                    status=status if status in {"running", "waiting_external", "retry_required", "completed", "error", "cancelled", "interrupted"} else "running",  # type: ignore[arg-type]
                     input_payload=first_present(data, ("tool_args", "arguments", "args")),
                     output_payload=first_present(data, ("result", "output")),
                     message=str(data.get("message") or event.content or ""),
@@ -606,7 +612,7 @@ class RunTimelineProjector:
             return existing
         existing.status = status
         if existing.tool is not None:
-            existing.tool.status = status if status in {"running", "waiting_external", "completed", "error", "cancelled", "interrupted"} else existing.tool.status  # type: ignore[assignment]
+            existing.tool.status = status if status in {"running", "waiting_external", "retry_required", "completed", "error", "cancelled", "interrupted"} else existing.tool.status  # type: ignore[assignment]
             input_payload = first_present(data, ("tool_args", "arguments", "args"))
             if is_meaningful_payload(input_payload) and not is_meaningful_payload(existing.tool.input_payload):
                 existing.tool.input_payload = input_payload

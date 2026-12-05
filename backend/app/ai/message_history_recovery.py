@@ -64,7 +64,7 @@ async def recover_run_message_history(
 ) -> RecoveredRunHistory:
     """按持久化事实修复单个 Run 历史，不修改任何数据库记录。"""
 
-    raw_messages = _message_dicts(run_model.message_history_json)
+    raw_messages = normalize_legacy_retry_parts(_message_dicts(run_model.message_history_json))
     diagnostics = RunHistoryRecoveryDiagnostics(raw_message_count=len(raw_messages))
     events = await _load_run_events(session, run_model.run_id)
     tools = await _load_run_tools(session, run_model.run_id)
@@ -141,7 +141,7 @@ def _reconcile_completed_tools(
     restored_ids: list[str] = []
     for tool in tools:
         tool_call_id = str(tool.tool_call_id or "").strip()
-        if not tool_call_id or tool.status not in {"completed", "error"}:
+        if not tool_call_id or tool.status not in {"completed", "error", "retry_required"}:
             continue
         if tool.status == "error" and tool.output_payload_json is None and not str(tool.message or "").strip():
             continue
@@ -160,18 +160,25 @@ def _reconcile_completed_tools(
             restored = True
         if tool_call_id not in return_ids:
             content = tool.output_payload_json
+            outcome = "success"
             if tool.status == "error":
+                outcome = "failed"
                 content = {
                     "status": "error",
                     "message": str(tool.message or "工具执行失败。"),
                     "result": tool.output_payload_json,
                 }
+            elif tool.status == "retry_required":
+                outcome = "retried"
+                if content is None:
+                    content = str(tool.message or "工具参数校验未通过，需要重试。")
             reconciled.extend(_dump_messages([
                 ModelRequest(parts=[
                     ToolReturnPart(
                         tool_name=tool.tool_name,
                         content=content,
                         tool_call_id=tool_call_id,
+                        outcome=outcome,  # type: ignore[arg-type]
                     )
                 ])
             ]))
@@ -376,6 +383,53 @@ def _message_dicts(value: Any) -> list[dict[str, Any]]:
     """复制合法消息字典，避免派生恢复过程修改 ORM JSON 原值。"""
 
     return [dict(item) for item in value] if isinstance(value, list) else []
+
+
+def normalize_legacy_retry_parts(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """通过 Pydantic AI 官方 Adapter 逐 part 归一化旧版 retry-prompt，保留自定义图片引用不报错。"""
+
+    normalized_messages: list[dict[str, Any]] = []
+    for message in messages:
+        parts = message.get("parts")
+        if not isinstance(parts, list) or not any(
+            isinstance(part, dict) and part.get("part_kind") == "retry-prompt" for part in parts
+        ):
+            normalized_messages.append(message)
+            continue
+        updated_parts: list[Any] = []
+        for part in parts:
+            if isinstance(part, dict) and part.get("part_kind") == "retry-prompt":
+                updated_parts.append(_normalize_single_retry_prompt_part(part))
+            else:
+                updated_parts.append(part)
+        normalized_messages.append({**message, "parts": updated_parts})
+    return normalized_messages
+
+
+def _normalize_single_retry_prompt_part(part: dict[str, Any]) -> dict[str, Any]:
+    """仅用单 part 调用 ModelMessagesTypeAdapter，把旧 retry-prompt 转为 ToolReturnPart/RetryFeedbackPart。"""
+
+    try:
+        validated = ModelMessagesTypeAdapter.validate_python([{"kind": "request", "parts": [part]}])
+        dumped = ModelMessagesTypeAdapter.dump_python(validated, mode="json")
+        if isinstance(dumped, list) and dumped:
+            converted_parts = dumped[0].get("parts")
+            if isinstance(converted_parts, list) and converted_parts and isinstance(converted_parts[0], dict):
+                return converted_parts[0]
+    except Exception:  # noqa: BLE001
+        pass
+    tool_name = part.get("tool_name")
+    if isinstance(tool_name, str) and tool_name.strip():
+        return {
+            **part,
+            "part_kind": "tool-return",
+            "outcome": "retried",
+        }
+    return {
+        "part_kind": "retry-feedback",
+        "content": part.get("content"),
+        **({"timestamp": part["timestamp"]} if "timestamp" in part else {}),
+    }
 
 
 def _dump_messages(messages: list[ModelRequest | ModelResponse]) -> list[dict[str, Any]]:

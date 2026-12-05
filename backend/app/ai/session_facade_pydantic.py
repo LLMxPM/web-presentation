@@ -548,11 +548,13 @@ class AgentSessionFacade(AgentRunStreamMixin):
                 image_generation_config_id=image_generation_config_id,
                 write_fence=execution_fence,
             )
+            model, model_settings, compression_model_settings = self._resolve_execution_model_pair(llm_config)
             await PydanticAgentRunner(self._store).run_to_store(
                 run_model=run_model,
                 agent_id=run_model.agent_id,
-                model=self._model_resolver.resolve_model(llm_config),
-                model_settings=self._model_resolver.resolve_model_settings(llm_config),
+                model=model,
+                model_settings=model_settings,
+                compression_model_settings=compression_model_settings,
                 runtime_context=runtime_context,
                 message=_build_user_prompt(str(run_input.get("message") or ""), image_attachments),
                 include_runtime_context=True,

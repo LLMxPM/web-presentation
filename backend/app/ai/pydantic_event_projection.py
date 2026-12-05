@@ -42,6 +42,10 @@ _ToolCallIdMapper = Callable[[str | None], Any]
 _ToolExtraData = Callable[[str | None], dict[str, Any]]
 
 
+class MessageHistorySerializationError(RuntimeError):
+    """表示 Pydantic AI 新增消息历史序列化失败，调用方不得吞错推进状态。"""
+
+
 class PydanticEventProjector:
     """复用同一套规则投影普通 run 和成员 run 的 Pydantic AI 原始事件。"""
 
@@ -86,7 +90,7 @@ class PydanticEventProjector:
 
         if isinstance(raw_event, AgentRunResultEvent):
             self._final_messages[:] = sanitize_message_history_image_refs(
-                safe_new_messages(raw_event.result),
+                serialize_new_messages(raw_event.result),
                 image_refs=self._final_message_image_refs,
             )
             output = getattr(raw_event.result, "output", None)
@@ -105,6 +109,10 @@ class PydanticEventProjector:
         if isinstance(raw_event, (FunctionToolCallEvent, OutputToolCallEvent)):
             if _is_denied_tool_call(raw_event.part, self._denied_tool_call_ids):
                 return []
+            # 仅当 args_valid is True 时工具真正开始执行；
+            # False 表示参数校验失败、None 表示 deferred 回填/拒绝/跳过，均不发出 tool.started。
+            if getattr(raw_event, "args_valid", None) is not True:
+                return []
             emitted = await self.flush_delta_buffer()
             emitted.append(await self._emit("tool.started", data=self._tool_payload(raw_event.part)))
             return emitted
@@ -112,13 +120,15 @@ class PydanticEventProjector:
             emitted = await self.flush_delta_buffer()
             result = raw_event.part
             raw_tool_call_id = str(getattr(result, "tool_call_id", "") or "")
-            if raw_tool_call_id in self._denied_tool_call_ids:
+            outcome = str(getattr(result, "outcome", None) or "success")
+            if raw_tool_call_id in self._denied_tool_call_ids or outcome == "denied":
                 emitted.append(
                     await self._emit(
                         "tool.error",
                         data={
                             "tool_name": getattr(result, "tool_name", None),
                             "tool_call_id": self._map_tool_call_id(raw_tool_call_id),
+                            "outcome": "denied",
                             "message": _tool_denied_message(getattr(result, "content", None)),
                             **self._extra_tool_data(raw_tool_call_id),
                         },
@@ -131,6 +141,8 @@ class PydanticEventProjector:
                         tool_name=getattr(result, "tool_name", None),
                         raw_tool_call_id=getattr(result, "tool_call_id", None),
                         content=getattr(result, "content", None),
+                        outcome=outcome,
+                        retry=getattr(result, "retry", None),
                     )
                 )
             )
@@ -226,8 +238,16 @@ class PydanticEventProjector:
             **self._extra_tool_data(raw_tool_call_id),
         }
 
-    def _tool_result_payload(self, *, tool_name: Any, raw_tool_call_id: Any, content: Any) -> dict[str, Any]:
-        """把工具返回转换为 _emit 可直接使用的事件名和 data。"""
+    def _tool_result_payload(
+        self,
+        *,
+        tool_name: Any,
+        raw_tool_call_id: Any,
+        content: Any,
+        outcome: str = "success",
+        retry: Any = None,
+    ) -> dict[str, Any]:
+        """把工具返回与 SDK outcome 转换为 _emit 可直接使用的事件名和 data。"""
 
         raw_call_id = str(raw_tool_call_id or "")
         sanitized_content = sanitize_message_history_image_refs(content)
@@ -236,6 +256,29 @@ class PydanticEventProjector:
             "tool_call_id": self._map_tool_call_id(raw_call_id),
             **self._extra_tool_data(raw_call_id),
         }
+        if outcome == "retried":
+            retry_cause = getattr(retry, "cause", None)
+            return {
+                "event": "tool.error",
+                "data": {
+                    **data,
+                    "status": "retry_required",
+                    "outcome": "retried",
+                    **({"retry_cause": str(retry_cause)} if retry_cause is not None else {}),
+                    "message": _tool_retry_message(sanitized_content),
+                    "result": sanitized_content,
+                },
+            }
+        if outcome in {"failed", "interrupted"}:
+            return {
+                "event": "tool.error",
+                "data": {
+                    **data,
+                    "outcome": outcome,
+                    "message": _tool_error_message(sanitized_content, fallback="工具执行失败。"),
+                    "result": sanitized_content,
+                },
+            }
         if is_recoverable_tool_error_result(content):
             return {
                 "event": "tool.error",
@@ -329,16 +372,31 @@ def safe_messages(result: Any) -> list[dict[str, Any]]:
         return []
 
 
+def serialize_new_messages(result: Any) -> list[dict[str, Any]]:
+    """严格序列化本次 Pydantic AI run 新增消息，异常直接上抛而不返回空历史。"""
+
+    new_messages = getattr(result, "new_messages", None)
+    if not callable(new_messages):
+        return []
+    try:
+        dumped = ModelMessagesTypeAdapter.dump_python(new_messages(), mode="json")
+    except Exception as exc:
+        logger.exception(
+            "Failed to serialize Pydantic AI new messages",
+            extra={"event": "ai.agent_run.message_history_serialization_failed"},
+        )
+        raise MessageHistorySerializationError("智能体消息历史序列化失败，请重试。") from exc
+    if not isinstance(dumped, list):
+        raise MessageHistorySerializationError("智能体消息历史序列化结果异常。")
+    return dumped
+
+
 def safe_new_messages(result: Any) -> list[dict[str, Any]]:
-    """安全序列化本次 Pydantic AI run 新增消息，避免跨 run 重复持久化历史。"""
+    """兼容旧只读辅助调用；关键运行路径必须使用 serialize_new_messages。"""
 
     try:
-        new_messages = getattr(result, "new_messages", None)
-        if not callable(new_messages):
-            return []
-        dumped = ModelMessagesTypeAdapter.dump_python(new_messages(), mode="json")
-        return dumped if isinstance(dumped, list) else []
-    except Exception:  # noqa: BLE001
+        return serialize_new_messages(result)
+    except MessageHistorySerializationError:
         return []
 
 
@@ -382,6 +440,36 @@ def _tool_denied_message(content: Any) -> str:
 
     text = str(content or "").strip()
     return text or "用户拒绝执行该工具。"
+
+
+def _tool_retry_message(content: Any) -> str:
+    """把参数校验或 ModelRetry 失败内容归一为可读重试说明。"""
+
+    text = _extract_text_message(content)
+    return text or "工具参数校验未通过，需要重试。"
+
+
+def _tool_error_message(content: Any, *, fallback: str) -> str:
+    """从非 success 工具返回内容中提取可读错误信息。"""
+
+    return _extract_text_message(content) or fallback
+
+
+def _extract_text_message(content: Any) -> str:
+    """尽最大努力从字符串或字典载荷中提取简洁错误消息。"""
+
+    if isinstance(content, dict):
+        if is_recoverable_tool_error_result(content):
+            return _recoverable_tool_error_message(content)
+        for key in ("message", "detail", "error"):
+            value = content.get(key)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+        return ""
+    if isinstance(content, list):
+        parts = [str(item).strip() for item in content if str(item).strip()]
+        return "\n".join(parts)
+    return str(content or "").strip()
 
 
 def _recoverable_tool_error_message(content: Any) -> str:

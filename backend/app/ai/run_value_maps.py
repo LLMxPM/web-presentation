@@ -182,7 +182,7 @@ def tool_timeline_item(tool_call: AiAgentToolCall, *, order_index: int) -> Agent
         tool=AgentTimelineToolItem(
             tool_call_id=tool_call.tool_call_id,
             tool_name=tool_call.tool_name,
-            status=tool_call.status if tool_call.status in {"running", "waiting_external", "completed", "error", "cancelled", "interrupted"} else "running",  # type: ignore[arg-type]
+            status=tool_call.status if tool_call.status in {"running", "waiting_external", "retry_required", "completed", "error", "cancelled", "interrupted"} else "running",  # type: ignore[arg-type]
             input_payload=tool_call.input_payload_json,
             output_payload=tool_call.output_payload_json,
             message=tool_call.message or "",

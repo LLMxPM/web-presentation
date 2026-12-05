@@ -30,7 +30,7 @@ from app.ai.platform_runtime import (
     stream_live_subscribe,
     subscribe_live_run_events,
 )
-from app.ai.pydantic_event_projection import PydanticEventProjector, safe_messages, safe_new_messages
+from app.ai.pydantic_event_projection import PydanticEventProjector, safe_messages, serialize_new_messages
 from app.ai.pydantic_tools import AgentToolDeps
 from app.ai.run_errors import build_agent_error_log_extra, normalize_agent_run_exception
 from app.ai.run_write_fence import AgentRunWriteFenceLost
@@ -98,6 +98,7 @@ class PydanticAgentRunner:
         message_image_refs: list[dict[str, Any]] | None = None,
         consuming_requirement: AiAgentRequirement | None = None,
         requirement_resolution_payload: dict[str, Any] | None = None,
+        compression_model_settings: dict[str, Any] | None = None,
     ) -> AsyncGenerator[bytes, None]:
         """执行一次 Pydantic AI run 并输出平台 SSE。"""
 
@@ -122,6 +123,7 @@ class PydanticAgentRunner:
                 message_image_refs=message_image_refs,
                 consuming_requirement=consuming_requirement,
                 requirement_resolution_payload=requirement_resolution_payload,
+                compression_model_settings=compression_model_settings,
             )
         )
         try:
@@ -170,6 +172,7 @@ class PydanticAgentRunner:
         message_image_refs: list[dict[str, Any]] | None = None,
         consuming_requirement: AiAgentRequirement | None = None,
         requirement_resolution_payload: dict[str, Any] | None = None,
+        compression_model_settings: dict[str, Any] | None = None,
     ) -> AsyncGenerator[bytes, None]:
         """执行Pydantic AI run；首个模型响应落库时原子确认已消费Requirement。"""
 
@@ -198,7 +201,7 @@ class PydanticAgentRunner:
                 run_model=run_model,
                 agent_id=agent_id,
                 model=model,
-                model_settings=model_settings,
+                model_settings=compression_model_settings if compression_model_settings is not None else model_settings,
                 context_budget=context_budget,
                 context_processor=context_processor,
             )
@@ -362,7 +365,7 @@ class PydanticAgentRunner:
                 final_messages[:] = annotate_run_partition_metadata(
                     _merge_run_message_history(
                         base_run_message_history,
-                        self._safe_new_messages_with_image_refs(agent_run.result, message_image_refs),
+                        self._serialize_new_messages_with_image_refs(agent_run.result, message_image_refs),
                     ),
                     run_model,
                 )
@@ -514,9 +517,9 @@ class PydanticAgentRunner:
 
         _ = agent_id, context_budget
         if agent_run.result is not None:
-            new_messages = self._safe_new_messages_with_image_refs(agent_run.result, message_image_refs)
+            new_messages = self._serialize_new_messages_with_image_refs(agent_run.result, message_image_refs)
         else:
-            new_messages = self._safe_new_messages_with_image_refs(agent_run, message_image_refs)
+            new_messages = self._serialize_new_messages_with_image_refs(agent_run, message_image_refs)
         messages = annotate_run_partition_metadata(
             _merge_run_message_history(base_run_message_history, new_messages),
             run_model,
@@ -624,13 +627,13 @@ class PydanticAgentRunner:
         yield encode_sse_event(event)
 
     @staticmethod
-    def _safe_new_messages_with_image_refs(result: Any, image_refs: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
-        """安全读取当前 run 新消息，并统一脱敏图片引用。"""
+    def _serialize_new_messages_with_image_refs(result: Any, image_refs: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+        """严格序列化当前 run 新消息并统一脱敏图片引用，失败直接抛错。"""
 
         from app.ai.image_refs import sanitize_message_history_image_refs
 
         return sanitize_message_history_image_refs(
-            safe_new_messages(result),
+            serialize_new_messages(result),
             image_refs=image_refs,
         )
 

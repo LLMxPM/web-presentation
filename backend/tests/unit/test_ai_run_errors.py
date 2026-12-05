@@ -1,7 +1,24 @@
 """文件功能：验证智能体运行异常归一化，避免向用户暴露底层模型连接错误。"""
 
-from pydantic_ai.exceptions import UnexpectedModelBehavior
+from pydantic_ai.exceptions import (
+    ContentFilterError,
+    ModelAuthenticationError,
+    ModelConnectionError,
+    ModelContextWindowExceededError,
+    ModelHTTPError,
+    ModelNotFoundError,
+    ModelOverloadedError,
+    ModelQuotaExceededError,
+    ModelRateLimitError,
+    ModelRequestRejectedError,
+    ModelTimeoutError,
+    OutputTokenLimitExceeded,
+    ToolRetryError,
+    UnexpectedModelBehavior,
+)
+from pydantic_ai.messages import ToolReturnPart
 
+from app.ai.pydantic_event_projection import MessageHistorySerializationError
 from app.ai.run_errors import build_agent_error_log_extra, normalize_agent_run_exception
 
 
@@ -95,3 +112,27 @@ def test_build_agent_error_log_extra_should_include_error_chain() -> None:
         {"type": "RuntimeError", "module": "builtins", "message": "member runner failed"},
         {"type": "ValueError", "module": "builtins", "message": "provider rejected request"},
     ]
+
+
+def test_normalize_agent_run_exception_should_prioritize_sdk_278_public_exceptions() -> None:
+    """2.78 公开异常类应优先精确映射，不依赖字符串关键字猜测。"""
+
+    cases = [
+        (ModelAuthenticationError("gpt-5", "bad api key"), "AI_MODEL_AUTH_FAILED"),
+        (ModelQuotaExceededError("gpt-5", "quota"), "AI_MODEL_PAYMENT_REQUIRED"),
+        (ModelRateLimitError("gpt-5", "slow down"), "AI_MODEL_RATE_LIMITED"),
+        (ModelContextWindowExceededError("gpt-5", "too long"), "AI_CONTEXT_LIMIT_EXCEEDED"),
+        (ModelNotFoundError("gpt-5", "missing model"), "AI_MODEL_NOT_FOUND"),
+        (ModelRequestRejectedError("gpt-5", "rejected"), "AI_MODEL_REQUEST_REJECTED"),
+        (ModelTimeoutError("gpt-5", "timed out"), "AI_MODEL_TIMEOUT"),
+        (ModelConnectionError("gpt-5", "conn reset"), "AI_MODEL_STREAM_INTERRUPTED"),
+        (ModelOverloadedError("gpt-5", "busy"), "AI_MODEL_UNAVAILABLE"),
+        (ContentFilterError("blocked"), "AI_MODEL_CONTENT_FILTERED"),
+        (OutputTokenLimitExceeded("truncated"), "AI_MODEL_OUTPUT_LIMIT_EXCEEDED"),
+        (ToolRetryError(ToolReturnPart(tool_name="t", content="bad", tool_call_id="c1", outcome="retried")), "AI_TOOL_ARGUMENT_RETRIES_EXHAUSTED"),
+        (MessageHistorySerializationError("boom"), "AI_MESSAGE_HISTORY_SERIALIZATION_FAILED"),
+        (ModelHTTPError(status_code=401, model_name="gpt-5", body={}), "AI_MODEL_AUTH_FAILED"),
+    ]
+    for exc, expected_code in cases:
+        failure = normalize_agent_run_exception(exc, fallback_code="AI_RUN_FAILED")
+        assert failure.code == expected_code

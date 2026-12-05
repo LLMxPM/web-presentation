@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.image_refs import sanitize_message_history_image_refs
+from app.ai.message_history_recovery import normalize_legacy_retry_parts
 from app.ai.history_compression_values import (
     ENCODING as _ENCODING,
     MAX_COMPACTION_LEVEL,
@@ -254,7 +255,8 @@ def _normalize_message_items(
     pending: dict[tuple[str, str], dict[str, Any]] = {}
     emitted_contexts: set[str] = set()
     current_run_id = ""
-    for message_index, message in enumerate(messages):
+    for message_index, raw_message in enumerate(normalize_legacy_retry_parts(messages)):
+        message = raw_message
         if _is_summary_message(message):
             continue
         run_id = _message_run_id(message) or current_run_id
@@ -281,12 +283,15 @@ def _normalize_message_items(
                     "_message": None,
                     "_has_return": False,
                     "_retry": False,
+                    "_outcome": "",
                 }
                 items.append(record)
                 pending[key] = record
                 continue
             if part_kind in {"tool-return", "retry-prompt"}:
                 record = _find_pending_tool(pending, run_id=run_id, call_id=part.get("tool_call_id"))
+                outcome = str(part.get("outcome") or "").strip()
+                is_retry = part_kind == "retry-prompt" or outcome == "retried"
                 if record is None:
                     items.append(
                         {
@@ -294,16 +299,17 @@ def _normalize_message_items(
                             "run_id": run_id or None,
                             "tool_name": str(part.get("tool_name") or "unknown"),
                             "tool_call_id": str(part.get("tool_call_id") or "") or None,
-                            "status": "unknown",
-                            "must_verify": True,
+                            "status": "retry_required" if is_retry else ("error" if outcome in {"failed", "denied", "interrupted"} else "unknown"),
+                            "must_verify": not is_retry and outcome not in {"failed", "denied", "interrupted"},
                             "result": _compact_value(part.get("content"), level=compaction_level, max_tokens=TOOL_RESULT_SOFT_LIMIT_TOKENS),
                         }
                     )
                     continue
                 record["_has_return"] = True
                 record["_result"] = part.get("content")
-                record["_retry"] = part_kind == "retry-prompt"
-                if part_kind == "retry-prompt":
+                record["_retry"] = is_retry
+                record["_outcome"] = outcome or ("retried" if is_retry else "success")
+                if is_retry or outcome in {"failed", "denied", "interrupted"}:
                     record["_message"] = part.get("content")
                 continue
             if part_kind == "user-prompt":
@@ -362,17 +368,22 @@ def _finalize_tool_item(item: dict[str, Any], *, ledger_rows: list[dict[str, Any
     ledger_status = str((ledger or {}).get("status") or "").strip()
     has_return = bool(item.pop("_has_return", False))
     is_retry = bool(item.pop("_retry", False))
+    outcome = str(item.pop("_outcome", "") or "").strip()
     raw_args = (ledger or {}).get("input_payload") if ledger and _meaningful((ledger or {}).get("input_payload")) else item.pop("_args", None)
     raw_result = (ledger or {}).get("output_payload") if ledger and (ledger or {}).get("output_payload") is not None else item.pop("_result", None)
     raw_message = (ledger or {}).get("message") if ledger and str((ledger or {}).get("message") or "").strip() else item.pop("_message", None)
     if ledger_status in {"completed"}:
         status = "completed"
+    elif ledger_status in {"retry_required"}:
+        status = "retry_required"
     elif ledger_status in {"error"}:
         status = "error"
     elif ledger_status in {"running", "waiting_external", "interrupted", "cancelled"}:
         status = "unknown"
-    elif is_retry:
+    elif is_retry or outcome == "retried":
         status = "retry_required"
+    elif outcome in {"failed", "denied", "interrupted"}:
+        status = "error"
     elif has_return:
         status = "returned"
     else:

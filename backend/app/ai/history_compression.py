@@ -284,7 +284,13 @@ class HistoryCompressionService:
 
         prompt = _MODEL_USER_PROMPT_TEMPLATE.format(previous_summary=previous_summary, history_json=history_text)
         settings = dict(self._model_settings)
-        settings["max_tokens"] = max(1, int(target_tokens or 1))
+        existing_max = settings.get("max_tokens")
+        target_limit = max(1, int(target_tokens or 1))
+        settings["max_tokens"] = (
+            min(target_limit, int(existing_max))
+            if isinstance(existing_max, int) and existing_max > 0
+            else target_limit
+        )
         agent = Agent(
             self._model,
             name=f"{self._agent_id}-history-compressor",

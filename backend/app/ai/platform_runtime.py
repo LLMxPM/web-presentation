@@ -1115,8 +1115,12 @@ class PlatformAgentRuntimeStore:
             "tool.completed": "completed",
             "tool.error": "error",
         }[event.event]
-        if event.event == "tool.error" and event.data.get("outcome") == "unknown":
-            status = "interrupted"
+        if event.event == "tool.error":
+            outcome = event.data.get("outcome")
+            if outcome == "retried" or event.data.get("status") == "retry_required":
+                status = "retry_required"
+            elif outcome == "unknown":
+                status = "interrupted"
         raw_input_payload = (
             event.data.get("tool_args")
             if "tool_args" in event.data

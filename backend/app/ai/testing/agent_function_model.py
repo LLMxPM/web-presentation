@@ -12,6 +12,7 @@ from pydantic_ai.messages import (
     ModelMessage,
     ModelRequest,
     ModelResponse,
+    RetryFeedbackPart,
     RetryPromptPart,
     SystemPromptPart,
     TextContent,
@@ -104,8 +105,11 @@ def derive_conversation_state(messages: list[ModelMessage]) -> MockConversationS
                     tool_returns = {}
                     has_retry_prompt = False
                 elif isinstance(part, ToolReturnPart):
-                    tool_returns.setdefault(part.tool_name, []).append(part.content)
-                elif isinstance(part, RetryPromptPart):
+                    if getattr(part, "outcome", "success") == "retried":
+                        has_retry_prompt = True
+                    else:
+                        tool_returns.setdefault(part.tool_name, []).append(part.content)
+                elif isinstance(part, (RetryPromptPart, RetryFeedbackPart)):
                     has_retry_prompt = True
         elif isinstance(message, ModelResponse):
             for part in message.parts:
@@ -157,7 +161,10 @@ def _summarize_message_kinds(messages: list[ModelMessage]) -> tuple[str, ...]:
                 elif isinstance(part, UserPromptPart):
                     kinds.append("user_prompt")
                 elif isinstance(part, ToolReturnPart):
-                    kinds.append(f"tool_return:{part.tool_name}")
+                    prefix = "tool_return_retried" if getattr(part, "outcome", "success") == "retried" else "tool_return"
+                    kinds.append(f"{prefix}:{part.tool_name}")
+                elif isinstance(part, RetryFeedbackPart):
+                    kinds.append("retry_feedback")
                 elif isinstance(part, RetryPromptPart):
                     kinds.append(f"retry_prompt:{part.tool_name}")
         elif isinstance(message, ModelResponse):

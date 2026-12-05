@@ -261,7 +261,7 @@ class AgentTimelineToolItem(SchemaBase):
 
     tool_call_id: str | None = None
     tool_name: str
-    status: Literal["running", "waiting_external", "completed", "error", "cancelled", "interrupted"]
+    status: Literal["running", "waiting_external", "retry_required", "completed", "error", "cancelled", "interrupted"]
     input_payload: Any | None = None
     output_payload: Any | None = None
     message: str = ""

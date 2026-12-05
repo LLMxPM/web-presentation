@@ -10,6 +10,7 @@ from typing import Any, Literal
 from pydantic_ai import DeferredToolResults
 from sqlalchemy import select, update
 
+from app.ai.chat_model_types import ResolvedChatModel
 from app.ai.image_refs import build_agent_image_ref
 from app.ai.message_history import (
     build_context_limit_processor,
@@ -50,6 +51,21 @@ logger = logging.getLogger(__name__)
 
 class AgentRunStreamMixin:
     """承载会话门面的 SSE 生成、取消与外部任务续跑；假定宿主提供 _store/_app/_current/_session。"""
+
+    def _resolve_execution_model_pair(
+        self,
+        llm_config: ResolvedChatModel,
+    ) -> tuple[Any, dict[str, Any], dict[str, Any]]:
+        """统一装配一次 Run 的模型对象、主对话参数与历史压缩参数。"""
+
+        model = self._model_resolver.resolve_model(llm_config)
+        chat_settings = self._model_resolver.resolve_model_settings(llm_config, purpose="chat")
+        compression_settings = self._model_resolver.resolve_model_settings(
+            llm_config,
+            purpose="history_compression",
+            max_tokens_override=llm_config.compression_target_tokens,
+        )
+        return model, chat_settings, compression_settings
 
     def run_raw_sse(
         self,
@@ -144,8 +160,7 @@ class AgentRunStreamMixin:
                     image_attachment_ids=image_attachment_ids or [],
                     run_id=run_start.run_model.run_id,
                 )
-                model = self._model_resolver.resolve_model(llm_config)
-                model_settings = self._model_resolver.resolve_model_settings(llm_config)
+                model, model_settings, compression_model_settings = self._resolve_execution_model_pair(llm_config)
                 agent_config = await self._agent_config_service.get_effective_runtime_config(agent_id)
                 visual_unavailable, image_generation_model, image_generation_config_id = (
                     await self._resolve_visual_tool_runtime(agent_id)
@@ -172,6 +187,7 @@ class AgentRunStreamMixin:
                     agent_id=agent_id,
                     model=model,
                     model_settings=model_settings,
+                    compression_model_settings=compression_model_settings,
                     runtime_context=runtime_context,
                     message=_build_user_prompt(message, image_attachments),
                     include_runtime_context=True,
@@ -495,12 +511,14 @@ class AgentRunStreamMixin:
                     *previous_history.messages,
                     *current_run_history,
                 ]
+                model, model_settings, compression_model_settings = self._resolve_execution_model_pair(llm_config)
                 runner = PydanticAgentRunner(self._store)
                 async for chunk in runner.stream_run(
                     run_model=run_model,
                     agent_id=agent_id,
-                    model=self._model_resolver.resolve_model(llm_config),
-                    model_settings=self._model_resolver.resolve_model_settings(llm_config),
+                    model=model,
+                    model_settings=model_settings,
+                    compression_model_settings=compression_model_settings,
                     runtime_context=runtime_context,
                     message=note or "",
                     include_runtime_context=False,
@@ -707,11 +725,13 @@ class AgentRunStreamMixin:
             tool_execution=tool_execution,
             runtime_context=runtime_context,
         )
+        model, model_settings, compression_model_settings = self._resolve_execution_model_pair(llm_config)
         await PydanticAgentRunner(store).run_to_store(
             run_model=run_model,
             agent_id=run_model.agent_id,
-            model=self._model_resolver.resolve_model(llm_config),
-            model_settings=self._model_resolver.resolve_model_settings(llm_config),
+            model=model,
+            model_settings=model_settings,
+            compression_model_settings=compression_model_settings,
             runtime_context=runtime_context,
             message="",
             include_runtime_context=False,

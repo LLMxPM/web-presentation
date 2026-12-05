@@ -200,7 +200,6 @@ async def test_pydantic_runner_should_pause_continue_and_replay_ask_user(
         ).scalars().all()
 
     assert [event.event for event in second_events] == [
-        "tool.started",
         "tool.completed",
         "model.request.started",
         "reasoning.delta",
@@ -235,7 +234,6 @@ async def test_pydantic_runner_should_pause_continue_and_replay_ask_user(
         "tool.started",
         "run.paused",
         "run.continued",
-        "tool.started",
         "tool.completed",
         "model.request.started",
         "reasoning.delta",
@@ -1004,7 +1002,7 @@ async def test_pydantic_runner_should_buffer_consecutive_delta_chunks(
 
 
 async def test_pydantic_event_projector_should_project_output_tool_events() -> None:
-    """升级到 Pydantic AI 2.x 后，输出工具事件仍应保留平台工具时间线。"""
+    """升级到 Pydantic AI 2.78 后，仅 args_valid=True 才发出 tool.started，None/False 不发开始事件。"""
 
     events = await _project_events(
         [
@@ -1013,7 +1011,8 @@ async def test_pydantic_event_projector_should_project_output_tool_events() -> N
                     tool_name="final_result",
                     args={"response": "已完成。"},
                     tool_call_id="output-call-1",
-                )
+                ),
+                args_valid=True,
             ),
             OutputToolResultEvent(
                 ToolReturnPart(
@@ -1021,6 +1020,14 @@ async def test_pydantic_event_projector_should_project_output_tool_events() -> N
                     content="已完成。",
                     tool_call_id="output-call-1",
                 )
+            ),
+            OutputToolCallEvent(
+                ToolCallPart(
+                    tool_name="final_result",
+                    args={"response": "跳过。"},
+                    tool_call_id="output-call-skipped",
+                ),
+                args_valid=None,
             ),
         ],
         flush=False,
@@ -1033,6 +1040,71 @@ async def test_pydantic_event_projector_should_project_output_tool_events() -> N
     assert events[0].data["tool_name"] == "final_result"
     assert events[0].data["tool_call_id"] == "output-call-1"
     assert events[1].data["result"] == "已完成。"
+
+
+async def test_pydantic_runner_should_preserve_checkpoint_and_requirement_when_serialization_fails(
+    authenticated_client: AsyncClient,
+) -> None:
+    """new_messages() 序列化失败时必须中止 run，不得以空历史覆盖检查点或提前消耗 requirement。"""
+
+    from app.ai.pydantic_event_projection import MessageHistorySerializationError
+    from app.ai.pydantic_runner import PydanticAgentRunner
+    from app.models.ai_agent_runtime import AiAgentRequirement, AiAgentRun
+    from app.schemas.agent import AgentPendingRequirement
+
+    _, session_id, scope = await _create_workspace_session(
+        authenticated_client,
+        workspace_name="序列化失败保护",
+        session_name="序列化失败保护",
+    )
+    existing_history = [{"kind": "request", "parts": [{"part_kind": "user-prompt", "content": "已有进度"}]}]
+
+    class BrokenResult:
+        def new_messages(self):  # noqa: ANN201
+            return [object()]
+
+    async with get_session_factory()() as db_session:
+        store = PlatformAgentRuntimeStore(db_session, user_id=1)
+        started = await store.start_run(
+            session_id=session_id,
+            agent_id="agent-coordinator",
+            scope=scope,
+            run_id="run-serialize-fail",
+            message="请继续",
+            image_attachment_ids=[],
+        )
+        await store.save_run_message_history(started.run_model, existing_history)
+        await store.pause_for_requirement(
+            started.run_model,
+            requirement=AgentPendingRequirement(
+                kind="confirmation",
+                run_id=started.run_model.run_id,
+                session_id=session_id,
+                tool_name="update_page",
+                tool_execution={"tool_call_id": "call-1"},
+            ),
+        )
+        pending_req = await store.get_pending_requirement(run_id=started.run_model.run_id)
+        assert pending_req is not None
+        runner = PydanticAgentRunner(store)
+        with pytest.raises(MessageHistorySerializationError):
+            await runner._sync_run_message_history(
+                run_model=started.run_model,
+                agent_id="agent-coordinator",
+                base_run_message_history=existing_history,
+                final_messages=[],
+                agent_run=SimpleNamespace(result=BrokenResult()),
+                context_budget=None,
+                context_processor=None,
+                message_image_refs=None,
+            )
+        persisted_run = await db_session.get(AiAgentRun, started.run_model.run_id)
+        persisted_req = await db_session.get(AiAgentRequirement, pending_req.id)
+
+    assert persisted_run is not None
+    assert persisted_run.message_history_json == existing_history
+    assert persisted_req is not None
+    assert persisted_req.status == "pending"
 
 
 async def test_pydantic_event_projector_should_ignore_tool_part_start_until_function_call() -> None:
@@ -2313,7 +2385,7 @@ def _history_tool_call_ids(message_history: list[dict[str, Any]]) -> list[str]:
         str(part.get("tool_call_id") or "")
         for message in message_history
         for part in (message.get("parts") or [])
-        if isinstance(part, dict) and str(part.get("part_kind") or "") in {"tool-call", "tool-return", "retry-prompt"}
+        if isinstance(part, dict) and str(part.get("part_kind") or "") in {"tool-call", "tool-return", "retry-prompt", "retry-feedback"}
     ]
 
 

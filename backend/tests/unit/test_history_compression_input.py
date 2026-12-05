@@ -2,7 +2,15 @@
 
 from __future__ import annotations
 
-from pydantic_ai.messages import ModelRequest, ModelResponse, ToolCallPart, ToolReturnPart, UserPromptPart
+from pydantic_ai.messages import (
+    ModelRequest,
+    ModelResponse,
+    RetryFeedbackPart,
+    RetryInfo,
+    ToolCallPart,
+    ToolReturnPart,
+    UserPromptPart,
+)
 
 from app.ai.history_compression_input import (
     _normalize_message_items,
@@ -149,3 +157,37 @@ def test_render_deterministic_compression_text_should_not_depend_on_json_boundar
     assert "结构化历史事实：" in rendered
     assert "用户目标" in rendered
     assert "{" not in rendered or "Run" in rendered
+
+
+def test_build_local_compression_input_distinguishes_retried_and_failed_outcomes_and_keeps_feedback() -> None:
+    """无账本压缩输入必须识别 outcome=retried/failed，不能误记为 returned，并保留 RetryFeedbackPart。"""
+
+    result = build_local_compression_input(
+        [
+            ModelRequest(parts=[UserPromptPart(content="修复页面")]),
+            ModelResponse(
+                parts=[
+                    ToolCallPart(tool_name="update_page", args={"bad": 1}, tool_call_id="c-retry"),
+                    ToolCallPart(tool_name="delete_page", args={"id": 2}, tool_call_id="c-fail"),
+                ]
+            ),
+            ModelRequest(
+                parts=[
+                    ToolReturnPart(tool_name="update_page", content="args invalid", tool_call_id="c-retry", outcome="retried"),
+                    ToolReturnPart(tool_name="delete_page", content="forbidden", tool_call_id="c-fail", outcome="failed"),
+                    RetryFeedbackPart(content="输出不符合 schema", retry=RetryInfo(cause="validation_error")),
+                ]
+            ),
+        ]
+    )
+
+    interactions = {item["tool_call_id"]: item for item in result.payload["items"] if item["kind"] == "tool_interaction"}
+    assert interactions["c-retry"]["status"] == "retry_required"
+    assert interactions["c-fail"]["status"] == "error"
+    feedback_items = [
+        item
+        for item in result.payload["items"]
+        if item["kind"] == "message_part" and item.get("part_kind") == "retry-feedback"
+    ]
+    assert len(feedback_items) == 1
+    assert feedback_items[0]["content"] == "输出不符合 schema"
