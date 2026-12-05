@@ -15,9 +15,13 @@ Backend 每 24 小时从 `https://models.dev/api.json` 拉取目录，经大小�
 
 Models.dev 只提供身份和能力事实，不动态加载外部 SDK。`backend/app/ai/model_protocols.py` 是协议适配规格与槽位定义的单一事实源：
 
-- 供应商级和模型级 `npm` 通过白名单映射到受支持协议 `protocol_key`（如 `openai_chat`、`openai_compatible_chat`、`openrouter_chat`、`google_chat`），模型级声明优先；`@ai-sdk/openai` Responses API、Anthropic、Bedrock 等未开放协议不对外暴露。
-- `ai_chat_model_catalog.protocol_key` 与 `ai_chat_model_configs.protocol_key` 保存最终生效的模型级协议；`pydantic_model_resolver.py` 与 `llm_http_trace.py` 严格按 `protocol_key` 分发请求与日志脱敏。
-- 连接层不再冗余存储协议或认证模式；`ai_chat_provider_configs` 仅保存规范化 `provider_key`、显示名、加密 API Key、可选 `base_url` 与启用状态。
+- 供应商级和模型级 `npm` 通过白名单映射到受支持协议 `protocol_key`（如 `openai_responses`、`anthropic_messages`、`openai_compatible_chat`、`openrouter_chat`、`google_chat` 及 DeepSeek / Alibaba / Ollama 原生兼容入口），模型级声明优先；`@aws-sdk` / Amazon Bedrock 等未开放协议仍不对外暴露，历史 `openai_chat`、`xiaomi_openai_compatible` 仅保留读兼容，不用于新目录入口。
+- `ai_chat_model_catalog.protocol_key` 与 `ai_chat_model_configs.protocol_key` 保存最终生效的模型级协议；`pydantic_model_resolver.py` 与 `llm_http_trace.py` 严格按 `protocol_key` 分发至 Pydantic AI 原生 `Model`/`Provider` 与 `httpx2` Trace 脱敏。
+- `ai_chat_provider_configs` 显式区分 `endpoint_mode`（`follow_default` 跟随目录默认 / `fixed` 使用固定地址）与 `credential_origin`（凭证绑定源站）：
+  - `fixed` 模式下保存并原值透传用户填写的 `base_url`，不做任何前缀或后缀改写；
+  - `follow_default` 模式下不把目录默认 URL 写入连接 `base_url`，运行时优先读取模型级 `provider.api`，其次读取供应商目录默认地址，仅在目录来源解析时按目标协议做确定性后缀映射（Google 去单一尾部 `/v1beta`、Anthropic 去单一尾部 `/v1`）；
+  - 未展开模板地址（如 `{resource}`、`${VAR}`、`<host>`）在配置及发起请求前直接拒绝；目录更新导致默认请求源站变更时，为保护已有 API Key 不发往新源站，运行时触发 `AI_LLM_CREDENTIAL_ORIGIN_DRIFT` 拦截，需用户到 AI 设置重新确认保存或改用固定地址；
+  - `ai_model_catalog_sync_state.rule_version` 记录规则指纹 `CATALOG_RULE_FINGERPRINT`，指纹变更时后台/启动逻辑会先基于已存快照离线重投影，并在在线同步时跳过周期缓存与 `If-None-Match` (`304`) 触发全量更新。
 
 ## 3. 服务端 API Key 安全复用
 
@@ -31,8 +35,11 @@ Models.dev 只提供身份和能力事实，不动态加载外部 SDK。`backend
 模型客观能力按「目录基线 → `capability_override`」在服务端统一合并（`backend/app/services/ai_chat_capability_resolver.py`）。平台预算计算与推理枚举选择同样收口于服务端，前端直接消费接口下发的只读结果，不再自行计算比例或控制档位矩阵：
 
 - **`effective_budget`**：聊天输入预算采用模型目录 `input_tokens` 限制；单次响应输出上限固定封顶 `32,768` tokens（若模型硬件上限更小则从严）；同时返回上下文触发阈值与压缩目标阈值，供历史压缩与详情展示统一使用。
-- **`reasoning_choices`**（`backend/app/ai/reasoning_controls.py`）：依据当前模型 `reasoning_options` 与 `protocol_key` 计算可执行模式（`auto` / `effort`）与可用 `effort_options`。通用 OpenAI-compatible 协议仅开放目录显式声明的标准 `effort`，供应商特有 `toggle` / `budget` 仍需专用协议转换器。
-- **Run 不可变快照**：新 Run 发起时固化解析后的协议、`reasoning_choices` 与 `effective_budget`，并在受管配置白名单（`PROTECTED_ADVANCED_CONFIG_KEYS` / `MANAGED_ADVANCED_NESTED_KEYS`）内阻止 `advanced_config` 覆盖系统预算或思考字段；目录后续更新不改变进行中或已完成的 Run。
+- **`reasoning_choices`**（`backend/app/ai/reasoning_controls.py`）：依据当前模型 `reasoning_options` 与 `protocol_key` 对统一 `ModelSettings.thinking` 的支持能力计算可用模式（`auto` / `effort` / `disabled`）、可用 `effort_options` 及 `supports_explicit_disable`（仅在能确保关闭时展示“关闭推理”）。新 Run 提交已移除的精确 `budget_tokens` 时显式拒绝；Ollama 在上游支持统一 `thinking` 前仅开放自动档；阿里云 DashScope（`alibaba` / `alibaba-cn`）在参数装配层保留 `enable_thinking` 作为待上游补齐统一 `thinking` 后移除的唯一过渡例外。
+- **用途隔离的 `thinking` 与 `cache` 策略**（`backend/app/ai/pydantic_model_resolver.py`）：
+  - 主对话与续跑：消费统一的 `thinking` 档位；仅当直连官方 OpenAI Responses、OpenRouter 或 Anthropic Messages 端点时默认启用 `cache=True`，兼容网关不默认注入；Responses 统一注入 `openai_store=False`，由平台本地保存消息历史与加密推理摘要；
+  - 历史压缩（`history_compression`）与图片理解（`image_understanding`）：在参数装配层按用途统一装配低推理开销（`thinking=False`，DashScope 同步置 `enable_thinking=False`）且不注入提示词缓存。
+- **Run 不可变快照**：新 Run 发起时固化连接 ID、端点模式、源站与 URL、模型 ID、协议、`reasoning_choices` 与 `effective_budget`，并在受管配置白名单（`PROTECTED_ADVANCED_CONFIG_KEYS` / `MANAGED_ADVANCED_NESTED_KEYS`）内阻止 `advanced_config` 覆盖系统预算、存储或思考字段；目录后续更新或下架不改变进行中或可恢复 Run，恢复时仅复核权限、启停、连接未改绑与凭证源站未漂移。
 
 ## 5. 槽位读取与回退语义
 

@@ -6,9 +6,9 @@ AI Agent 由 Backend 统一承载，负责会话、run、消息、事件、工�
 
 1. Editor 先提交会话 run 或 paused run 的继续请求，再通过独立 SSE 请求订阅事件；内容模型不直接接收图片像素。
 2. Backend 写入 `ai_agent_runs`、用户消息和 `run.started` 事件，并把执行阶段交给应用级 `AgentBackgroundRunManager`。
-3. 后台管理器创建独立数据库会话，`pydantic_runner.py` 在其中创建 Pydantic AI `Agent`，装配模型、instructions、平台工具和 deps。
-4. `pydantic_tools.py` 把平台工具对象包装为 Pydantic AI Tool，并负责上下文注入和返回值序列化。
-5. `platform_runtime.py` 把模型流式事件、工具事件、HITL requirement 和终态事件持久化为平台运行态。
+3. 后台管理器创建独立数据库会话，`pydantic_runner.py` 在其中创建 Pydantic AI `Agent`，通过与直跑/人工继续/外部 Batch 共用的解析入口（`PydanticLlmModelResolver`）装配原生 Model、unified `ModelSettings`（主对话按配置启用 `thinking`、Responses 固定 `openai_store=False`、官方 Responses/OpenRouter/Anthropic 默认 `cache=True`；历史压缩与图片理解独立使用 `thinking=False` 且不开启缓存）、instructions、平台工具和 deps。
+4. `pydantic_tools.py` 与 `pydantic_event_projection.py` 把平台工具对象包装为 Pydantic AI Tool 并投影事件；SDK 2.78 的 `args_valid` 与 `outcome` 决定工具状态——参数校验失败但触发 SDK 自动重试的调用记录为 `retry_required`（参数需修正），而不误记为执行成功；该状态在 SSE、工具账本、刷新时间线及无工具feedback 历史保留与压缩输入中保持一致。
+5. `platform_runtime.py` 把模型流式事件、工具事件、HITL requirement 和终态事件持久化为平台运行态，`serialize_new_messages` 显式区分序列化异常与合法空历史，避免序列化失败时用空增量覆盖检查点或提前确认 Requirement。
 6. Editor 通过 SSE 实时消费事件；刷新或重连时，从 `ai_agent_run_events` 按事件顺序回放。
 
 普通 Run 的后台能力以单个 Backend 进程为边界。关闭侧栏、切换路由、刷新页面或断开 SSE 只会取消订阅，不会取消执行；重新进入会话后按 `event_index` 回放。Backend 正常退出会取消仍在运行的进程内任务并写入 `AI_RUN_PROCESS_STOPPED`，异常退出则由 active-run 空闲超时收敛，不自动重跑。页面变更和图片生成等 external job 的领域执行仍由各自持久化租约队列负责；模型续跑统一由 `ai-external-task-coordinator` 认领 `AiAgentExternalBatch`，不能与进程内 Run 管理器合并。
@@ -49,7 +49,8 @@ AI 会话、run、事件、消息、工具调用和 HITL 状态写入 Backend �
 1. 当前 active run 状态是 `paused`。
 2. pending requirement 的 `tool_call_id` 未过期。
 3. Backend 以数据库 requirement payload 为准，合并前端提交的 `tool_execution`。
-4. 如果旧 run 的 message history 为空，Backend 会使用输入 payload 和 deferred tool call 重建最小上下文，避免继续运行时报空 history。
+4. 如果旧 run 的 message history 为空，Backend 会使用输入 payload 和 deferred tool call 重建最小上下文，避免继续运行时报空 history（旧格式无工具 `retry-prompt` 会经 `normalize_legacy_retry_parts` 归一处理；历史消息延续 SDK 原生格式并保留签名与工具调用 ID）。
+5. 恢复及外部 Batch 自动续跑均从 Run 不可变快照恢复原连接与冻结端点，仅复核权限、启停、连接绑定关系与 `credential_origin` 未发生漂移，目录后续调整不影响已有 Run。
 
 `ask_user` 是结构化提问工具，前端回放只解析结构化 JSON 格式。不要再依赖旧的项目符号文本格式。
 
@@ -105,4 +106,4 @@ AI_LLM_HTTP_TRACE_DIR=.tmp/llm-http-trace
 AI_LLM_HTTP_TRACE_BODY_MAX_BYTES=200000
 ```
 
-非 2xx 响应会额外记录脱敏后的供应商错误 body；正常 2xx 流式响应不会读取 body。trace 文件可能包含用户输入、页面源码或业务敏感内容，提交复现材料前必须检查和脱敏。
+HTTP trace 通过注入 Pydantic AI 原生 Provider 支持的 `httpx2.AsyncClient` 采集，并在落盘前统一脱敏 `Authorization`、`x-api-key`、`x-goog-api-key` 及 query `key` 等凭据。非 2xx 响应会额外记录脱敏后的供应商错误 body；正常 2xx 流式响应不会读取 body。trace 文件可能包含用户输入、页面源码或业务敏感内容，提交复现材料前必须检查和脱敏。
