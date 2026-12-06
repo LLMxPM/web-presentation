@@ -32,6 +32,34 @@ vi.mock('@/api/catalog', () => ({
   upgradeComponentReferences: (...args: unknown[]) => catalogMocks.upgradeComponentReferences(...args),
 }))
 
+const previewMocks = vi.hoisted(() => ({
+  createComponentVersionPreviewArtifact: vi.fn(),
+}))
+
+const messageMocks = vi.hoisted(() => ({
+  createConfirm: vi.fn(),
+  success: vi.fn(),
+  warning: vi.fn(),
+  error: vi.fn(),
+}))
+
+vi.mock('@/api/preview', () => ({
+  createComponentPreviewArtifact: vi.fn(),
+  createComponentPreviewArtifactFromSource: vi.fn(),
+  createComponentVersionPreviewArtifact: (...args: unknown[]) => previewMocks.createComponentVersionPreviewArtifact(...args),
+  renewPreviewArtifactAccess: vi.fn(),
+}))
+
+vi.mock('@/utils/message', () => ({
+  createConfirm: (...args: unknown[]) => messageMocks.createConfirm(...args),
+  Message: {
+    success: (...args: unknown[]) => messageMocks.success(...args),
+    warning: (...args: unknown[]) => messageMocks.warning(...args),
+    error: (...args: unknown[]) => messageMocks.error(...args),
+    info: vi.fn(),
+  },
+}))
+
 const baseComponent: WorkspaceComponentItem = {
   id: 99,
   workspace_id: 11,
@@ -68,6 +96,7 @@ const UiDialogStub = defineComponent({
 describe('WorkspaceComponentWorkbench', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    messageMocks.createConfirm.mockResolvedValue(true)
     catalogMocks.createComponent.mockImplementation((payload: Partial<WorkspaceComponentItem>) => Promise.resolve({
       ...baseComponent,
       id: 120,
@@ -493,6 +522,128 @@ describe('WorkspaceComponentWorkbench', () => {
     await waitFor(() => {
       expect(catalogMocks.createComponent).not.toHaveBeenCalled()
       expect(screen.getByText(/内容组件必须在 previewSchema props 中声明/)).toBeInTheDocument()
+    })
+  })
+
+  it('历史版本缺失资源时应展示差异/预览警告，并在恢复遇 409 时二次确认带 allow_missing_assets 重试', async () => {
+    catalogMocks.listComponentVersions.mockResolvedValue([
+      {
+        id: 1,
+        component_id: 99,
+        version_no: 1,
+        version_label: '20261206-100000',
+        release_name: 'v1',
+        file_type: 'vue',
+        is_current: false,
+        content_size: 40,
+        change_note: null,
+        created_at: '2026-12-06T10:00:00+08:00',
+        created_by: 1,
+      },
+    ])
+    catalogMocks.getComponentVersionContent.mockResolvedValue({
+      component_id: 99,
+      version_no: 1,
+      version_label: '20261206-100000',
+      release_name: 'v1',
+      file_type: 'vue',
+      is_current: false,
+      content: '<template><Icon name="deleted_old_icon" /></template>',
+      preview_schema: CONTENT_COMPONENT_SIZE_PREVIEW_SCHEMA,
+      change_note: null,
+      created_at: '2026-12-06T10:00:00+08:00',
+      created_by: 1,
+      missing_asset_names: ['deleted_old_icon'],
+      warnings: ['该版本引用的资源已从工作空间删除：deleted_old_icon。'],
+    })
+    previewMocks.createComponentVersionPreviewArtifact.mockResolvedValue({
+      preview_url: 'http://localhost:4173/preview/artifacts/rt_hist_1?token=t',
+      artifact_id: 'rt_hist_1',
+      preview_kind: 'component',
+      entry_descriptor: { entry_type: 'component_host' },
+      viewport_width: 1280,
+      viewport_height: 720,
+      missing_asset_names: ['deleted_old_icon'],
+      warnings: ['该历史版本引用的资源已从工作空间删除（deleted_old_icon），已自动降级忽略缺失资源进行预览。'],
+    })
+    catalogMocks.restoreComponentVersionToDraft
+      .mockRejectedValueOnce({
+        response: {
+          status: 409,
+          data: {
+            code: 'COMPONENT_VERSION_MISSING_ASSETS',
+            message: '该历史版本引用的资源已从工作空间删除：deleted_old_icon。',
+            data: { missing_asset_names: ['deleted_old_icon'] },
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        ...baseComponent,
+        content: '<template><Icon name="deleted_old_icon" /></template>',
+        has_unpublished_changes: true,
+      })
+
+    render(WorkspaceComponentWorkbench, {
+      props: {
+        workspaceId: 11,
+        component: baseComponent,
+        createToken: 0,
+      },
+      global: {
+        stubs: {
+          ComponentPreviewWorkbench: defineComponent({
+            name: 'ComponentPreviewWorkbench',
+            setup(_, { slots }) {
+              return () => h('section', slots['component-actions']?.({}))
+            },
+          }),
+          ComponentEditorPane: true,
+          ComponentReferenceDialog: true,
+          ComponentReleaseDialog: true,
+          StatusTag: true,
+          UiDialog: UiDialogStub,
+          MonacoDiffViewer: defineComponent({
+            name: 'MonacoDiffViewer',
+            setup() {
+              return () => h('div', 'diff-viewer-stub')
+            },
+          }),
+          RuntimePreviewFrame: defineComponent({
+            name: 'RuntimePreviewFrame',
+            setup() {
+              return () => h('div', 'runtime-preview-stub')
+            },
+          }),
+        },
+      },
+    })
+
+    await fireEvent.click(screen.getByRole('button', { name: '版本' }))
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '差异' })).toBeInTheDocument()
+    })
+
+    await fireEvent.click(screen.getByRole('button', { name: '差异' }))
+    await waitFor(() => {
+      expect(screen.getByText('该版本引用的资源已从工作空间删除：deleted_old_icon。')).toBeInTheDocument()
+    })
+
+    await fireEvent.click(screen.getByRole('button', { name: '预览' }))
+    await waitFor(() => {
+      expect(screen.getByText(/已自动降级忽略缺失资源进行预览/)).toBeInTheDocument()
+      expect(messageMocks.warning).toHaveBeenCalled()
+    })
+
+    await fireEvent.click(screen.getByRole('button', { name: '恢复到草稿' }))
+    await waitFor(() => {
+      expect(catalogMocks.restoreComponentVersionToDraft).toHaveBeenNthCalledWith(1, 99, 1, {
+        change_note: '恢复 v1 到草稿',
+      })
+      expect(messageMocks.createConfirm).toHaveBeenCalledTimes(2)
+      expect(catalogMocks.restoreComponentVersionToDraft).toHaveBeenNthCalledWith(2, 99, 1, {
+        change_note: '恢复 v1 到草稿',
+        allow_missing_assets: true,
+      })
     })
   })
 })

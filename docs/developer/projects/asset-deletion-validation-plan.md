@@ -1,6 +1,6 @@
 # 资源删除与引用校验优化规划
 
-规划日期：2026-12-06。状态：首批 WP1–WP4 已实施；第二批 WP5 涉及现有使用行为，定规则后合入。本轮不含 MCP 交付。
+规划日期：2026-12-06。状态：首批 WP1–WP4 与第二批 WP5 已全部实施并通过验证。本轮不含 MCP 交付。
 
 基线：主仓 `dev` 分支 `21fd940`。`web-presentation-cli` 当前不暴露资源硬删除接口，只需保持 `AssetResponse.delete_block_reason` 字段语义与类型向后兼容（`packages/cli/src/wp/output_fields.py`），不涉及 CLI 破坏性变更。
 
@@ -66,10 +66,10 @@
 | `font`（字体配置） | `WorkspaceFontConfig.workspace_id == workspace_id` 且匹配 `asset_id` 或 `asset_name` | 保留已有字体注册保护语义 | 通用 `delete_asset` 阻断；字体专用接口按现有解除注册流程处理 | 无 |
 | `page`（页面） | `Page.deleted_at IS NULL` 且（`Page.project_id IS NULL` 或对应 `Project.deleted_at IS NULL`）的 `current_version_no`；覆盖 `PageVersionComponentResource`（含 `AssetHelper`）与 `FONT` 声明 | 归档页面仍保留阻断（可恢复），并在明细返回 `page_status` / `project_id` / `project_name`；软删项目下的页面不计入有效阻断 | 是（有效页面） | 无 |
 | `component`（组件草稿） | `WorkspaceComponent.workspace_id == workspace_id` 且 `status == ACTIVE`、`deleted_at IS NULL` 的草稿源码与 `preview_schema`（含 `FONT` 声明） | 仅活跃草稿；已归档或已软删组件草稿不再阻断 | 是 | 无 |
-| `component_version`（组件发布版本） | **首批（WP1）**：保留 `ACTIVE` 未软删组件发布版本保护，并补齐「仍被有效页面依赖的已归档组件发布版本」与独立 `FONT` 声明检查；**第二批（WP5）**：收窄为「`ACTIVE` 组件当前最新版本 ∪ 有效页面/活跃组件草稿/发布版本依赖闭包命中的版本」 | 首批修复漏检且不改变无人引用历史版本保护；第二批在纳入草稿起点并敲定缺失资源时预览/恢复降级规则后放宽 | 是 | 无 |
+| `component_version`（组件发布版本） | **首批（WP1）**：保留 `ACTIVE` 未软删组件发布版本保护，并补齐「仍被有效页面依赖的已归档组件发布版本」与独立 `FONT` 声明检查；**第二批（WP5，已实施）**：收窄为「`ACTIVE` 组件当前最新版本 ∪ 有效页面/活跃组件草稿/当前发布版本依赖闭包命中的版本」 | 无人引用的历史旧版本放宽后不再永久锁死资源；其余命中版本阻断删除 | 是 | 无 |
 | `project_audio_cue`（项目音效 cue） | `ProjectAudioCueBinding.asset_id == asset.id` 且 `Project.deleted_at IS NULL` | 已归档项目保留阻断；已软删项目不计入引用 | 是（未软删项目） | `ProjectService.delete` 软删项目时清理对应项目的 cue 绑定；`delete_asset` 删除前兜底清理所属项目 `deleted_at IS NOT NULL` 的残留绑定行 |
 | `project_build_extra_asset`（项目构建额外资源） | `Project.workspace_id == workspace_id` 且 `Project.deleted_at IS NULL`，`build_extra_assets_json.asset_names` 命中 `asset.name` | 已归档项目保留阻断；已软删项目不计入 | 是 | 无 |
-| `active_binding`（运行态资源持有） | `AssetReferenceBinding.asset_id IN (asset + history)` 且 `expires_at >= utc_now()`；建立绑定时按根资源（`source_asset_id IS NULL`，覆盖 `active` 与 `archived`）解析 | **首批（WP2）**：`release`、`render_request` 与缩小范围后的真实有效 `preview_artifact` 均保留硬阻断保护，仅清理已过期绑定；**第二批（WP5）**：另行设计详情页有效 `preview_artifact` 的显式失效/释放机制 | 是（所有未过期绑定） | 删除前显式清理 `expires_at < utc_now()` 的过期绑定行，彻底杜绝外键 `IntegrityError` |
+| `active_binding`（运行态资源持有） | `AssetReferenceBinding.asset_id IN (asset + history)` 且 `expires_at >= utc_now()`；建立绑定时按根资源（`source_asset_id IS NULL`，覆盖 `active` 与 `archived`）解析 | **首批（WP2）**：`release`、`render_request` 与缩小范围后的真实有效 `preview_artifact` 均保留硬阻断保护，仅清理已过期绑定；**第二批（WP5，已实施）**：提供 `DELETE /api/preview-artifacts/{artifact_id}` 显式失效自有或指定预览快照占用 | 是（所有未过期绑定） | 删除前显式清理 `expires_at < utc_now()` 的过期绑定行，彻底杜绝外键 `IntegrityError` |
 
 ## 4. 分阶段工作包与执行顺序
 
@@ -200,15 +200,19 @@
 
 - 纯查询路径优化与事务复核加固，无数据结构变更，可单模块 revert。
 
-### WP5（第二批，待规则确认后实施）：放宽历史组件版本与详情页预览释放
+### WP5（第二批，已实施）：放宽历史组件版本与详情页预览释放
 
-**准入前提**：以下两项改动影响现有产品使用行为，需单独确认产品交互与降级契约后再合入，**不随首批 WP1–WP4 一起交付**：
+**已落地的行为与契约**：
 
 1. **放宽无人引用的历史组件版本阻断**：
-   - 依赖闭包起点必须同时覆盖：**有效页面当前版本** + **活跃组件草稿（需实时解析 `WorkspaceComponent.content` 依赖的固定版本，补齐草稿不落表空白）** + **活跃组件发布版本**的递归依赖闭包；
-   - 必须先敲定并验收：当无人引用的历史旧版本失去资源后，调用 `GET /api/workspaces/{workspace_id}/components/{component_id}/versions/{version_no}`、`POST .../preview-artifact` 与 `POST .../restore-to-draft` 时的缺失资源提示与降级/校验行为。
+   - `AssetReferenceService._load_protected_component_version_ids` 统一计算以下三类起点的传递依赖闭包：`ACTIVE` 未软删组件当前最新版本 + 有效页面当前版本直接依赖 + 活跃组件草稿源码实时提取的固定组件版本（通过容错静态提取 `ComponentDependencyService.extract_workspace_component_refs` 补齐草稿不落表空白）；
+   - `ComponentResourceIndexService.list_missing_asset_names_for_version` 负责检查版本及其传递依赖缺失的工作空间资源：
+     - `GET /api/components/{id}/versions/{v}`（及 `/api/v1/...`）始终返回 200 与源码，并在 `missing_asset_names` / `warnings` 附带缺失告警，Editor 发布历史差异面板展示警告条；
+     - `POST /api/components/{id}/versions/{v}/preview-artifact` 对历史版本（`version_no != current_version_no`）允许降级忽略缺失 Icon 与字体声明（`allow_missing_icons=True`、`allow_missing_explicit=True`）并返回 `missing_asset_names` / `warnings`（当前发布版本仍保持严格校验）；
+     - `POST /api/components/{id}/versions/{v}/restore-to-draft` 默认在存在缺失资源时返回 409 `COMPONENT_VERSION_MISSING_ASSETS` 并附带 `missing_asset_names`；传入 `allow_missing_assets=true` 可确认强制恢复到草稿，Editor 在二次确认后重试恢复。
 2. **有效 `preview_artifact` 占用的显式失效/释放**：
-   - 在不强行打断其他会话正在查看的预览前提下，研究通过「详情弹窗关闭/主动失效自有预览 artifact」或「独立释放确认」解决「在详情页刚预览完已归档 3D 模型导致 2 小时内自己删不掉」的问题。
+   - 后端新增 `DELETE /api/preview-artifacts/{artifact_id}`（`PreviewService.release_preview_artifact`）：严格校验所属项目/工作空间权限，先删除运行态 artifact 快照再释放 `OWNER_KIND_PREVIEW_ARTIFACT` 绑定（幂等返回释放计数，绝不触碰 `release` / `render_request`）；
+   - 前端 `AssetPreviewFrame.vue` 与资源详情弹窗在切换资源、卸载、关闭弹窗时自动释放自有预览 artifact；当已归档资源仅被当前弹窗自有预览占用时，点击「删除」会在确认后先暂停并释放自有预览再执行删除；引用检查 Tab 为 `preview_artifact` 条目提供带二次确认的独立「释放」按钮。
 
 ## 5. 协议与数据变更清单
 

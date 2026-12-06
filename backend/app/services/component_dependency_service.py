@@ -303,6 +303,48 @@ class ComponentDependencyService:
             bare_imports=tuple(self._deduplicate_strings(bare_imports)),
         )
 
+    @classmethod
+    def extract_workspace_component_refs(
+        cls,
+        source_text: str,
+        *,
+        importer_module_path: str | None = None,
+    ) -> tuple[tuple[str, int], ...]:
+        """容错提取源码中静态引用的工作空间组件版本（只读分析用，不抛业务校验异常）。"""
+
+        script_content = cls._extract_script_content(source_text)
+        if not script_content:
+            return tuple()
+
+        component_imports: list[tuple[str, int]] = []
+        for import_source in _STATIC_IMPORT_PATTERN.findall(script_content):
+            normalized_source = str(import_source or "").strip()
+            if not normalized_source:
+                continue
+
+            remote_match = _REMOTE_COMPONENT_IMPORT_PATTERN.match(normalized_source)
+            if remote_match:
+                component_imports.append(
+                    (
+                        remote_match.group("component_code"),
+                        int(remote_match.group("version_no")),
+                    )
+                )
+                continue
+
+            normalized_module_path = normalize_runtime_module_path(normalized_source)
+            relative_module_path = (
+                normalize_relative_runtime_module_path(normalized_source, importer_module_path)
+                if importer_module_path and (normalized_source.startswith("./") or normalized_source.startswith("../"))
+                else ""
+            )
+            candidate_module_path = relative_module_path or normalized_module_path
+            component_module_ref = parse_workspace_component_module_path(candidate_module_path)
+            if component_module_ref is not None:
+                component_imports.append(component_module_ref)
+
+        return tuple(cls._deduplicate_pairs(component_imports))
+
     def parse_default_import_bindings(
         self,
         source_text: str,

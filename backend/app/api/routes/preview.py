@@ -14,6 +14,7 @@ from app.db.session import get_db_session
 from app.schemas.release import (
     PreviewArtifactAccessRenewalResponse,
     PreviewArtifactCreateRequest,
+    PreviewArtifactReleaseResponse,
     PreviewArtifactResponse,
 )
 from app.services.auth_service import AuthContext
@@ -41,6 +42,24 @@ async def renew_preview_artifact_access(
     """重新检查当前用户权限并为有效 artifact 换发新的短期预览票据 P。"""
 
     return await PreviewService(session).renew_preview_access(
+        artifact_id=artifact_id,
+        user_id=current.user.id,
+    )
+
+
+@router_access.delete(
+    "/preview-artifacts/{artifact_id}",
+    response_model=PreviewArtifactReleaseResponse,
+    summary="显式失效预览 artifact 并释放持有的资源占用",
+)
+async def release_preview_artifact(
+    artifact_id: str,
+    current: Annotated[AuthContext, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> PreviewArtifactReleaseResponse:
+    """显式删除预览 artifact 快照并释放其持有的 preview_artifact 资源绑定。"""
+
+    return await PreviewService(session).release_preview_artifact(
         artifact_id=artifact_id,
         user_id=current.user.id,
     )

@@ -69,6 +69,8 @@ class PreviewArtifactResponse(BaseModel):
     asset_name: str | None = None
     expires_at: str | None = None
     artifact_expires_at: str | None = None
+    missing_asset_names: list[str] | None = None
+    warnings: list[str] | None = None
 
 
 class PreviewArtifactAccessRenewalResponse(BaseModel):
@@ -79,4 +81,12 @@ class PreviewArtifactAccessRenewalResponse(BaseModel):
     expires_at: str
     artifact_expires_at: str | None = None
     artifact_id: str
+
+
+class PreviewArtifactReleaseResponse(BaseModel):
+    """显式释放预览 artifact 及其资源占用的响应。"""
+
+    artifact_id: str
+    released_binding_count: int = 0
+    artifact_deleted: bool = False
 

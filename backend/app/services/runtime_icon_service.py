@@ -90,6 +90,7 @@ class RuntimeIconService:
         workspace_id: int,
         modules_data: Iterable[dict[str, str]],
         extra_icon_names: Iterable[str] | None = None,
+        allow_missing_icons: bool = False,
     ) -> dict[str, list[dict[str, object | None]]]:
         """基于组件模块图收集图标，并允许附带主题等额外静态图标。"""
 
@@ -97,7 +98,11 @@ class RuntimeIconService:
         if extra_icon_names is not None:
             self._extend_unique_names(icon_names, extra_icon_names)
         self._extend_unique_names(icon_names, self.collect_static_icon_names_from_modules(modules_data))
-        return await self.build_static_icon_config(workspace_id, icon_names)
+        return await self.build_static_icon_config(
+            workspace_id,
+            icon_names,
+            allow_missing_icons=allow_missing_icons,
+        )
 
     async def build_project_icon_config_from_modules(
         self,
@@ -117,8 +122,10 @@ class RuntimeIconService:
         self,
         workspace_id: int,
         icon_names: Iterable[str],
+        *,
+        allow_missing_icons: bool = False,
     ) -> dict[str, list[dict[str, object | None]]]:
-        """按图标名列表构建最小 `static_icons` 配置，并校验资源存在性。"""
+        """按图标名列表构建最小 `static_icons` 配置，并按需校验资源存在性。"""
 
         deduplicated_names = self._deduplicate_keep_order(icon_names)
         if not deduplicated_names:
@@ -132,7 +139,7 @@ class RuntimeIconService:
                 asset_name_map[normalized_name] = asset
 
         missing_names = [name for name in deduplicated_names if name not in asset_name_map]
-        if missing_names:
+        if missing_names and not allow_missing_icons:
             raise AppException(
                 status_code=400,
                 code="PREVIEW_ICON_ASSET_MISSING",
@@ -147,6 +154,7 @@ class RuntimeIconService:
                     "analysis": await self._resolve_icon_analysis(asset_name_map[icon_name]),
                 }
                 for icon_name in deduplicated_names
+                if icon_name in asset_name_map
             ]
         }
 

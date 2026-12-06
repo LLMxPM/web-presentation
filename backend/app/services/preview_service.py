@@ -17,10 +17,11 @@ from app.models.page import Page
 from app.schemas.project import normalize_project_build_extra_assets_config
 from app.schemas.release import (
     PreviewArtifactAccessRenewalResponse,
+    PreviewArtifactReleaseResponse,
     PreviewArtifactResponse,
     PreviewEntryDescriptor,
 )
-from app.services.asset_binding_service import AssetBindingService
+from app.services.asset_binding_service import OWNER_KIND_PREVIEW_ARTIFACT, AssetBindingService
 from app.services.project_artifact_builder import (
     ArtifactSnapshotProfile,
     AssetDeliveryMode,
@@ -276,6 +277,75 @@ class PreviewService:
             expires_at=token_expires_at,
             artifact_id=artifact_id,
             artifact_expires_at=str(artifact_expires_at) if artifact_expires_at else None,
+        )
+
+    async def release_preview_artifact(
+        self,
+        *,
+        artifact_id: str,
+        user_id: int,
+    ) -> PreviewArtifactReleaseResponse:
+        """显式失效预览 artifact 并释放其持有的预览资源占用（不影响构建或渲染绑定）。"""
+
+        normalized_artifact_id = str(artifact_id or "").strip()
+        if not normalized_artifact_id:
+            raise AppException(status_code=400, code="PREVIEW_ARTIFACT_ID_INVALID", detail="预览 artifact_id 不能为空。")
+
+        store = RuntimeArtifactStore()
+        manifest = await store.get_manifest(normalized_artifact_id)
+        binding_service = AssetBindingService(self.session)
+        bound_workspace_ids = await binding_service.list_workspace_ids_for_owner(
+            OWNER_KIND_PREVIEW_ARTIFACT,
+            normalized_artifact_id,
+        )
+        if manifest is None and not bound_workspace_ids:
+            return PreviewArtifactReleaseResponse(
+                artifact_id=normalized_artifact_id,
+                released_binding_count=0,
+                artifact_deleted=False,
+            )
+
+        from app.services.project_service import ProjectService
+        from app.services.workspace_service import WorkspaceService
+
+        verified_workspace_ids: set[int] = set()
+        if manifest is not None:
+            owner_scope = manifest.get("owner_scope") or {}
+            project_id = _parse_manifest_owner_id(owner_scope.get("project_id"))
+            workspace_id = _parse_manifest_owner_id(owner_scope.get("workspace_id"))
+            if project_id is not None:
+                project_item = await ProjectService(self.session).get(project_id, user_id=user_id)
+                verified_workspace_ids.add(int(project_item.workspace_id))
+                if workspace_id is not None:
+                    verified_workspace_ids.add(workspace_id)
+            elif workspace_id is not None:
+                await WorkspaceService(self.session).ensure_access(workspace_id, user_id=user_id)
+                verified_workspace_ids.add(workspace_id)
+            else:
+                raise AppException(
+                    status_code=404,
+                    code="FILE_NOT_FOUND",
+                    detail="预览快照缺少归属信息，无法确认访问权限。",
+                    headers={"Cache-Control": "no-store"},
+                )
+
+        workspace_service = WorkspaceService(self.session)
+        for wid in bound_workspace_ids:
+            if wid in verified_workspace_ids:
+                continue
+            await workspace_service.ensure_access(wid, user_id=user_id)
+            verified_workspace_ids.add(wid)
+
+        deleted_keys = await store.delete_artifact(normalized_artifact_id)
+        released_count = await binding_service.release_owner(
+            OWNER_KIND_PREVIEW_ARTIFACT,
+            normalized_artifact_id,
+        )
+        await self.session.commit()
+        return PreviewArtifactReleaseResponse(
+            artifact_id=normalized_artifact_id,
+            released_binding_count=released_count,
+            artifact_deleted=deleted_keys > 0,
         )
 
     @staticmethod

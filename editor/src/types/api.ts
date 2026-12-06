@@ -508,6 +508,8 @@ export interface WorkspaceComponentVersionContent {
   change_note: string | null
   created_at: string
   created_by: number | null
+  missing_asset_names?: string[]
+  warnings?: string[]
 }
 
 export interface ComponentSharePackageComponentSummary {
@@ -701,6 +703,7 @@ export interface PreviewEntryDescriptor {
 }
 
 export type PreviewArtifactResponse = GeneratedApi.PreviewArtifactResponse
+export type PreviewArtifactReleaseResponse = GeneratedApi.PreviewArtifactReleaseResponse
 
 export interface RuntimeKitComponentCapabilityItem {
   kind: RuntimeKitCapabilityKind

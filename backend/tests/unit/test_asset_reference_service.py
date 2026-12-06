@@ -773,3 +773,216 @@ async def test_batch_delete_precheck_and_50_plus_assets_stay_constant_query_scal
     assert result["succeeded_count"] == 0
     assert result["failed_count"] == 55
     assert sql_count < 25, f"55 个资源批量预检剪枝查询次数过高：{sql_count}"
+
+
+async def test_unreferenced_historical_component_versions_are_relaxed_while_closure_and_drafts_remain_protected(
+    app_session: AsyncSession,
+) -> None:
+    """WP5：无人引用的历史组件版本不再阻断资源删除；当前版、页面/草稿固定引用及传递闭包仍阻断。"""
+
+    user, workspace = await _create_user_and_workspace(app_session, "wp5_history_closure")
+    unused_old_icon = _build_asset(workspace.id, name="wp5_unused_old_icon")
+    current_icon = _build_asset(workspace.id, name="wp5_current_icon")
+    draft_pinned_icon = _build_asset(workspace.id, name="wp5_draft_pinned_icon")
+    transitive_old_icon = _build_asset(workspace.id, name="wp5_transitive_old_icon")
+    app_session.add_all([unused_old_icon, current_icon, draft_pinned_icon, transitive_old_icon])
+    await app_session.flush()
+
+    # 组件 A：v1 引用 unused_old_icon，当前 v2 引用 current_icon。
+    comp_a = WorkspaceComponent(
+        workspace_id=workspace.id,
+        code="CMP_WP5_A",
+        content='<template><Icon name="wp5_current_icon" /></template>',
+        current_version_no=2,
+        draft_base_version_no=2,
+        name="组件A",
+        import_name="CmpWp5A",
+        status=RecordStatus.ACTIVE.value,
+        created_by=user.id,
+        updated_by=user.id,
+    )
+    # 组件 B：v1 引用 draft_pinned_icon，当前 v2 不引用。
+    comp_b = WorkspaceComponent(
+        workspace_id=workspace.id,
+        code="CMP_WP5_B",
+        content="<template><div>v2</div></template>",
+        current_version_no=2,
+        draft_base_version_no=2,
+        name="组件B",
+        import_name="CmpWp5B",
+        status=RecordStatus.ACTIVE.value,
+        created_by=user.id,
+        updated_by=user.id,
+    )
+    # 组件 D：v1 引用 transitive_old_icon，当前 v2 不引用。
+    comp_d = WorkspaceComponent(
+        workspace_id=workspace.id,
+        code="CMP_WP5_D",
+        content="<template><div>v2</div></template>",
+        current_version_no=2,
+        draft_base_version_no=2,
+        name="组件D",
+        import_name="CmpWp5D",
+        status=RecordStatus.ACTIVE.value,
+        created_by=user.id,
+        updated_by=user.id,
+    )
+    # 组件 C：活跃草稿固定引用 CMP_WP5_B v1，并包含非法动态 import（应被容错跳过不崩）。
+    comp_c = WorkspaceComponent(
+        workspace_id=workspace.id,
+        code="CMP_WP5_C",
+        content=(
+            "<script setup>\n"
+            "import CmpB from '@workspace-components/CMP_WP5_B/v/1'\n"
+            "const dyn = () => import('./broken')\n"
+            "</script><template><CmpB /></template>"
+        ),
+        current_version_no=0,
+        draft_base_version_no=0,
+        name="草稿引用者C",
+        import_name="CmpWp5C",
+        status=RecordStatus.ACTIVE.value,
+        created_by=user.id,
+        updated_by=user.id,
+    )
+    # 组件 E：当前发布版本 v1 依赖 CMP_WP5_D v1。
+    comp_e = WorkspaceComponent(
+        workspace_id=workspace.id,
+        code="CMP_WP5_E",
+        content="<script setup>import CmpD from '@workspace-components/CMP_WP5_D/v/1'</script><template><CmpD /></template>",
+        current_version_no=1,
+        draft_base_version_no=1,
+        name="包装组件E",
+        import_name="CmpWp5E",
+        status=RecordStatus.ACTIVE.value,
+        created_by=user.id,
+        updated_by=user.id,
+    )
+    app_session.add_all([comp_a, comp_b, comp_d, comp_c, comp_e])
+    await app_session.flush()
+
+    ver_a1 = WorkspaceComponentVersion(
+        component_id=comp_a.id,
+        version_no=1,
+        version_label="v1",
+        file_type=PageFileType.VUE.value,
+        content='<template><Icon name="wp5_unused_old_icon" /></template>',
+        created_by=user.id,
+    )
+    ver_a2 = WorkspaceComponentVersion(
+        component_id=comp_a.id,
+        version_no=2,
+        version_label="v2",
+        file_type=PageFileType.VUE.value,
+        content='<template><Icon name="wp5_current_icon" /></template>',
+        created_by=user.id,
+    )
+    ver_b1 = WorkspaceComponentVersion(
+        component_id=comp_b.id,
+        version_no=1,
+        version_label="v1",
+        file_type=PageFileType.VUE.value,
+        content='<template><Icon name="wp5_draft_pinned_icon" /></template>',
+        created_by=user.id,
+    )
+    ver_b2 = WorkspaceComponentVersion(
+        component_id=comp_b.id,
+        version_no=2,
+        version_label="v2",
+        file_type=PageFileType.VUE.value,
+        content="<template><div>v2</div></template>",
+        created_by=user.id,
+    )
+    ver_d1 = WorkspaceComponentVersion(
+        component_id=comp_d.id,
+        version_no=1,
+        version_label="v1",
+        file_type=PageFileType.VUE.value,
+        content='<template><Icon name="wp5_transitive_old_icon" /></template>',
+        created_by=user.id,
+    )
+    ver_d2 = WorkspaceComponentVersion(
+        component_id=comp_d.id,
+        version_no=2,
+        version_label="v2",
+        file_type=PageFileType.VUE.value,
+        content="<template><div>v2</div></template>",
+        created_by=user.id,
+    )
+    ver_e1 = WorkspaceComponentVersion(
+        component_id=comp_e.id,
+        version_no=1,
+        version_label="v1",
+        file_type=PageFileType.VUE.value,
+        content=comp_e.content,
+        created_by=user.id,
+    )
+    app_session.add_all([ver_a1, ver_a2, ver_b1, ver_b2, ver_d1, ver_d2, ver_e1])
+    await app_session.flush()
+
+    app_session.add_all(
+        [
+            ComponentVersionComponentResource(
+                workspace_id=workspace.id,
+                component_id=comp_a.id,
+                component_version_id=ver_a1.id,
+                component_name="Icon",
+                resource_attr="name",
+                resource_name="wp5_unused_old_icon",
+            ),
+            ComponentVersionComponentResource(
+                workspace_id=workspace.id,
+                component_id=comp_a.id,
+                component_version_id=ver_a2.id,
+                component_name="Icon",
+                resource_attr="name",
+                resource_name="wp5_current_icon",
+            ),
+            ComponentVersionComponentResource(
+                workspace_id=workspace.id,
+                component_id=comp_b.id,
+                component_version_id=ver_b1.id,
+                component_name="Icon",
+                resource_attr="name",
+                resource_name="wp5_draft_pinned_icon",
+            ),
+            ComponentVersionComponentResource(
+                workspace_id=workspace.id,
+                component_id=comp_d.id,
+                component_version_id=ver_d1.id,
+                component_name="Icon",
+                resource_attr="name",
+                resource_name="wp5_transitive_old_icon",
+            ),
+            ComponentVersionComponentDependency(
+                component_id=comp_e.id,
+                component_version_id=ver_e1.id,
+                dependency_kind=DEPENDENCY_KIND_COMPONENT,
+                dependency_component_id=comp_d.id,
+                dependency_component_version_id=ver_d1.id,
+                dependency_component_code=comp_d.code,
+                dependency_component_version_no=1,
+            ),
+        ]
+    )
+    await app_session.commit()
+
+    ref_service = AssetReferenceService(app_session)
+    unused_summary = await ref_service.preview_asset_references(workspace.id, unused_old_icon.id)
+    assert unused_summary.component_version_count == 0
+    assert unused_summary.can_delete is True
+
+    current_summary = await ref_service.preview_asset_references(workspace.id, current_icon.id)
+    assert current_summary.component_version_count == 1
+    assert current_summary.can_delete is False
+
+    draft_pinned_summary = await ref_service.preview_asset_references(workspace.id, draft_pinned_icon.id)
+    assert draft_pinned_summary.component_version_count == 1
+    assert draft_pinned_summary.can_delete is False
+
+    transitive_summary = await ref_service.preview_asset_references(workspace.id, transitive_old_icon.id)
+    assert transitive_summary.component_version_count == 1
+    assert transitive_summary.can_delete is False
+
+    await AssetService(app_session).delete_asset(workspace.id, unused_old_icon.id)
+    assert await app_session.get(WorkspaceAsset, unused_old_icon.id) is None

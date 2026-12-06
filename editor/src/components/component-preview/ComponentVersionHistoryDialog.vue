@@ -83,28 +83,44 @@
               在左侧选择一个发布版本查看差异或预览
             </div>
 
-            <div v-else-if="panel.mode === 'diff' && activeVersionContent" class="h-full overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
-              <MonacoDiffViewer
-                :original-value="activeVersionContent.content"
-                :modified-value="draftContent"
-                language="vue"
-                height="100%"
-              />
+            <div v-else-if="panel.mode === 'diff' && activeVersionContent" class="flex h-full min-h-0 flex-col gap-2">
+              <div
+                v-if="activeVersionContent.missing_asset_names?.length"
+                class="shrink-0 rounded-xl border border-warning-border bg-warning-muted px-4 py-2.5 text-xs leading-5 text-warning-strong"
+              >
+                {{ activeVersionContent.warnings?.[0] || `该版本引用的资源已从工作空间删除：${activeVersionContent.missing_asset_names.join('、')}。` }}
+              </div>
+              <div class="min-h-0 flex-1 overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
+                <MonacoDiffViewer
+                  :original-value="activeVersionContent.content"
+                  :modified-value="draftContent"
+                  language="vue"
+                  height="100%"
+                />
+              </div>
             </div>
 
-            <div v-else-if="panel.mode === 'preview'" class="h-full overflow-hidden rounded-2xl border border-border bg-canvas shadow-sm">
-              <RuntimePreviewFrame
-                auto-recover
-                :frame-url="previewFrameUrl"
-                :artifact-id="previewArtifactId"
-                :title="`component-release-preview-${activeVersionNo ?? 0}`"
-                layout="fill"
-                container-class="h-full overflow-hidden rounded-2xl border-0 bg-canvas shadow-none"
-                empty-title="发布版本预览准备中"
-                empty-description="正在生成所选发布版本的预览，请稍候。"
-                @retry="retryVersionPreview"
-                @renew="activeVersionNo !== null && emit('renew-preview', activeVersionNo, $event)"
-              />
+            <div v-else-if="panel.mode === 'preview'" class="flex h-full min-h-0 flex-col gap-2">
+              <div
+                v-if="previewMissingAssetNames?.length"
+                class="shrink-0 rounded-xl border border-warning-border bg-warning-muted px-4 py-2.5 text-xs leading-5 text-warning-strong"
+              >
+                {{ previewWarnings?.[0] || `该历史版本引用的资源已从工作空间删除（${previewMissingAssetNames.join('、')}），已自动降级忽略缺失资源进行预览。` }}
+              </div>
+              <div class="min-h-0 flex-1 overflow-hidden rounded-2xl border border-border bg-canvas shadow-sm">
+                <RuntimePreviewFrame
+                  auto-recover
+                  :frame-url="previewFrameUrl"
+                  :artifact-id="previewArtifactId"
+                  :title="`component-release-preview-${activeVersionNo ?? 0}`"
+                  layout="fill"
+                  container-class="h-full overflow-hidden rounded-2xl border-0 bg-canvas shadow-none"
+                  empty-title="发布版本预览准备中"
+                  empty-description="正在生成所选发布版本的预览，请稍候。"
+                  @retry="retryVersionPreview"
+                  @renew="activeVersionNo !== null && emit('renew-preview', activeVersionNo, $event)"
+                />
+              </div>
             </div>
           </div>
         </section>
@@ -140,6 +156,8 @@ const props = defineProps<{
   versionContentMap: Record<number, WorkspaceComponentVersionContent>
   previewFrameUrl: string
   previewArtifactId?: string
+  previewMissingAssetNames?: string[]
+  previewWarnings?: string[]
   previewingVersionNo: number | null
   loadingContentVersionNo: number | null
   restoringVersionNo: number | null

@@ -1593,3 +1593,163 @@ async def test_batch_delete_concurrent_reference_window_protects_newly_reference
         assert await session.get(WorkspaceAsset, race_page_asset["id"]) is not None
         assert await session.get(WorkspaceAsset, race_extra_asset["id"]) is not None
         assert await session.get(WorkspaceAsset, safe_asset["id"]) is None
+
+
+async def test_historical_component_version_missing_assets_degradation_and_restore_confirm(
+    authenticated_client: AsyncClient,
+) -> None:
+    """WP5：历史组件版本失去资源后，查看源码附带告警、历史预览可降级、恢复草稿默认 409 且可二次确认恢复。"""
+
+    workspace_id = await _create_workspace(authenticated_client, "历史版本降级空间")
+    old_icon = await _create_svg_asset(authenticated_client, workspace_id, "hist_old_icon")
+    old_img_resp = await authenticated_client.post(
+        f"/api/workspaces/{workspace_id}/assets/content",
+        json={
+            "asset_type": "image",
+            "name": "hist_old_img",
+            "original_name": "hist_old_img.svg",
+            "content": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"></svg>',
+            "tags": [],
+        },
+    )
+    assert old_img_resp.status_code == 200
+    old_img = old_img_resp.json()
+
+    font_upload_resp = await authenticated_client.post(
+        f"/api/workspaces/{workspace_id}/assets/upload",
+        data={"asset_type": "font", "name": "hist_old_font"},
+        files={"file": ("hist_old_font.woff2", b"wOF2dummyfontbytes", "font/woff2")},
+    )
+    assert font_upload_resp.status_code == 200, font_upload_resp.text
+    old_font = font_upload_resp.json()
+    font_create_resp = await authenticated_client.post(
+        f"/api/workspaces/{workspace_id}/fonts",
+        json={
+            "asset_id": old_font["id"],
+            "family_name": "HistOldFont",
+            "font_weight": "400",
+            "font_style": "normal",
+            "font_display": "swap",
+            "status": "active",
+        },
+    )
+    assert font_create_resp.status_code == 200, font_create_resp.text
+    font_config_id = font_create_resp.json()["id"]
+
+    # 创建组件并发布 v1（引用 old_icon、old_img、old_font）。
+    comp_resp = await authenticated_client.post(
+        "/api/components",
+        json={
+            "workspace_id": workspace_id,
+            "name": "历史降级测试组件",
+            "import_name": "HistDegradeCard",
+            "component_type": "内容组件",
+            "preview_schema": '{"props":{"height":{"type":"number","label":"高度","default":240}}}',
+            "content": (
+                "<script setup>\n"
+                "const fontFamily = useAssetFontFamily('hist_old_font')\n"
+                "</script>\n"
+                "<template>\n"
+                '  <div><Icon name="hist_old_icon" /><AssetImage name="hist_old_img" /></div>\n'
+                "</template>"
+            ),
+        },
+    )
+    assert comp_resp.status_code == 200, comp_resp.text
+    component_id = comp_resp.json()["id"]
+    pub_v1 = await authenticated_client.post(
+        f"/api/components/{component_id}/publish",
+        json={"release_name": "v1"},
+    )
+    assert pub_v1.status_code == 200, pub_v1.text
+
+    # 更新草稿并发布 v2（不再引用上述旧资源）。
+    update_v2 = await authenticated_client.patch(
+        f"/api/components/{component_id}",
+        json={"content": "<template><div>clean v2</div></template>"},
+    )
+    assert update_v2.status_code == 200, update_v2.text
+    pub_v2 = await authenticated_client.post(
+        f"/api/components/{component_id}/publish",
+        json={"release_name": "v2"},
+    )
+    assert pub_v2.status_code == 200, pub_v2.text
+
+    # 归档并删除全部 3 个旧资源（v1 已不再阻断删除）。
+    for item in (old_icon, old_img):
+        assert (
+            await authenticated_client.post(
+                f"/api/workspaces/{workspace_id}/assets/{item['id']}/archive",
+                json={"archive_reason": "清理旧版资源"},
+            )
+        ).status_code == 200
+        assert (
+            await authenticated_client.delete(f"/api/workspaces/{workspace_id}/assets/{item['id']}")
+        ).status_code == 204
+
+    assert (
+        await authenticated_client.delete(
+            f"/api/workspaces/{workspace_id}/fonts/{font_config_id}",
+            params={"delete_asset": "true"},
+        )
+    ).status_code == 200
+
+    # 1. GET /versions/1 返回 200 且携带 missing_asset_names 与 warnings。
+    v1_content_resp = await authenticated_client.get(f"/api/components/{component_id}/versions/1")
+    assert v1_content_resp.status_code == 200, v1_content_resp.text
+    v1_payload = v1_content_resp.json()
+    assert v1_payload["missing_asset_names"] == ["hist_old_font", "hist_old_icon", "hist_old_img"]
+    assert len(v1_payload["warnings"]) == 1
+    assert "hist_old_icon" in v1_payload["warnings"][0]
+
+    # 2. POST /versions/1/preview-artifact 历史版本降级预览返回 200 并返回缺失告警；当前版本仍严格校验。
+    v1_preview_resp = await authenticated_client.post(f"/api/components/{component_id}/versions/1/preview-artifact")
+    assert v1_preview_resp.status_code == 200, v1_preview_resp.text
+    v1_preview_payload = v1_preview_resp.json()
+    assert v1_preview_payload["missing_asset_names"] == ["hist_old_font", "hist_old_icon", "hist_old_img"]
+    assert len(v1_preview_payload["warnings"]) == 1
+
+    # 3. POST /versions/1/restore-to-draft 默认 409 COMPONENT_VERSION_MISSING_ASSETS；allow_missing_assets=true 放行。
+    restore_blocked = await authenticated_client.post(
+        f"/api/components/{component_id}/versions/1/restore-to-draft",
+        json={"change_note": "尝试恢复"},
+    )
+    assert restore_blocked.status_code == 409, restore_blocked.text
+    restore_blocked_payload = restore_blocked.json()
+    assert restore_blocked_payload["code"] == "COMPONENT_VERSION_MISSING_ASSETS"
+    assert restore_blocked_payload["data"]["missing_asset_names"] == ["hist_old_font", "hist_old_icon", "hist_old_img"]
+
+    restore_forced = await authenticated_client.post(
+        f"/api/components/{component_id}/versions/1/restore-to-draft",
+        json={"change_note": "确认带缺失资源恢复", "allow_missing_assets": True},
+    )
+    assert restore_forced.status_code == 200, restore_forced.text
+    assert 'name="hist_old_icon"' in restore_forced.json()["content"]
+
+    # 对比验证：当前最新版本若缺失图标资源仍应严格报错 400（不降级）。
+    strict_icon = await _create_svg_asset(authenticated_client, workspace_id, "strict_curr_icon")
+    strict_comp_resp = await authenticated_client.post(
+        "/api/components",
+        json={
+            "workspace_id": workspace_id,
+            "name": "当前版严格校验组件",
+            "import_name": "StrictCurrCard",
+            "component_type": "内容组件",
+            "preview_schema": '{"props":{"height":{"type":"number","label":"高度","default":240}}}',
+            "content": '<template><Icon name="strict_curr_icon" /></template>',
+        },
+    )
+    assert strict_comp_resp.status_code == 200
+    strict_id = strict_comp_resp.json()["id"]
+    assert (
+        await authenticated_client.post(f"/api/components/{strict_id}/publish", json={"release_name": "v1"})
+    ).status_code == 200
+    # 模拟工作空间资源被意外移除后，当前发布版本仍不走历史版本降级。
+    async with get_session_factory()() as session:
+        target_asset = await session.get(WorkspaceAsset, strict_icon["id"])
+        assert target_asset is not None
+        await session.delete(target_asset)
+        await session.commit()
+    strict_preview = await authenticated_client.post(f"/api/components/{strict_id}/versions/1/preview-artifact")
+    assert strict_preview.status_code == 400
+    assert strict_preview.json()["code"] == "PREVIEW_ICON_ASSET_MISSING"

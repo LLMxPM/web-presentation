@@ -166,6 +166,22 @@ class AssetBindingService:
 
         return await self.release_owners(owner_kind, [owner_key])
 
+    async def list_workspace_ids_for_owner(self, owner_kind: str, owner_key: str) -> list[int]:
+        """查询指定 owner 当前持有的工作空间 ID 列表（去重排序），供释放鉴权使用。"""
+
+        self._ensure_owner_kind(owner_kind)
+        normalized_key = str(owner_key).strip()
+        if not normalized_key:
+            return []
+        rows = await self.session.scalars(
+            select(AssetReferenceBinding.workspace_id)
+            .where(AssetReferenceBinding.owner_kind == owner_kind)
+            .where(AssetReferenceBinding.owner_key == normalized_key)
+            .distinct()
+            .order_by(AssetReferenceBinding.workspace_id.asc())
+        )
+        return [int(item) for item in rows.all()]
+
     async def release_owners(self, owner_kind: str, owner_keys: Sequence[str]) -> int:
         """批量释放多个 owner 的绑定，返回删除条数；已释放或不存在的 owner 直接跳过。"""
 

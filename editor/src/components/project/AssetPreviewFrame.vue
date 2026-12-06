@@ -6,7 +6,14 @@
       v-model="previewBackground"
       class="absolute right-3 top-3 z-10 w-[148px] shadow-sm"
     />
-    <div v-if="loading" class="flex min-h-0 flex-1 items-center justify-center text-sm font-semibold text-text-disabled">
+    <div v-if="paused" class="flex min-h-0 flex-1 items-center justify-center p-6 text-center">
+      <div class="max-w-sm">
+        <p class="text-sm font-bold text-text-secondary">当前预览已释放</p>
+        <p class="mt-2 text-xs leading-6 text-text-muted">已解除当前预览快照对资源的临时占用，可直接删除或重新生成预览。</p>
+        <UiButton class="mt-3" size="sm" @click="emit('resume')">重新生成预览</UiButton>
+      </div>
+    </div>
+    <div v-else-if="loading" class="flex min-h-0 flex-1 items-center justify-center text-sm font-semibold text-text-disabled">
       正在创建资源预览...
     </div>
     <div v-else-if="errorMessage" class="flex min-h-0 flex-1 items-center justify-center p-6 text-center">
@@ -36,9 +43,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
-import { createAssetPreviewArtifact } from '@/api/preview'
+import { createAssetPreviewArtifact, releasePreviewArtifact } from '@/api/preview'
 import RuntimePreviewFrame from '@/components/runtime-preview/RuntimePreviewFrame.vue'
 import AssetPreviewBackgroundControl from '@/components/ui/AssetPreviewBackgroundControl.vue'
 import type { AssetPreviewBackground } from '@/components/ui/asset-preview-background'
@@ -48,9 +55,17 @@ import { UiButton } from '@/components/ui'
 
 type AssetPreviewTarget = Pick<AssetResponse, 'id' | 'name'> & Partial<Pick<AssetResponse, 'file_hash'>>
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   workspaceId: number | null
   asset: AssetPreviewTarget | null
+  paused?: boolean
+}>(), {
+  paused: false,
+})
+
+const emit = defineEmits<{
+  'artifact-change': [artifactId: string]
+  resume: []
 }>()
 
 const loading = ref(false)
@@ -58,6 +73,8 @@ const errorMessage = ref('')
 const previewUrl = ref('')
 const previewArtifactId = ref('')
 let previewRequestSequence = 0
+let isUnmounted = false
+const releasedArtifactIds = new Set<string>()
 const previewRefreshToken = ref(0)
 const previewBackground = ref<AssetPreviewBackground>('checker')
 
@@ -74,17 +91,56 @@ const previewFrameUrl = computed(() => {
   }
 })
 
+function setCurrentArtifactId(nextArtifactId: string): void {
+  if (previewArtifactId.value === nextArtifactId) return
+  previewArtifactId.value = nextArtifactId
+  emit('artifact-change', nextArtifactId)
+}
+
+async function releaseArtifactSafely(artifactId: string): Promise<void> {
+  const normalized = String(artifactId || '').trim()
+  if (!normalized || releasedArtifactIds.has(normalized)) return
+  releasedArtifactIds.add(normalized)
+  try {
+    await releasePreviewArtifact(normalized)
+  } catch {
+    // 释放失败不应阻断切换、关闭或卸载流程。
+  }
+}
+
+async function releaseCurrentPreview(): Promise<void> {
+  previewRequestSequence += 1
+  const currentId = previewArtifactId.value
+  previewUrl.value = ''
+  errorMessage.value = ''
+  loading.value = false
+  setCurrentArtifactId('')
+  if (currentId) {
+    await releaseArtifactSafely(currentId)
+  }
+}
+
 watch(
   () => [
     props.workspaceId,
     props.asset?.id ?? null,
     props.asset?.file_hash ?? props.asset?.id ?? '',
-  ],
-  () => {
+    props.paused,
+  ] as const,
+  ([, , , paused]) => {
+    if (paused) {
+      void releaseCurrentPreview()
+      return
+    }
     void loadPreview()
   },
   { immediate: true },
 )
+
+onBeforeUnmount(() => {
+  isUnmounted = true
+  void releaseCurrentPreview()
+})
 
 /**
  * 根据当前资源创建一次 Runtime 预览 artifact，并刷新 iframe 地址。
@@ -93,10 +149,17 @@ async function loadPreview(recovering = false): Promise<void> {
   const sequence = ++previewRequestSequence
   const workspaceId = props.workspaceId
   const assetId = props.asset?.id
-  if (!recovering) previewUrl.value = ''
+  const previousArtifactId = previewArtifactId.value
+  if (!recovering) {
+    previewUrl.value = ''
+    setCurrentArtifactId('')
+    if (previousArtifactId) {
+      void releaseArtifactSafely(previousArtifactId)
+    }
+  }
   errorMessage.value = ''
-  if (!workspaceId || !assetId) {
-    previewArtifactId.value = ''
+  if (props.paused || !workspaceId || !assetId) {
+    setCurrentArtifactId('')
     loading.value = false
     return
   }
@@ -104,14 +167,26 @@ async function loadPreview(recovering = false): Promise<void> {
   loading.value = !recovering
   try {
     const response = await createAssetPreviewArtifact(workspaceId, assetId)
-    if (sequence !== previewRequestSequence) return
+    if (sequence !== previewRequestSequence || isUnmounted || props.paused) {
+      if (response.artifact_id) {
+        void releaseArtifactSafely(response.artifact_id)
+      }
+      return
+    }
+    if (recovering && previousArtifactId && previousArtifactId !== response.artifact_id) {
+      void releaseArtifactSafely(previousArtifactId)
+    }
     previewUrl.value = response.preview_url
-    previewArtifactId.value = response.artifact_id
+    setCurrentArtifactId(response.artifact_id || '')
     previewRefreshToken.value = Date.now()
   } catch (error) {
-    if (sequence === previewRequestSequence) errorMessage.value = getErrorMessage(error, '创建资源预览失败')
+    if (sequence === previewRequestSequence && !isUnmounted && !props.paused) {
+      errorMessage.value = getErrorMessage(error, '创建资源预览失败')
+    }
   } finally {
-    if (sequence === previewRequestSequence) loading.value = false
+    if (sequence === previewRequestSequence && !isUnmounted) {
+      loading.value = false
+    }
   }
 }
 
@@ -119,4 +194,8 @@ async function loadPreview(recovering = false): Promise<void> {
 function handleRenew(newUrl: string): void {
   previewUrl.value = newUrl
 }
+
+defineExpose({
+  releaseCurrentPreview,
+})
 </script>

@@ -14,6 +14,8 @@ const listWorkspaceAssetsMock = vi.fn()
 const listWorkspaceAssetTagsMock = vi.fn()
 const getWorkspaceAssetContentMock = vi.fn()
 const previewWorkspaceAssetReferencesMock = vi.fn()
+const deleteWorkspaceAssetMock = vi.fn()
+const releasePreviewArtifactMock = vi.fn()
 const uploadWorkspaceAssetMock = vi.fn()
 const updateWorkspaceAssetMock = vi.fn()
 const batchArchiveWorkspaceAssetsMock = vi.fn()
@@ -54,7 +56,7 @@ vi.mock('@/api/assets', () => ({
   copyWorkspaceAsset: vi.fn(),
   createAssetRenderHintBackfillJobs: (...args: unknown[]) => createAssetRenderHintBackfillJobsMock(...args),
   createWorkspaceAssetContent: vi.fn(),
-  deleteWorkspaceAsset: vi.fn(),
+  deleteWorkspaceAsset: (...args: unknown[]) => deleteWorkspaceAssetMock(...args),
   exportWorkspaceAssetPackage: (...args: unknown[]) => exportWorkspaceAssetPackageMock(...args),
   getWorkspaceAssetContent: (...args: unknown[]) => getWorkspaceAssetContentMock(...args),
   importWorkspaceAssetPackage: (...args: unknown[]) => importWorkspaceAssetPackageMock(...args),
@@ -67,6 +69,11 @@ vi.mock('@/api/assets', () => ({
   updateWorkspaceAssetContent: vi.fn(),
   uploadWorkspaceAsset: (...args: unknown[]) => uploadWorkspaceAssetMock(...args),
   waitForAssetRenderHintBackfillJobGroup: (...args: unknown[]) => waitForAssetRenderHintBackfillJobGroupMock(...args),
+}))
+
+vi.mock('@/api/preview', () => ({
+  createAssetPreviewArtifact: vi.fn(),
+  releasePreviewArtifact: (...args: unknown[]) => releasePreviewArtifactMock(...args),
 }))
 
 vi.mock('@/utils/message', () => ({
@@ -90,6 +97,12 @@ describe('AssetsView', () => {
     Object.defineProperty(window.URL, 'revokeObjectURL', { configurable: true, value: revokeObjectURLMock })
     Object.defineProperty(HTMLAnchorElement.prototype, 'click', { configurable: true, value: anchorClickMock })
     createConfirmMock.mockResolvedValue(true)
+    deleteWorkspaceAssetMock.mockResolvedValue(undefined)
+    releasePreviewArtifactMock.mockResolvedValue({
+      artifact_id: 'rt_own_preview',
+      released_binding_count: 1,
+      artifact_deleted: true,
+    })
     getWorkspaceMock.mockResolvedValue({ id: 7, name: '默认工作空间' })
     listWorkspaceAssetTagsMock.mockResolvedValue(['封面'])
     listWorkspaceAssetsMock.mockResolvedValue({
@@ -1082,6 +1095,137 @@ describe('AssetsView', () => {
       expect(screen.getByText(/引用关系检查失败：/)).toBeInTheDocument()
     })
   })
+
+  it('仅被当前弹窗自有预览占用时删除应先释放再删除，且引用 Tab 支持独立释放 preview_artifact', async () => {
+    listWorkspaceAssetsMock.mockResolvedValue({
+      items: [
+        createImageAsset({
+          id: 19,
+          name: 'archived_self_model',
+          original_name: 'archived_self_model.glb',
+          asset_type: 'model3d',
+          render_type: 'model3d',
+          content_editable: false,
+          status: 'archived',
+        }),
+      ],
+      total: 1,
+      page: 1,
+      page_size: 24,
+    })
+    previewWorkspaceAssetReferencesMock
+      .mockResolvedValueOnce(createReferenceSummary({
+        active_binding_count: 2,
+        total_count: 2,
+        has_references: true,
+        can_delete: false,
+        blocking_reasons: [
+          {
+            code: 'ASSET_HELD_BY_ACTIVE_BINDING',
+            kind: 'active_binding',
+            count: 2,
+            message: '被 2 个在途任务或有效预览快照占用',
+          },
+        ],
+        references: [
+          {
+            kind: 'active_binding',
+            id: 101,
+            name: 'preview_artifact:rt_own_preview',
+            owner_kind: 'preview_artifact',
+            owner_key: 'rt_own_preview',
+            expires_at: '2026-12-06T12:00:00Z',
+          },
+          {
+            kind: 'active_binding',
+            id: 102,
+            name: 'release:rel_1',
+            owner_kind: 'release',
+            owner_key: 'rel_1',
+            expires_at: '2026-12-06T12:00:00Z',
+          },
+        ],
+      }))
+      .mockResolvedValueOnce(createReferenceSummary({
+        active_binding_count: 1,
+        total_count: 1,
+        has_references: true,
+        can_delete: false,
+        blocking_reasons: [
+          {
+            code: 'ASSET_HELD_BY_ACTIVE_BINDING',
+            kind: 'active_binding',
+            count: 1,
+            message: '被 1 个在途任务或有效预览快照占用',
+          },
+        ],
+        references: [
+          {
+            kind: 'active_binding',
+            id: 102,
+            name: 'release:rel_1',
+            owner_kind: 'release',
+            owner_key: 'rel_1',
+            expires_at: '2026-12-06T12:00:00Z',
+          },
+        ],
+      }))
+      .mockResolvedValueOnce(createReferenceSummary({
+        active_binding_count: 1,
+        total_count: 1,
+        has_references: true,
+        can_delete: false,
+        blocking_reasons: [
+          {
+            code: 'ASSET_HELD_BY_ACTIVE_BINDING',
+            kind: 'active_binding',
+            count: 1,
+            message: '被 1 个在途任务或有效预览快照占用',
+          },
+        ],
+        references: [
+          {
+            kind: 'active_binding',
+            id: 101,
+            name: 'preview_artifact:rt_own_preview',
+            owner_kind: 'preview_artifact',
+            owner_key: 'rt_own_preview',
+            expires_at: '2026-12-06T12:00:00Z',
+          },
+        ],
+      }))
+
+    renderAssetsView()
+    await waitFor(() => {
+      expect(screen.getByText('archived_self_model')).toBeInTheDocument()
+    })
+
+    await fireEvent.click(screen.getByText('archived_self_model'))
+    await fireEvent.click(screen.getByText('引用检查'))
+
+    // 当前弹窗预览带有专属标注且只有 preview_artifact 显示「释放」按钮，release 不显示「释放」。
+    await waitFor(() => {
+      expect(screen.getByText(/预览快照 rt_own_preview.*（当前弹窗预览）/)).toBeInTheDocument()
+      expect(screen.getAllByRole('button', { name: '释放' })).toHaveLength(1)
+    })
+
+    // 独立点击「释放」后，调用 releasePreviewArtifact 并刷新引用列表。
+    await fireEvent.click(screen.getByRole('button', { name: '释放' }))
+    await waitFor(() => {
+      expect(releasePreviewArtifactMock).toHaveBeenCalledWith('rt_own_preview')
+      expect(previewWorkspaceAssetReferencesMock).toHaveBeenCalledTimes(2)
+    })
+
+    // 恢复为「仅被当前弹窗自有预览占用」后再点删除：应释放自有预览并成功删除资源。
+    await fireEvent.click(screen.getByRole('button', { name: '重新生成预览' }))
+    releasePreviewArtifactMock.mockClear()
+    await fireEvent.click(screen.getByRole('button', { name: '删除' }))
+
+    await waitFor(() => {
+      expect(releasePreviewArtifactMock).toHaveBeenCalledWith('rt_own_preview')
+      expect(deleteWorkspaceAssetMock).toHaveBeenCalledWith(7, 19)
+    })
+  })
 })
 
 function renderAssetsView() {
@@ -1105,9 +1249,28 @@ function renderAssetsView() {
               type: Object,
               default: null,
             },
+            paused: {
+              type: Boolean,
+              default: false,
+            },
           },
-          setup(props) {
-            return () => h('section', `资源预览：${(props.asset as AssetResponse | null)?.name || ''}`)
+          emits: ['artifact-change', 'resume'],
+          setup(props, { emit }) {
+            if (props.asset && !props.paused) {
+              emit('artifact-change', 'rt_own_preview')
+            }
+            return () => h('section', [
+              h('span', `资源预览：${(props.asset as AssetResponse | null)?.name || ''}`),
+              props.paused
+                ? h('button', {
+                  type: 'button',
+                  onClick: () => {
+                    emit('resume')
+                    emit('artifact-change', 'rt_own_preview')
+                  },
+                }, '重新生成预览')
+                : null,
+            ])
           },
         }),
         UiButton: defineComponent({

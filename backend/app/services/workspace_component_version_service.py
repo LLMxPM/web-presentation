@@ -25,7 +25,10 @@ from app.services.audio_options_gate import (
 )
 from app.services.component_dependency_service import ComponentDependencyService
 from app.services.component_fingerprint_service import ComponentFingerprintService
-from app.services.component_resource_index_service import ComponentResourceIndexService
+from app.services.component_resource_index_service import (
+    ComponentResourceIndexService,
+    build_component_version_missing_assets_warning,
+)
 from app.services.model3d_acceptance_policy import MODEL3D_ERROR_VIEW_OPTIONS_INVALID
 from app.services.model3d_view_options_gate import collect_model_view_option_errors
 
@@ -169,11 +172,21 @@ class WorkspaceComponentVersionService:
         ]
 
     async def get_version_content(self, component: WorkspaceComponent, version_no: int) -> WorkspaceComponentVersionContent:
-        """读取指定组件发布版本的完整源码。"""
+        """读取指定组件发布版本的完整源码，并附带工作空间缺失资源提示。"""
 
         version = await self.repository.get_by_component_and_version(component.id, version_no)
         if version is None:
             raise AppException(status_code=404, code="COMPONENT_VERSION_NOT_FOUND", detail="组件版本不存在。")
+
+        missing_asset_names = await self.resource_index_service.list_missing_asset_names_for_version(
+            workspace_id=component.workspace_id,
+            component_version=version,
+        )
+        warnings = (
+            [build_component_version_missing_assets_warning(missing_asset_names, mode="view")]
+            if missing_asset_names
+            else []
+        )
 
         return WorkspaceComponentVersionContent(
             component_id=component.id,
@@ -187,6 +200,8 @@ class WorkspaceComponentVersionService:
             change_note=version.change_note,
             created_at=version.created_at,
             created_by=version.created_by,
+            missing_asset_names=missing_asset_names,
+            warnings=warnings,
         )
 
     async def restore_version_to_draft(
@@ -194,12 +209,33 @@ class WorkspaceComponentVersionService:
         *,
         component: WorkspaceComponent,
         version_no: int,
+        allow_missing_assets: bool = False,
     ) -> WorkspaceComponentVersion:
         """将指定发布版本恢复到组件草稿区，不生成新发布版本。"""
 
         version = await self.repository.get_by_component_and_version(component.id, version_no)
         if version is None:
             raise AppException(status_code=404, code="COMPONENT_VERSION_NOT_FOUND", detail="组件版本不存在。")
+
+        if not allow_missing_assets:
+            missing_asset_names = await self.resource_index_service.list_missing_asset_names_for_version(
+                workspace_id=component.workspace_id,
+                component_version=version,
+            )
+            if missing_asset_names:
+                raise AppException(
+                    status_code=409,
+                    code="COMPONENT_VERSION_MISSING_ASSETS",
+                    detail=(
+                        f"该历史版本引用的资源已从工作空间删除：{', '.join(missing_asset_names)}。"
+                        "确认继续恢复到草稿后，请替换或补齐缺失资源再发布。"
+                    ),
+                    data={
+                        "component_id": component.id,
+                        "version_no": version.version_no,
+                        "missing_asset_names": missing_asset_names,
+                    },
+                )
 
         component.content = normalize_text_to_lf(version.content)
         component.preview_schema = version.preview_schema

@@ -25435,6 +25435,65 @@
         }
       }
     },
+    "/api/preview-artifacts/{artifact_id}": {
+      "delete": {
+        "tags": [
+          "preview"
+        ],
+        "summary": "显式失效预览 artifact 并释放持有的资源占用",
+        "description": "显式删除预览 artifact 快照并释放其持有的 preview_artifact 资源绑定。",
+        "operationId": "release_preview_artifact_api_preview_artifacts__artifact_id__delete",
+        "parameters": [
+          {
+            "name": "artifact_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Artifact Id"
+            }
+          },
+          {
+            "name": "wp_user_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Wp User Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewArtifactReleaseResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{project_id}/build-assets": {
       "get": {
         "tags": [
@@ -41054,6 +41113,30 @@
         "title": "PreviewArtifactCreateRequest",
         "description": "项目/页面预览 artifact 创建请求。"
       },
+      "PreviewArtifactReleaseResponse": {
+        "properties": {
+          "artifact_id": {
+            "type": "string",
+            "title": "Artifact Id"
+          },
+          "released_binding_count": {
+            "type": "integer",
+            "title": "Released Binding Count",
+            "default": 0
+          },
+          "artifact_deleted": {
+            "type": "boolean",
+            "title": "Artifact Deleted",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "artifact_id"
+        ],
+        "title": "PreviewArtifactReleaseResponse",
+        "description": "显式释放预览 artifact 及其资源占用的响应。"
+      },
       "PreviewArtifactResponse": {
         "properties": {
           "preview_url": {
@@ -41224,6 +41307,34 @@
               }
             ],
             "title": "Artifact Expires At"
+          },
+          "missing_asset_names": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Asset Names"
+          },
+          "warnings": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warnings"
           }
         },
         "type": "object",
@@ -45363,6 +45474,11 @@
               }
             ],
             "title": "Change Note"
+          },
+          "allow_missing_assets": {
+            "type": "boolean",
+            "title": "Allow Missing Assets",
+            "default": false
           }
         },
         "type": "object",
@@ -45642,6 +45758,20 @@
               }
             ],
             "title": "Created By"
+          },
+          "missing_asset_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Asset Names"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
           }
         },
         "type": "object",

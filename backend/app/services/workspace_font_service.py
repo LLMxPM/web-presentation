@@ -417,6 +417,7 @@ class WorkspaceFontService:
         workspace_id: int,
         *,
         explicit_asset_names: Iterable[str] | None = None,
+        allow_missing_explicit: bool = False,
     ) -> FontBundleResponse:
         """按源码显式字体资源声明生成无主题预览字体包。"""
 
@@ -424,6 +425,7 @@ class WorkspaceFontService:
             workspace_id,
             theme_tokens=[],
             explicit_asset_names=explicit_asset_names,
+            allow_missing_explicit=allow_missing_explicit,
         )
 
     async def build_font_bundle_for_theme_key(
@@ -432,6 +434,7 @@ class WorkspaceFontService:
         theme_key: str,
         *,
         explicit_asset_names: Iterable[str] | None = None,
+        allow_missing_explicit: bool = False,
     ) -> FontBundleResponse:
         """按单个主题 key 解析需要下发给 runtime 的字体配置包。"""
 
@@ -440,6 +443,7 @@ class WorkspaceFontService:
             workspace_id,
             theme_tokens=theme_tokens,
             explicit_asset_names=explicit_asset_names,
+            allow_missing_explicit=allow_missing_explicit,
         )
 
     async def _build_font_bundle_for_references(
@@ -448,6 +452,7 @@ class WorkspaceFontService:
         *,
         theme_tokens: Iterable[str],
         explicit_asset_names: Iterable[str] | None = None,
+        allow_missing_explicit: bool = False,
     ) -> FontBundleResponse:
         """根据主题字体 token 与源码显式字体资源名合并生成运行时字体包。"""
 
@@ -474,6 +479,8 @@ class WorkspaceFontService:
         for asset_name in normalized_explicit_names:
             matched = by_asset_name.get(asset_name)
             if not matched:
+                if allow_missing_explicit:
+                    continue
                 missing_explicit_names.append(asset_name)
                 continue
             # 显式声明命中 face 后同样带上整个字体族，保证同族多字重可用。

@@ -31,6 +31,9 @@
             class="h-full"
             :workspace-id="workspaceId"
             :asset="detail.detailAsset.value"
+            :paused="detail.previewPaused.value"
+            @artifact-change="detail.handlePreviewArtifactChange"
+            @resume="detail.resumeDetailPreview()"
           />
         </div>
       </section>
@@ -241,16 +244,33 @@
                   <span class="rounded-full bg-surface-muted px-2 py-0.5 text-xs font-bold text-text-muted">{{ group.items.length }}</span>
                 </div>
                 <div class="space-y-2">
-                  <UiButton
+                  <div
                     v-for="item in group.items"
                     :key="`${item.kind}-${item.id}-${item.version_no || ''}-${item.cue_key || ''}-${item.owner_key || ''}`"
-                    type="button"
-                    class="flex w-full items-center justify-between rounded-lg bg-canvas px-3 py-2 text-left text-xs transition-colors hover:bg-surface-selected"
-                    @click="detail.goToReference(item)"
+                    class="flex w-full items-center justify-between gap-2 rounded-lg bg-canvas px-3 py-2 text-xs transition-colors"
+                    :class="detail.canOpenReference(item) ? 'hover:bg-surface-selected' : ''"
                   >
-                    <span class="min-w-0 truncate font-semibold text-text-emphasis">{{ detail.formatReferenceName(item) }}</span>
-                    <ArrowUpRight v-if="detail.canOpenReference(item)" class="h-3.5 w-3.5 shrink-0 text-text-disabled" />
-                  </UiButton>
+                    <UiButton
+                      type="button"
+                      variant="ghost"
+                      class="flex h-auto min-w-0 flex-1 items-center justify-between px-0 py-0 text-left text-xs font-semibold text-text-emphasis hover:bg-transparent"
+                      @click="detail.goToReference(item)"
+                    >
+                      <span class="min-w-0 truncate font-semibold text-text-emphasis">{{ detail.formatReferenceName(item) }}</span>
+                      <ArrowUpRight v-if="detail.canOpenReference(item)" class="ml-2 h-3.5 w-3.5 shrink-0 text-text-disabled" />
+                    </UiButton>
+                    <UiButton
+                      v-if="detail.canReleaseReferenceBinding(item)"
+                      type="button"
+                      variant="secondary"
+                      size="xs"
+                      class="shrink-0"
+                      :disabled="detail.releasingBindingKey.value === item.owner_key"
+                      @click.stop="detail.releasePreviewArtifactBinding(item)"
+                    >
+                      释放
+                    </UiButton>
+                  </div>
                 </div>
               </section>
             </div>

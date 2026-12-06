@@ -231,6 +231,8 @@ class WorkspaceComponentVersionContent(SchemaBase):
     change_note: str | None
     created_at: datetime
     created_by: int | None
+    missing_asset_names: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
 
 
 class WorkspaceComponentCurrentDependencies(SchemaBase):
@@ -339,6 +341,7 @@ class WorkspaceComponentRestoreDraftRequest(BaseModel):
     """将指定发布版本恢复为草稿时的入参。"""
 
     change_note: str | None = Field(default=None, max_length=255)
+    allow_missing_assets: bool = False
 
 
 class WorkspaceComponentExportPackageRequest(BaseModel):

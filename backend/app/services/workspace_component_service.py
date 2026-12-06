@@ -298,6 +298,7 @@ class WorkspaceComponentService:
         await self.version_service.restore_version_to_draft(
             component=component,
             version_no=version_no,
+            allow_missing_assets=payload.allow_missing_assets,
         )
         component.updated_by = operator_id
         if commit:

@@ -546,3 +546,118 @@ async def test_dynamic_asset_reference_preview_does_not_fail_with_409(
         },
     )
     assert component_preview.status_code == 200
+
+
+async def test_preview_artifact_explicit_release_and_isolation(
+    authenticated_client: AsyncClient,
+) -> None:
+    """WP5：显式释放 preview_artifact 仅清除目标快照与对应绑定，不影响其他预览及 release/render_request。"""
+
+    from app.core.security import hash_password
+    from app.models.enums import UserRole
+    from app.models.user import User
+    from app.schemas.preview_size_preset import build_default_preview_size_presets
+    from app.services.runtime_artifact_store import RuntimeArtifactStore
+
+    workspace_id = await _create_workspace(authenticated_client, "预览释放隔离空间")
+    model = await _upload_model3d(authenticated_client, workspace_id, name="release_target_model", payload=_valid_glb(4.0))
+    assert (
+        await authenticated_client.post(
+            f"/api/workspaces/{workspace_id}/assets/{model['id']}/archive",
+            json={"archive_reason": "测试显式释放"},
+        )
+    ).status_code == 200
+
+    preview_a = await authenticated_client.post(
+        f"/api/workspaces/{workspace_id}/assets/{model['id']}/preview-artifact"
+    )
+    preview_b = await authenticated_client.post(
+        f"/api/workspaces/{workspace_id}/assets/{model['id']}/preview-artifact"
+    )
+    assert preview_a.status_code == 200
+    assert preview_b.status_code == 200
+    artifact_a = preview_a.json()["artifact_id"]
+    artifact_b = preview_b.json()["artifact_id"]
+
+    # 创建非工作空间成员用户，校验无权释放返回 403/404。
+    async with get_session_factory()() as session:
+        outsider = User(
+            username="preview_release_outsider",
+            password_hash=hash_password("Secret123!"),
+            display_name="Outsider",
+            role=UserRole.WORKSPACE_USER.value,
+            preview_size_presets=build_default_preview_size_presets(),
+        )
+        session.add(outsider)
+        await session.commit()
+
+    assert (await authenticated_client.post("/api/auth/logout")).status_code == 200
+    assert (
+        await authenticated_client.post(
+            "/api/auth/login",
+            json={"username": "preview_release_outsider", "password": "Secret123!"},
+        )
+    ).status_code == 200
+    forbidden_release = await authenticated_client.delete(f"/api/preview-artifacts/{artifact_a}")
+    assert forbidden_release.status_code in {403, 404}
+    assert (await authenticated_client.post("/api/auth/logout")).status_code == 200
+    assert (
+        await authenticated_client.post(
+            "/api/auth/login",
+            json={"username": "admin", "password": "Admin123456"},
+        )
+    ).status_code == 200
+
+    # 释放 artifact_a：返回释放计数，删除 Redis manifest，幂等二次调用返回 0，不影响 artifact_b。
+    release_a = await authenticated_client.delete(f"/api/preview-artifacts/{artifact_a}")
+    assert release_a.status_code == 200, release_a.text
+    assert release_a.json() == {
+        "artifact_id": artifact_a,
+        "released_binding_count": 1,
+        "artifact_deleted": True,
+    }
+    assert await RuntimeArtifactStore().get_manifest(artifact_a) is None
+    assert await RuntimeArtifactStore().get_manifest(artifact_b) is not None
+
+    release_a_again = await authenticated_client.delete(f"/api/preview-artifacts/{artifact_a}")
+    assert release_a_again.status_code == 200
+    assert release_a_again.json() == {
+        "artifact_id": artifact_a,
+        "released_binding_count": 0,
+        "artifact_deleted": False,
+    }
+
+    # artifact_b 仍然阻断删除。
+    refs_after_a = (
+        await authenticated_client.get(f"/api/workspaces/{workspace_id}/assets/{model['id']}/references")
+    ).json()
+    assert refs_after_a["active_binding_count"] == 1
+    assert refs_after_a["can_delete"] is False
+
+    # 写入一个同 key 名的 release 绑定，确认 DELETE /preview-artifacts/{key} 绝不误删 release 绑定。
+    async with get_session_factory()() as session:
+        await AssetBindingService(session).bind_owner_model3d_assets(
+            workspace_id=workspace_id,
+            owner_kind=OWNER_KIND_RELEASE,
+            owner_key="shared_key_keep",
+            asset_metadata={"release_target_model": {"render_type": "model3d", "file_hash": model["file_hash"]}},
+            expires_at=utc_now() + timedelta(minutes=30),
+        )
+        await session.commit()
+
+    release_non_preview = await authenticated_client.delete("/api/preview-artifacts/shared_key_keep")
+    assert release_non_preview.status_code == 200
+    assert release_non_preview.json()["released_binding_count"] == 0
+
+    # 清理 release 绑定并释放 artifact_b 后，资源可正常删除。
+    async with get_session_factory()() as session:
+        await AssetBindingService(session).release_owner(OWNER_KIND_RELEASE, "shared_key_keep")
+        await session.commit()
+
+    release_b = await authenticated_client.delete(f"/api/preview-artifacts/{artifact_b}")
+    assert release_b.status_code == 200
+    assert release_b.json()["released_binding_count"] == 1
+
+    assert (
+        await authenticated_client.delete(f"/api/workspaces/{workspace_id}/assets/{model['id']}")
+    ).status_code == 204

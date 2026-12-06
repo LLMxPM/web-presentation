@@ -16,6 +16,7 @@ import {
   updateWorkspaceAssetContent,
   waitForAssetRenderHintBackfillJobGroup,
 } from '@/api/assets'
+import { releasePreviewArtifact } from '@/api/preview'
 import { getErrorMessage } from '@/api/http'
 import { ASSET_UPLOAD_ACCEPT, getAcceptedAssetExtensionText, isAcceptedAssetFile } from '@/components/project/asset-manager'
 import type {
@@ -66,6 +67,9 @@ export function useAssetDetail(options: AssetDetailOptions) {
   const referenceSummary = ref<AssetReferenceSummary | null>(null)
   const referencesLoading = ref(false)
   const referencesLoadError = ref<string | null>(null)
+  const activePreviewArtifactId = ref('')
+  const previewPaused = ref(false)
+  const releasingBindingKey = ref<string | null>(null)
   const saving = ref(false)
   const replacingAsset = ref<AssetResponse | null>(null)
   const replaceFileInput = ref<HTMLInputElement | null>(null)
@@ -197,13 +201,42 @@ export function useAssetDetail(options: AssetDetailOptions) {
     syncEditForm(asset)
     referenceSummary.value = null
     referencesLoadError.value = null
+    activePreviewArtifactId.value = ''
+    previewPaused.value = false
+    releasingBindingKey.value = null
     contentDraft.value = ''
     originalContent.value = ''
     await Promise.all([loadContent(), loadReferences()])
   }
 
+  function handlePreviewArtifactChange(artifactId: string): void {
+    activePreviewArtifactId.value = artifactId
+  }
+
+  function resumeDetailPreview(): void {
+    previewPaused.value = false
+  }
+
+  async function releaseOwnPreviewArtifact(): Promise<void> {
+    const targetArtifactId = activePreviewArtifactId.value
+    previewPaused.value = true
+    activePreviewArtifactId.value = ''
+    if (!targetArtifactId) return
+    try {
+      await releasePreviewArtifact(targetArtifactId)
+    } catch {
+      // 忽略自有预览释放异常，由后续后端删除校验兜底。
+    }
+  }
+
   function closeAssetDetail(): void {
+    const targetArtifactId = activePreviewArtifactId.value
+    activePreviewArtifactId.value = ''
+    previewPaused.value = false
     detailAsset.value = null
+    if (targetArtifactId) {
+      void releasePreviewArtifact(targetArtifactId).catch(() => undefined)
+    }
   }
 
   function handleDetailDialogVisibleChange(value: boolean): void {
@@ -343,15 +376,33 @@ export function useAssetDetail(options: AssetDetailOptions) {
     if (!loaded || !referenceSummary.value) {
       return
     }
-    if (!referenceSummary.value.can_delete) {
-      const reasons = (referenceSummary.value.blocking_reasons ?? [])
+    const ownPreviewId = activePreviewArtifactId.value
+    const blockingReasons = referenceSummary.value.blocking_reasons ?? []
+    const activeBindingItems = referenceItems.value.filter(item => item.kind === 'active_binding')
+    const onlyOwnPreviewBlocking = Boolean(
+      ownPreviewId
+      && !referenceSummary.value.can_delete
+      && blockingReasons.length > 0
+      && blockingReasons.every(reason => reason.kind === 'active_binding')
+      && activeBindingItems.length > 0
+      && activeBindingItems.every(item => item.owner_kind === 'preview_artifact' && item.owner_key === ownPreviewId),
+    )
+
+    if (!referenceSummary.value.can_delete && !onlyOwnPreviewBlocking) {
+      const reasons = blockingReasons
         .map(item => item.message)
         .filter(Boolean)
       Message.error(reasons.length > 0 ? `资源无法删除：${reasons.join('、')}` : '资源仍存在引用或占用，不能删除')
       return
     }
-    const confirmed = await createConfirm(`确认删除资源「${asset.name}」吗？该操作只允许无引用归档资源。`, '删除资源')
+    const confirmText = onlyOwnPreviewBlocking
+      ? `确认释放当前预览快照并删除资源「${asset.name}」吗？该操作只允许无引用归档资源。`
+      : `确认删除资源「${asset.name}」吗？该操作只允许无引用归档资源。`
+    const confirmed = await createConfirm(confirmText, '删除资源')
     if (!confirmed) return
+    if (onlyOwnPreviewBlocking) {
+      await releaseOwnPreviewArtifact()
+    }
     try {
       await deleteWorkspaceAsset(options.workspaceId.value, asset.id)
       Message.success('资源已删除')
@@ -545,9 +596,44 @@ export function useAssetDetail(options: AssetDetailOptions) {
             ? '渲染任务'
             : item.owner_kind || '运行态任务'
       const expiryText = item.expires_at ? ` · 到期 ${formatDateTimeInAppTimezone(item.expires_at)}` : ''
-      return `${ownerKindLabel} ${item.owner_key || `#${item.id}`}${expiryText}`
+      const ownSuffix = (
+        item.owner_kind === 'preview_artifact'
+        && item.owner_key
+        && item.owner_key === activePreviewArtifactId.value
+      )
+        ? '（当前弹窗预览）'
+        : ''
+      return `${ownerKindLabel} ${item.owner_key || `#${item.id}`}${expiryText}${ownSuffix}`
     }
     return item.name || `${item.kind} #${item.id}`
+  }
+
+  function canReleaseReferenceBinding(item: AssetReferenceItem): boolean {
+    return item.kind === 'active_binding' && item.owner_kind === 'preview_artifact' && Boolean(item.owner_key)
+  }
+
+  async function releasePreviewArtifactBinding(item: AssetReferenceItem): Promise<void> {
+    if (!canReleaseReferenceBinding(item) || !item.owner_key) return
+    const artifactId = item.owner_key
+    const confirmed = await createConfirm(
+      `确认释放预览快照 ${artifactId} 的资源占用吗？释放后正在查看该快照的预览窗口将失效。`,
+      '释放预览占用',
+    )
+    if (!confirmed) return
+    releasingBindingKey.value = artifactId
+    try {
+      await releasePreviewArtifact(artifactId)
+      if (artifactId === activePreviewArtifactId.value) {
+        previewPaused.value = true
+        activePreviewArtifactId.value = ''
+      }
+      Message.success('已释放预览快照占用')
+      await loadReferences()
+    } catch (error) {
+      Message.error(getErrorMessage(error, '释放预览占用失败'))
+    } finally {
+      releasingBindingKey.value = null
+    }
   }
 
   function canOpenReference(item: AssetReferenceItem): boolean {
@@ -602,6 +688,9 @@ export function useAssetDetail(options: AssetDetailOptions) {
     referenceSummary,
     referencesLoading,
     referencesLoadError,
+    activePreviewArtifactId,
+    previewPaused,
+    releasingBindingKey,
     saving,
     replacingAsset,
     replaceFileInput,
@@ -617,6 +706,8 @@ export function useAssetDetail(options: AssetDetailOptions) {
     openAssetDetail,
     closeAssetDetail,
     handleDetailDialogVisibleChange,
+    handlePreviewArtifactChange,
+    resumeDetailPreview,
     loadContent,
     loadReferences,
     saveAssetMetadata,
@@ -634,6 +725,8 @@ export function useAssetDetail(options: AssetDetailOptions) {
     formatAssetAspectRatio,
     formatAspectRatioSource,
     formatReferenceName,
+    canReleaseReferenceBinding,
+    releasePreviewArtifactBinding,
     canOpenReference,
     goToReference,
   }

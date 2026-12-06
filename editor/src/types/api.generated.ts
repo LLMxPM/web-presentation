@@ -2238,6 +2238,12 @@ export type PreviewArtifactCreateRequest = {
   "entry_descriptor"?: (PreviewEntryDescriptor) | (null)
 }
 
+export type PreviewArtifactReleaseResponse = {
+  "artifact_id": string
+  "released_binding_count"?: number
+  "artifact_deleted"?: boolean
+}
+
 export type PreviewArtifactResponse = {
   "preview_url": string
   "artifact_id": string
@@ -2257,6 +2263,8 @@ export type PreviewArtifactResponse = {
   "asset_name"?: (string) | (null)
   "expires_at"?: (string) | (null)
   "artifact_expires_at"?: (string) | (null)
+  "missing_asset_names"?: ((string)[]) | (null)
+  "warnings"?: ((string)[]) | (null)
 }
 
 export type PreviewEntryDescriptor = {
@@ -2966,6 +2974,7 @@ export type WorkspaceComponentReferences = {
 
 export type WorkspaceComponentRestoreDraftRequest = {
   "change_note"?: (string) | (null)
+  "allow_missing_assets"?: boolean
 }
 
 export type WorkspaceComponentSourcePreviewRequest = {
@@ -3005,6 +3014,8 @@ export type WorkspaceComponentVersionContent = {
   "change_note": (string) | (null)
   "created_at": string
   "created_by": (number) | (null)
+  "missing_asset_names"?: (string)[]
+  "warnings"?: (string)[]
 }
 
 export type WorkspaceComponentVersionListItem = {

@@ -498,7 +498,7 @@ function resolveDownloadFilename(contentDisposition: unknown): string | null {
 export async function restoreComponentVersionToDraft(
   id: number,
   versionNo: number,
-  payload: { change_note?: string | null },
+  payload: { change_note?: string | null; allow_missing_assets?: boolean },
 ) {
   const { data } = await http.post<WorkspaceComponentItem>(`/components/${id}/versions/${versionNo}/restore-to-draft`, payload)
   return data

@@ -40,6 +40,10 @@ from app.schemas.release import PreviewArtifactResponse, PreviewEntryDescriptor
 from app.services.asset_binding_service import AssetBindingService
 from app.services.component_dependency_service import ComponentDependencyService
 from app.services.component_preview_options_service import ComponentPreviewOptionsService
+from app.services.component_resource_index_service import (
+    ComponentResourceIndexService,
+    build_component_version_missing_assets_warning,
+)
 from app.services.preview_service import PreviewService
 from app.services.project_artifact_builder import ProjectArtifactBuilder
 from app.services.project_config_service import ProjectConfigService
@@ -116,6 +120,17 @@ class ComponentPreviewService:
 
         component_import_path = self._build_component_import_path(component.code, component_version.version_no)
         modules_metadata, modules_data = await self._build_release_module_graph(component_version.id)
+        is_historical_version = component_version.version_no != component.current_version_no
+        missing_asset_names: list[str] = []
+        preview_warnings: list[str] = []
+        if is_historical_version:
+            missing_asset_names = await ComponentResourceIndexService(self.session).list_missing_asset_names_for_version(
+                workspace_id=component.workspace_id,
+                component_version=component_version,
+            )
+            if missing_asset_names:
+                preview_warnings = [build_component_version_missing_assets_warning(missing_asset_names, mode="preview")]
+
         config_bundle = await self._build_preview_config_bundle(
             workspace=workspace,
             preview_options=resolved_preview_options,
@@ -125,6 +140,7 @@ class ComponentPreviewService:
             component_code=component.code,
             preview_schema=component_version.preview_schema,
             modules_data=modules_data,
+            allow_missing_assets=is_historical_version,
         )
         await self._commit_metadata_backfills()
         artifact_id = f"rt_{uuid.uuid4().hex}"
@@ -205,6 +221,8 @@ class ComponentPreviewService:
             component_source="workspace_component",
             component_code=component.code,
             component_version_no=component_version.version_no,
+            missing_asset_names=missing_asset_names or None,
+            warnings=preview_warnings or None,
         )
 
     async def create_source_preview_artifact(
@@ -445,6 +463,7 @@ class ComponentPreviewService:
         component_source: str = "workspace_component",
         runtime_kit_component_name: str | None = None,
         runtime_kit_manifest_version: str | None = None,
+        allow_missing_assets: bool = False,
     ) -> dict[str, object]:
         """构建组件纯沙箱预览所需的预加载配置包。"""
 
@@ -465,6 +484,7 @@ class ComponentPreviewService:
                 workspace.id,
                 preview_options.page.theme_key,
                 explicit_asset_names=declared_font_asset_names,
+                allow_missing_explicit=allow_missing_assets,
             )
         else:
             resolved_theme_config = self._parse_yaml_object_config(
@@ -478,6 +498,7 @@ class ComponentPreviewService:
             font_bundle = await font_service.build_font_bundle_for_workspace(
                 workspace.id,
                 explicit_asset_names=declared_font_asset_names,
+                allow_missing_explicit=allow_missing_assets,
             )
         parsed_app_config = build_project_app_config_document(
             title="",
@@ -494,6 +515,7 @@ class ComponentPreviewService:
             workspace_id=workspace.id,
             modules_data=modules_data,
             extra_icon_names=[resolved_project_icon_name] if resolved_project_icon_name else None,
+            allow_missing_icons=allow_missing_assets,
         )
 
         component_preview_payload: dict[str, object] = {

@@ -101,6 +101,8 @@
       :version-content-map="versionContentMap"
       :preview-frame-url="versionPreviewFrameUrl"
       :preview-artifact-id="activeHistoryPreview?.artifact_id ?? ''"
+      :preview-missing-asset-names="activeHistoryPreview?.missing_asset_names ?? []"
+      :preview-warnings="activeHistoryPreview?.warnings ?? []"
       :previewing-version-no="previewingVersionNo"
       :loading-content-version-no="loadingContentVersionNo"
       :restoring-version-no="restoringVersionNo"
@@ -613,6 +615,9 @@ async function ensureVersionPreview(versionNo: number): Promise<PreviewArtifactR
     ...versionPreviewMap.value,
     [versionNo]: preview,
   }
+  if (preview.missing_asset_names?.length) {
+    Message.warning(preview.warnings?.[0] || `该历史版本缺失资源（${preview.missing_asset_names.join('、')}），已自动降级预览。`)
+  }
   return preview
 }
 
@@ -626,6 +631,9 @@ async function refreshVersionPreview(versionNo: number): Promise<void> {
     if (componentId !== currentComponent.value?.id) return
     versionPreviewMap.value = { ...versionPreviewMap.value, [versionNo]: preview }
     versionPreviewRefreshToken.value = Date.now()
+    if (preview.missing_asset_names?.length) {
+      Message.warning(preview.warnings?.[0] || `该历史版本缺失资源（${preview.missing_asset_names.join('、')}），已自动降级预览。`)
+    }
   } catch (error) {
     if (componentId === currentComponent.value?.id) Message.error(getErrorMessage(error, '重新生成组件发布版本预览失败。'))
   } finally {
@@ -697,21 +705,62 @@ async function restoreVersionToDraft(versionNo: number): Promise<void> {
     const restored = await restoreComponentVersionToDraft(currentComponent.value.id, versionNo, {
       change_note: `恢复 ${displayName} 到草稿`,
     })
-    draft.loadFromComponent(restored)
-    versionContentMap.value = {}
-    versionPreviewMap.value = {}
-    versionHistoryPanel.value = null
-    Message.success('已恢复到草稿，请确认后再发布新版本。')
-    emit('component-saved', restored)
-    emit('request-list-refresh')
-    activeMode.value = 'preview'
-    previewRefreshKey.value += 1
+    applyRestoredDraft(restored, '已恢复到草稿，请确认后再发布新版本。', false)
     await refreshVersionHistory()
   } catch (error) {
+    const responseData = (error as {
+      response?: {
+        data?: {
+          code?: string
+          data?: { missing_asset_names?: string[] }
+          missing_asset_names?: string[]
+        }
+      }
+    } | null)?.response?.data
+    if (responseData?.code === 'COMPONENT_VERSION_MISSING_ASSETS') {
+      const missingNames = responseData.data?.missing_asset_names ?? responseData.missing_asset_names ?? []
+      const forceConfirmed = await createConfirm(
+        `${displayName} 引用的以下资源已从工作空间删除：${missingNames.join('、') || '未知资源'}。确认继续恢复到草稿吗？恢复后请替换或补齐缺失资源后再发布。`,
+        '历史版本存在缺失资源',
+      )
+      if (!forceConfirmed) return
+      try {
+        const restored = await restoreComponentVersionToDraft(currentComponent.value.id, versionNo, {
+          change_note: `恢复 ${displayName} 到草稿`,
+          allow_missing_assets: true,
+        })
+        applyRestoredDraft(restored, '已恢复到草稿，请替换或补齐缺失资源后再发布。', true)
+        await refreshVersionHistory()
+      } catch (retryError) {
+        Message.error(getErrorMessage(retryError, '恢复组件发布版本失败'))
+      }
+      return
+    }
     Message.error(getErrorMessage(error, '恢复组件发布版本失败'))
   } finally {
     restoringVersionNo.value = null
   }
+}
+
+/** 将恢复接口返回的最新草稿写入工作台并切换至草稿预览。 */
+function applyRestoredDraft(
+  restored: WorkspaceComponentItem,
+  messageText: string,
+  warnMissingAssets: boolean,
+): void {
+  draft.loadFromComponent(restored)
+  versionContentMap.value = {}
+  versionPreviewMap.value = {}
+  versionHistoryPanel.value = null
+  if (warnMissingAssets) {
+    Message.warning(messageText)
+  } else {
+    Message.success(messageText)
+  }
+  emit('component-saved', restored)
+  emit('request-list-refresh')
+  activeMode.value = 'preview'
+  previewRefreshKey.value += 1
 }
 
 /**

@@ -30,6 +30,7 @@ from app.repositories.module_dependency_repository import (
 from app.schemas.asset import AssetDeleteBlockingReason, AssetReferenceSummary
 from app.schemas.project import normalize_project_build_extra_assets_config
 from app.services.asset_binding_service import AssetBindingService
+from app.services.component_dependency_service import ComponentDependencyService
 from app.services.component_resource_index_service import ComponentResourceIndexService
 from app.services.font_normalization import collect_declared_font_asset_names
 
@@ -536,28 +537,22 @@ class AssetReferenceService:
         font_names: set[str],
         buckets: dict[int, dict[str, list[dict[str, object]]]],
     ) -> None:
-        """收集受保护组件发布版本（含被有效页面依赖的归档组件版本）的资源与字体引用。"""
+        """收集受保护组件发布版本（活跃当前版及有效页面/活跃草稿/当前版依赖闭包）的资源与字体引用。"""
 
         asset_names = set(target_ids_by_name.keys())
         if not asset_names:
             return
 
-        archived_closure_version_ids = await self._load_effective_page_component_closure_version_ids(workspace_id)
-        visibility_filter = (
-            or_(
-                WorkspaceComponent.status == RecordStatus.ACTIVE.value,
-                WorkspaceComponentVersion.id.in_(sorted(archived_closure_version_ids)),
-            )
-            if archived_closure_version_ids
-            else (WorkspaceComponent.status == RecordStatus.ACTIVE.value)
-        )
+        protected_version_ids_set = await self._load_protected_component_version_ids(workspace_id)
+        if not protected_version_ids_set:
+            return
         protected_rows = (
             await self.session.execute(
                 select(WorkspaceComponentVersion, WorkspaceComponent)
                 .join(WorkspaceComponent, WorkspaceComponent.id == WorkspaceComponentVersion.component_id)
                 .where(WorkspaceComponent.workspace_id == workspace_id)
                 .where(WorkspaceComponent.deleted_at.is_(None))
-                .where(visibility_filter)
+                .where(WorkspaceComponentVersion.id.in_(sorted(protected_version_ids_set)))
                 .order_by(WorkspaceComponent.id.asc(), WorkspaceComponentVersion.version_no.asc())
             )
         ).all()
@@ -662,10 +657,28 @@ class AssetReferenceService:
                 }
             )
 
-    async def _load_effective_page_component_closure_version_ids(self, workspace_id: int) -> set[int]:
-        """计算有效页面当前版本通过依赖索引引用的组件发布版本递归闭包。"""
+    async def _load_protected_component_version_ids(self, workspace_id: int) -> set[int]:
+        """计算受保护的组件发布版本闭包：活跃组件当前版本 ∪ 有效页面/活跃草稿/发布版本依赖闭包。"""
 
-        direct_ids = set(
+        # 起点 1：活跃组件当前最新发布版本（未引用的历史旧版本不再自动锁死资源）。
+        active_current_ids = {
+            int(item)
+            for item in (
+                await self.session.scalars(
+                    select(WorkspaceComponentVersion.id)
+                    .join(WorkspaceComponent, WorkspaceComponent.id == WorkspaceComponentVersion.component_id)
+                    .where(WorkspaceComponent.workspace_id == workspace_id)
+                    .where(WorkspaceComponent.deleted_at.is_(None))
+                    .where(WorkspaceComponent.status == RecordStatus.ACTIVE.value)
+                    .where(WorkspaceComponent.current_version_no > 0)
+                    .where(WorkspaceComponentVersion.version_no == WorkspaceComponent.current_version_no)
+                )
+            ).all()
+            if item is not None
+        }
+
+        # 起点 2：有效页面（含归档页、排除软删项目下孤儿页）当前版本直接引用的组件版本。
+        effective_page_direct_ids = {
             int(item)
             for item in (
                 await self.session.scalars(
@@ -682,13 +695,18 @@ class AssetReferenceService:
                 )
             ).all()
             if item is not None
-        )
-        if not direct_ids:
+        }
+
+        # 起点 3：活跃组件草稿直接引用的固定组件版本（草稿依赖不落索引表，需实时提取）。
+        active_draft_direct_ids = await self._load_active_component_draft_dependency_version_ids(workspace_id)
+
+        seed_ids = active_current_ids | effective_page_direct_ids | active_draft_direct_ids
+        if not seed_ids:
             return set()
 
         dependency_repository = ModuleDependencyRepository(self.session)
-        visited: set[int] = set(direct_ids)
-        frontier: list[int] = sorted(direct_ids)
+        visited: set[int] = set(seed_ids)
+        frontier: list[int] = sorted(seed_ids)
         while frontier:
             children_by_parent = await dependency_repository.list_component_version_dependency_version_ids_bulk(frontier)
             next_frontier: list[int] = []
@@ -699,6 +717,51 @@ class AssetReferenceService:
                         next_frontier.append(child_id)
             frontier = next_frontier
         return visited
+
+    async def _load_active_component_draft_dependency_version_ids(self, workspace_id: int) -> set[int]:
+        """提取活跃组件草稿源码中静态引用的组件发布版本 ID（忽略非法语法避免阻断引用检查）。"""
+
+        draft_rows = (
+            await self.session.execute(
+                select(WorkspaceComponent.code, WorkspaceComponent.content)
+                .where(WorkspaceComponent.workspace_id == workspace_id)
+                .where(WorkspaceComponent.deleted_at.is_(None))
+                .where(WorkspaceComponent.status == RecordStatus.ACTIVE.value)
+                .where(WorkspaceComponent.content.contains("workspace-components", autoescape=True))
+            )
+        ).all()
+        if not draft_rows:
+            return set()
+
+        draft_refs: set[tuple[str, int]] = set()
+        for component_code, content in draft_rows:
+            extracted = ComponentDependencyService.extract_workspace_component_refs(
+                content or "",
+                importer_module_path=f"src/workspace-components/{component_code}/draft.vue",
+            )
+            draft_refs.update(extracted)
+        if not draft_refs:
+            return set()
+
+        target_codes = sorted({code for code, _ in draft_refs})
+        version_rows = (
+            await self.session.execute(
+                select(
+                    WorkspaceComponent.code,
+                    WorkspaceComponentVersion.version_no,
+                    WorkspaceComponentVersion.id,
+                )
+                .join(WorkspaceComponent, WorkspaceComponent.id == WorkspaceComponentVersion.component_id)
+                .where(WorkspaceComponent.workspace_id == workspace_id)
+                .where(WorkspaceComponent.deleted_at.is_(None))
+                .where(WorkspaceComponent.code.in_(target_codes))
+            )
+        ).all()
+        return {
+            int(version_id)
+            for code, version_no, version_id in version_rows
+            if (str(code), int(version_no)) in draft_refs
+        }
 
     async def _collect_project_audio_cue_references(
         self,

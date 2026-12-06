@@ -3,7 +3,10 @@
  */
 import { http } from '@/api/http'
 import type { ComponentPreviewOptions, PreviewArtifactResponse } from '@/types/api'
-import type { PreviewArtifactAccessRenewalResponse } from '@/types/api.generated'
+import type {
+  PreviewArtifactAccessRenewalResponse,
+  PreviewArtifactReleaseResponse,
+} from '@/types/api.generated'
 
 /**
  * 锁定当前配置并生成项目或单页面 preview artifact。
@@ -79,6 +82,16 @@ export async function createAssetPreviewArtifact(workspaceId: number, assetId: n
  */
 export async function renewPreviewArtifactAccess(artifactId: string) {
   const { data } = await http.post<PreviewArtifactAccessRenewalResponse>(`/preview-artifacts/${artifactId}/access`)
+  return data
+}
+
+/**
+ * 显式失效指定 preview artifact 并释放其持有的预览资源占用。
+ */
+export async function releasePreviewArtifact(artifactId: string) {
+  const { data } = await http.delete<PreviewArtifactReleaseResponse>(
+    `/preview-artifacts/${encodeURIComponent(artifactId)}`,
+  )
   return data
 }
 
