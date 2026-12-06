@@ -34,93 +34,46 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="min-w-0">
               <h2 class="text-title-sm font-semibold text-[rgb(var(--ui-text))]">资源预览</h2>
-              <p class="mt-0.5 text-xs text-[rgb(var(--ui-text-muted))]">选择资源后可执行批量操作。</p>
+              <p class="mt-0.5 text-xs text-[rgb(var(--ui-text-muted))]">{{ headerSubtitle }}</p>
             </div>
             <div class="flex min-w-0 flex-wrap items-center gap-2">
               <UiButton
+                v-if="!hasBatchSelection"
                 variant="secondary"
                 size="sm"
-                :disabled="!selectionMode && assets.length === 0"
-                :title="selectionMode ? '退出批量操作选择模式' : '进入选择模式后勾选要批量处理的资源'"
-                @click="toggleSelectionMode"
+                :disabled="assets.length === 0"
+                title="全选当前页资源并进入批量操作"
+                @click="toggleCurrentPageSelection"
               >
                 <ListChecks class="h-3.5 w-3.5" />
-                {{ selectionMode ? '退出选择' : '批量操作' }}
+                全选本页
               </UiButton>
               <UiIconButton label="刷新资源" size="sm" @click="refreshAssets"><RefreshCw /></UiIconButton>
             </div>
           </div>
         </template>
 
-        <SelectionToolbar
-          v-if="selectionMode"
-          class="mb-3 shrink-0"
-          :count="selectedCount"
-          label="资源批量操作"
-          @clear="clearBatchSelection"
-        >
-          <UiButton
-            variant="ghost"
-            size="sm"
-            :disabled="assets.length === 0"
-            @click="toggleCurrentPageSelection()"
-          >
-            {{ allCurrentPageSelected ? '取消全选' : '全选' }}
-          </UiButton>
-          <UiButton
-            v-if="activeView === 'active'"
-            variant="secondary"
-            size="sm"
-            :disabled="!hasBackfillableBatchSelection || batchOperating || backfillRunning"
-            :title="hasBackfillableBatchSelection ? '重新计算选中资源比例' : '选中资源中没有可计算比例的资源'"
-            @click="openSelectedBackfillDialog"
-          >
-            <Ruler class="h-3.5 w-3.5" />
-            {{ backfillRunning ? '计算中' : '重算比例' }}
-          </UiButton>
-          <UiButton
-            variant="ghost"
-            size="sm"
-            :disabled="!hasBatchSelection || batchOperating"
-            @click="exportSelectedAssets"
-          >
-            <Download class="h-3.5 w-3.5" />
-            {{ batchExporting ? '导出中' : '导出' }}
-          </UiButton>
-          <UiButton
-            v-if="activeView === 'active'"
-            variant="ghost"
-            size="sm"
-            :disabled="!hasBatchSelection || batchOperating"
-            @click="archiveSelectedAssets"
-          >
-            <Archive class="h-3.5 w-3.5" />
-            归档
-          </UiButton>
-          <UiButton
-            v-if="activeView === 'archived'"
-            variant="ghost"
-            size="sm"
-            :disabled="!hasBatchSelection || batchOperating"
-            @click="restoreSelectedAssets"
-          >
-            <RotateCcw class="h-3.5 w-3.5" />
-            恢复
-          </UiButton>
-          <UiButton
-            v-if="activeView !== 'active'"
-            variant="danger"
-            size="sm"
-            :disabled="!hasBatchSelection || batchOperating"
-            @click="deleteSelectedAssets"
-          >
-            <Trash2 class="h-3.5 w-3.5" />
-            删除
-          </UiButton>
-          <UiButton variant="ghost" size="xs" class="ml-auto" @click="exitSelectionMode">
-            退出
-          </UiButton>
-        </SelectionToolbar>
+        <template v-if="hasBatchSelection || Boolean(lastBatchFailures)" #toolbar>
+          <AssetBatchToolbar
+            :selected-count="selectedCount"
+            :current-page-count="assets.length"
+            :all-current-page-selected="allCurrentPageSelected"
+            :active-view="activeView"
+            :backfillable-count="selectedBackfillableAssets.length"
+            :batch-operating="batchOperating"
+            :batch-exporting="batchExporting"
+            :backfill-running="backfillRunning"
+            :last-batch-failures="lastBatchFailures"
+            @toggle-current-page="toggleCurrentPageSelection"
+            @export="exportSelectedAssets"
+            @open-backfill="openSelectedBackfillDialog"
+            @archive="archiveSelectedAssets"
+            @restore="restoreSelectedAssets"
+            @delete="deleteSelectedAssets"
+            @clear="clearBatchSelection"
+            @dismiss-failures="dismissBatchFailures"
+          />
+        </template>
 
         <DataState
           :state="assetDataState"
@@ -128,74 +81,19 @@
           :description="assetDataState === 'empty' ? '调整筛选条件，或上传第一项资源。' : undefined"
           @retry="refreshAssets"
         >
-          <div class="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-3">
-            <article
+          <div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,260px),1fr))] gap-3">
+            <AssetGridCard
               v-for="asset in assets"
               :key="asset.id"
-              class="group cursor-pointer overflow-hidden rounded-lg border bg-surface transition-all hover:-translate-y-0.5 hover:border-accent-border hover:shadow-md"
-              :class="resolveAssetCardClass(asset)"
-              @click="handleAssetCardClick(asset)"
-            >
-              <div class="relative aspect-[16/10] bg-canvas">
-                <label
-                  v-if="selectionMode"
-                  class="absolute left-2 top-2 z-10 inline-flex h-7 w-7 items-center justify-center rounded-md border border-surface/80 bg-surface/95 shadow-sm"
-                  @click.stop
-                >
-                  <UiCheckbox
-                    :model-value="isAssetSelected(asset.id)"
-                    :aria-label="`选择资源 ${asset.name}`"
-                    @update:model-value="toggleAssetSelection(asset.id)"
-                  />
-                </label>
-                <img
-                  v-if="isImage(asset.original_name) && asset.url"
-                  :src="asset.url"
-                  class="h-full w-full object-contain"
-                  :class="asset.asset_type === 'icon' ? 'p-8' : 'p-2.5'"
-                  loading="lazy"
-                />
-                <PenTool v-else-if="asset.asset_type === 'drawio'" class="absolute left-1/2 top-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 text-warning" />
-                <Workflow v-else-if="asset.asset_type === 'mermaid'" class="absolute left-1/2 top-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 text-cyan-500" />
-                <BarChart3 v-else-if="asset.asset_type === 'chart'" class="absolute left-1/2 top-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 text-success" />
-                <Sigma v-else-if="asset.asset_type === 'formula'" class="absolute left-1/2 top-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 text-ai" />
-                <Video v-else-if="asset.asset_type === 'video'" class="absolute left-1/2 top-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 text-danger" />
-                <Music v-else-if="asset.asset_type === 'audio'" class="absolute left-1/2 top-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 text-accent" />
-                <Box v-else-if="asset.asset_type === 'model3d'" class="absolute left-1/2 top-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 text-ai-strong" />
-                <FileText v-else class="absolute left-1/2 top-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 text-text-disabled" />
-
-                <div class="absolute inset-0 flex items-center justify-center gap-2 bg-overlay/0 opacity-0 transition-all group-hover:bg-overlay/20 group-hover:opacity-100">
-                  <UiIconButton
-                    label="打开详情"
-                    size="sm"
-                    variant="secondary"
-                    class="rounded-full shadow-sm"
-                    @click.stop="openAssetDetail(asset)"
-                  >
-                    <ZoomIn class="h-3.5 w-3.5" />
-                  </UiIconButton>
-                  <UiIconButton
-                    label="复制资源 name"
-                    size="sm"
-                    variant="secondary"
-                    class="rounded-full shadow-sm"
-                    @click.stop="copyAssetName(asset)"
-                  >
-                    <Copy class="h-3.5 w-3.5" />
-                  </UiIconButton>
-                </div>
-              </div>
-              <div class="space-y-1.5 p-2.5">
-                <div class="flex items-center justify-between gap-2">
-                  <h3 class="truncate text-[13px] font-bold text-text">{{ asset.name }}</h3>
-                  <span class="shrink-0 rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-black uppercase text-text-muted">{{ asset.asset_type }}</span>
-                </div>
-                <div class="flex items-center justify-between gap-2 text-[10px] font-bold text-text-disabled">
-                  <span class="truncate font-mono">{{ asset.original_name }}</span>
-                  <span class="shrink-0">{{ resolveAssetStatusBadgeText(asset) }}</span>
-                </div>
-              </div>
-            </article>
+              :asset="asset"
+              :selected="isAssetSelected(asset.id)"
+              :batch-selecting="hasBatchSelection"
+              :detail-open="detailAsset?.id === asset.id"
+              :status-badge-text="resolveAssetStatusBadgeText(asset)"
+              @toggle-select="(targetAsset, shiftKey) => toggleAssetSelection(targetAsset.id, { shiftKey })"
+              @open-detail="openAssetDetail"
+              @copy-name="copyAssetName"
+            />
           </div>
         </DataState>
 
@@ -411,26 +309,12 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useQuery } from '@tanstack/vue-query'
 import {
-  Archive,
-  BarChart3,
-  Box,
-  Copy,
-  Download,
   FilePlus2,
-  FileText,
   Image,
   ListChecks,
-  Music,
-  PenTool,
   RefreshCw,
-  RotateCcw,
   Ruler,
-  Sigma,
-  Trash2,
   Upload,
-  Video,
-  Workflow,
-  ZoomIn,
 } from '@lucide/vue'
 
 import {
@@ -445,7 +329,6 @@ import { getWorkspace } from '@/api/catalog'
 import { getErrorCode, getErrorMessage } from '@/api/http'
 import DataState from '@/components/patterns/DataState.vue'
 import PageHeader from '@/components/patterns/PageHeader.vue'
-import SelectionToolbar from '@/components/patterns/SelectionToolbar.vue'
 import ToolPanel from '@/components/patterns/ToolPanel.vue'
 import { ASSET_UPLOAD_ACCEPT } from '@/components/project/asset-manager'
 import type { AgentMutationRefreshEvent } from '@/components/agent/agent-mutation-refresh'
@@ -453,8 +336,10 @@ import { UiButton, UiCheckbox, UiDialog, UiIconButton, UiInput, UiRadioGroup, Ui
 import PaginationControl from '@/components/ui/PaginationControl.vue'
 import type { AssetRenderHintBackfillJobGroup, AssetRenderHintBackfillMode, AssetResponse, AssetType } from '@/types/api'
 import { createConfirm, Message } from '@/utils/message'
+import AssetBatchToolbar from '@/views/assets/AssetBatchToolbar.vue'
 import AssetDetailDialog from '@/views/assets/AssetDetailDialog.vue'
 import AssetFilterSidebar from '@/views/assets/AssetFilterSidebar.vue'
+import AssetGridCard from '@/views/assets/AssetGridCard.vue'
 import { useAssetBatchSelection } from '@/views/assets/useAssetBatchSelection'
 import { useAssetDetail } from '@/views/assets/useAssetDetail'
 import { useAssetListFilters } from '@/views/assets/useAssetListFilters'
@@ -524,20 +409,18 @@ watch(replaceFileInput, (el) => {
 }, { immediate: true })
 
 const {
-  selectionMode,
+  lastBatchFailures,
   batchOperating,
   batchExporting,
   selectedCount,
   hasBatchSelection,
   allCurrentPageSelected,
   selectedBackfillableAssets,
-  hasBackfillableBatchSelection,
   isAssetSelected,
   toggleAssetSelection,
   toggleCurrentPageSelection,
   clearBatchSelection,
-  toggleSelectionMode,
-  exitSelectionMode,
+  dismissBatchFailures,
   pruneBatchSelection,
   archiveSelectedAssets,
   restoreSelectedAssets,
@@ -547,8 +430,8 @@ const {
   workspaceId,
   activeView,
   assets,
-  onAfterBatch: async (assetIds) => {
-    detail.closeDetailIfSelected(assetIds)
+  onAfterBatch: async (succeededAssetIds) => {
+    detail.closeDetailIfSelected(succeededAssetIds)
     await refreshAssetsWithPageFallback()
   },
 })
@@ -594,6 +477,15 @@ const workspaceTitle = computed(() => {
   const workspaceName = workspaceQuery.data.value?.name
   return workspaceName ? `${workspaceName} · 资源库` : '资源库'
 })
+const headerSubtitle = computed(() => {
+  if (hasBatchSelection.value) {
+    return '点击卡片切换勾选，按住 Shift 连选，按 Esc 取消选择。'
+  }
+  if (total.value > 0) {
+    return `共 ${total.value} 项资源，悬停卡片左上角可多选批量处理。`
+  }
+  return '上传、导入或新建工作空间资源。'
+})
 const activeUploadAccept = computed(() => ASSET_UPLOAD_ACCEPT[uploadForm.asset_type])
 const hasBackfillTypeSelection = computed(() => (
   backfillForm.image
@@ -636,8 +528,9 @@ watch(
   { immediate: true },
 )
 
-watch([activeView, assetTypeFilter, activeTag, searchKeyword, sortValue, page, pageSize], () => {
+watch([workspaceId, activeView, assetTypeFilter, activeTag, searchKeyword, sortValue, page, pageSize], () => {
   clearBatchSelection()
+  dismissBatchFailures()
 })
 
 watch([workspaceId, activeView, assetTypeFilter], ([id]) => {
@@ -699,15 +592,17 @@ function syncSelectionAfterListLoad(): void {
 }
 
 /**
- * 卡片点击：选择模式下切换勾选，否则打开资源详情。
- * @param asset 当前资源
+ * 监听 Esc 快捷键清空当前多选；弹窗打开或焦点在输入控件内时不拦截。
  */
-function handleAssetCardClick(asset: AssetResponse): void {
-  if (selectionMode.value) {
-    toggleAssetSelection(asset.id)
+function handleGlobalKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'Escape' || !hasBatchSelection.value) return
+  if (uploadMode.value || createMode.value || backfillDialogVisible.value || Boolean(detailAsset.value)) return
+  if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return
+  const target = event.target
+  if (target instanceof HTMLElement && (target.matches('input, textarea, select, [contenteditable="true"]') || target.isContentEditable)) {
     return
   }
-  void openAssetDetail(asset)
+  clearBatchSelection()
 }
 
 
@@ -1019,16 +914,6 @@ async function copyAssetName(asset: AssetResponse): Promise<void> {
   }
 }
 
-function resolveAssetCardClass(asset: AssetResponse): string {
-  if (selectionMode.value && isAssetSelected(asset.id)) {
-    return 'border-accent-ring bg-surface-selected/40'
-  }
-  if (selectedAsset.value?.id === asset.id) {
-    return 'border-accent-border ring-1 ring-accent-ring'
-  }
-  return 'border-border'
-}
-
 function formatBackfillJobStatus(status: string): string {
   if (status === 'pending') return '等待中'
   if (status === 'running') return '计算中'
@@ -1036,10 +921,6 @@ function formatBackfillJobStatus(status: string): string {
   if (status === 'skipped') return '已跳过'
   if (status === 'failed') return '失败'
   return status || '-'
-}
-
-function isImage(name: string): boolean {
-  return /\.(jpeg|jpg|png|gif|webp|svg)$/i.test(name)
 }
 
 function handlePageChange(nextPage: number): void {
@@ -1081,10 +962,12 @@ function defaultCreateTemplate(type: AssetType): { originalName: string; content
 
 onMounted(() => {
   window.addEventListener('agent:asset-updated', handleGlobalAgentAssetUpdated)
+  window.addEventListener('keydown', handleGlobalKeydown, true)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('agent:asset-updated', handleGlobalAgentAssetUpdated)
+  window.removeEventListener('keydown', handleGlobalKeydown, true)
 })
 </script>
 

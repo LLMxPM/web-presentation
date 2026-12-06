@@ -13,10 +13,11 @@
       type="button"
       variant="ghost"
       size="xs"
+      :title="clearTitle"
       class="ml-auto px-0 text-xs text-[rgb(var(--ui-text-secondary))] underline-offset-2 hover:text-[rgb(var(--ui-text))] hover:underline"
       @click="emit('clear')"
     >
-      清除选择
+      {{ clearLabel }}
     </UiButton>
   </div>
 </template>
@@ -37,9 +38,15 @@ withDefaults(defineProps<{
   clearable?: boolean
   /** 工具栏的辅助技术名称。 */
   label?: string
+  /** 清除按钮展示文案。 */
+  clearLabel?: string
+  /** 清除按钮悬停提示。 */
+  clearTitle?: string
 }>(), {
   visible: true,
   clearable: true,
   label: '批量操作',
+  clearLabel: '清除选择',
+  clearTitle: undefined,
 })
 </script>

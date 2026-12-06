@@ -433,12 +433,10 @@ describe('AssetsView', () => {
     await waitFor(() => {
       expect(screen.getByText('formula_ratio')).toBeInTheDocument()
     })
-    // 未进入选择模式时不展示复选框与批量工具条
-    expect(screen.queryByText('重新计算比例')).toBeNull()
-    expect(screen.queryByLabelText('选择资源 formula_ratio')).toBeNull()
-    await fireEvent.click(screen.getByText('批量操作'))
+    // 初始无选中时不展示批量工具条，但卡片复选框已就绪（悬停即选）
+    expect(screen.queryByRole('toolbar', { name: '资源批量操作' })).toBeNull()
     await fireEvent.click(screen.getByLabelText('选择资源 formula_ratio'))
-    await fireEvent.click(screen.getByText('重算比例'))
+    await fireEvent.click(screen.getByRole('button', { name: /重算比例/ }))
 
     expect(screen.getByText('重新计算选中资源比例')).toBeInTheDocument()
     expect(screen.getByText('预览结果')).toBeInTheDocument()
@@ -472,9 +470,8 @@ describe('AssetsView', () => {
     await waitFor(() => {
       expect(screen.getByText('poster_image')).toBeInTheDocument()
     })
-    await fireEvent.click(screen.getByText('批量操作'))
     await fireEvent.click(screen.getByLabelText('选择资源 poster_image'))
-    await fireEvent.click(screen.getByText('重算比例'))
+    await fireEvent.click(screen.getByRole('button', { name: /重算比例/ }))
     await fireEvent.click(screen.getByText('开始预览'))
 
     await waitFor(() => {
@@ -558,9 +555,8 @@ describe('AssetsView', () => {
     await waitFor(() => {
       expect(screen.getByText('formula_ratio')).toBeInTheDocument()
     })
-    await fireEvent.click(screen.getByText('批量操作'))
     await fireEvent.click(screen.getByLabelText('选择资源 formula_ratio'))
-    await fireEvent.click(screen.getByText('重算比例'))
+    await fireEvent.click(screen.getByRole('button', { name: /重算比例/ }))
     await fireEvent.click(screen.getByText('开始预览'))
 
     await waitFor(() => {
@@ -644,12 +640,16 @@ describe('AssetsView', () => {
     await waitFor(() => {
       expect(screen.getAllByText('hero_illustration').length).toBeGreaterThan(0)
     })
-    await fireEvent.click(screen.getByText('批量操作'))
     await fireEvent.click(screen.getByLabelText('选择资源 hero_illustration'))
     await fireEvent.click(screen.getByLabelText('选择资源 bitmap_photo'))
     await fireEvent.click(screen.getByText('归档'))
 
     await waitFor(() => {
+      expect(createConfirmMock).toHaveBeenCalledWith(
+        expect.stringContaining('确认归档选中的 2 个资源吗'),
+        '批量归档资源',
+        expect.objectContaining({ dangerous: true }),
+      )
       expect(batchArchiveWorkspaceAssetsMock).toHaveBeenCalledWith(7, [1, 2])
     })
   })
@@ -660,7 +660,6 @@ describe('AssetsView', () => {
     await waitFor(() => {
       expect(screen.getAllByText('hero_illustration').length).toBeGreaterThan(0)
     })
-    await fireEvent.click(screen.getByText('批量操作'))
     await fireEvent.click(screen.getByLabelText('选择资源 hero_illustration'))
     await fireEvent.click(screen.getByLabelText('选择资源 bitmap_photo'))
     await fireEvent.click(screen.getByText('导出'))
@@ -721,7 +720,6 @@ describe('AssetsView', () => {
     await waitFor(() => {
       expect(screen.getByText('archived_restore_cover')).toBeInTheDocument()
     })
-    await fireEvent.click(screen.getByText('批量操作'))
     await fireEvent.click(screen.getByLabelText('选择资源 archived_restore_cover'))
     await fireEvent.click(screen.getByText('恢复'))
 
@@ -762,13 +760,197 @@ describe('AssetsView', () => {
     await waitFor(() => {
       expect(screen.getByText('archived_cover')).toBeInTheDocument()
     })
-    await fireEvent.click(screen.getByText('批量操作'))
     await fireEvent.click(screen.getByLabelText('选择资源 archived_cover'))
     await fireEvent.click(screen.getByText('删除'))
 
     await waitFor(() => {
+      expect(createConfirmMock).toHaveBeenCalledWith(
+        expect.stringContaining('确认删除选中的 1 个资源吗'),
+        '批量删除资源',
+        expect.objectContaining({ dangerous: true }),
+      )
       expect(batchDeleteWorkspaceAssetsMock).toHaveBeenCalledWith(7, [4])
     })
+  })
+
+  it('勾选首项后出现固定工具条，取消选择和 Esc 可退出，弹窗打开时 Esc 不误清选区', async () => {
+    renderAssetsView()
+
+    await waitFor(() => {
+      expect(screen.getByText('hero_illustration')).toBeInTheDocument()
+    })
+
+    expect(screen.queryByRole('toolbar', { name: '资源批量操作' })).toBeNull()
+    expect(screen.getByRole('button', { name: '全选本页' })).toBeInTheDocument()
+
+    await fireEvent.click(screen.getByLabelText('选择资源 hero_illustration'))
+    expect(screen.getByRole('toolbar', { name: '资源批量操作' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '全选本页' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '退出选择' })).toBeNull()
+    expect(screen.getByRole('button', { name: '全选本页 (2)' })).toBeInTheDocument()
+
+    // 打开详情弹窗后按 Esc 不应清空已选资源
+    await fireEvent.click(screen.getAllByRole('button', { name: '打开详情' })[0])
+    await waitFor(() => {
+      expect(screen.getByText('资源预览：hero_illustration')).toBeInTheDocument()
+    })
+    await fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.getByRole('toolbar', { name: '资源批量操作' })).toBeInTheDocument()
+
+    // 确保详情弹窗关闭后再按 Esc 退出多选
+    const closeDetailBtn = screen.queryByRole('button', { name: '关闭资源详情' })
+    if (closeDetailBtn) {
+      await fireEvent.click(closeDetailBtn)
+    }
+    await waitFor(() => {
+      expect(screen.queryByText('资源预览：hero_illustration')).toBeNull()
+    })
+    await fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('toolbar', { name: '资源批量操作' })).toBeNull()
+
+    // 再次勾选并点击「取消选择」退出
+    await fireEvent.click(screen.getByLabelText('选择资源 bitmap_photo'))
+    expect(screen.getByRole('toolbar', { name: '资源批量操作' })).toBeInTheDocument()
+    await fireEvent.click(screen.getByRole('button', { name: '取消选择' }))
+    expect(screen.queryByRole('toolbar', { name: '资源批量操作' })).toBeNull()
+  })
+
+  it('点击头部全选本页可一键进入多选态并切换全选', async () => {
+    renderAssetsView()
+
+    await waitFor(() => {
+      expect(screen.getByText('hero_illustration')).toBeInTheDocument()
+    })
+
+    await fireEvent.click(screen.getByRole('button', { name: '全选本页' }))
+    expect(screen.getByText('已选择 2 项')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '取消本页全选' })).toBeInTheDocument()
+
+    await fireEvent.click(screen.getByRole('button', { name: '取消本页全选' }))
+    expect(screen.queryByRole('toolbar', { name: '资源批量操作' })).toBeNull()
+  })
+
+  it('多选态下支持点击卡片主体切换勾选以及 Shift 区间连选', async () => {
+    listWorkspaceAssetsMock.mockResolvedValue({
+      items: [
+        createImageAsset({ id: 1, name: 'asset_1', original_name: 'a1.svg' }),
+        createImageAsset({ id: 2, name: 'asset_2', original_name: 'a2.svg' }),
+        createImageAsset({ id: 3, name: 'asset_3', original_name: 'a3.svg' }),
+      ],
+      total: 3,
+      page: 1,
+      page_size: 24,
+    })
+
+    renderAssetsView()
+
+    await waitFor(() => {
+      expect(screen.getByText('asset_1')).toBeInTheDocument()
+    })
+
+    await fireEvent.click(screen.getByLabelText('选择资源 asset_1'))
+    expect(screen.getByText('已选择 1 项')).toBeInTheDocument()
+
+    // Shift + 点击第 3 项卡片主体，应连选 1、2、3
+    await fireEvent.click(screen.getByText('asset_3'), { shiftKey: true })
+    expect(screen.getByText('已选择 3 项')).toBeInTheDocument()
+
+    // 多选态下普通点击第 2 项卡片主体应取消第 2 项勾选，而非打开详情
+    await fireEvent.click(screen.getByText('asset_2'))
+    expect(screen.getByText('已选择 2 项')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('纯 icon 勾选时重算比例禁用；包含可重算资源时显示计数', async () => {
+    listWorkspaceAssetsMock.mockResolvedValue({
+      items: [
+        createImageAsset({ id: 1, name: 'pure_icon', original_name: 'pure_icon.svg', asset_type: 'icon', render_type: 'icon' }),
+        createImageAsset({ id: 2, name: 'diagram_one', original_name: 'diagram.drawio', asset_type: 'drawio', render_type: 'drawio' }),
+      ],
+      total: 2,
+      page: 1,
+      page_size: 24,
+    })
+
+    renderAssetsView()
+
+    await waitFor(() => {
+      expect(screen.getByText('pure_icon')).toBeInTheDocument()
+    })
+
+    await fireEvent.click(screen.getByLabelText('选择资源 pure_icon'))
+    const disabledBackfillBtn = screen.getByRole('button', { name: '重算比例' })
+    expect(disabledBackfillBtn).toBeDisabled()
+
+    await fireEvent.click(screen.getByLabelText('选择资源 diagram_one'))
+    const activeBackfillBtn = screen.getByRole('button', { name: '重算比例 (1)' })
+    expect(activeBackfillBtn).not.toBeDisabled()
+  })
+
+  it('批量操作部分失败时仅保留当前页失败项选择并可查看与关闭完整失败明细', async () => {
+    batchArchiveWorkspaceAssetsMock.mockResolvedValue({
+      requested_count: 2,
+      succeeded_count: 1,
+      failed_count: 1,
+      asset_ids: [1, 2],
+      failures: [
+        { asset_id: 2, code: 'ASSET_REFERENCED', detail: '仍被首页引用，无法直接归档' },
+      ],
+    })
+    listWorkspaceAssetsMock
+      .mockResolvedValueOnce({
+        items: [
+          createImageAsset({ id: 1, name: 'hero_illustration' }),
+          createImageAsset({ id: 2, name: 'bitmap_photo', original_name: 'bitmap_photo.png', content_type: 'image/png' }),
+        ],
+        total: 2,
+        page: 1,
+        page_size: 24,
+      })
+      .mockResolvedValueOnce({
+        items: [
+          createImageAsset({ id: 2, name: 'bitmap_photo', original_name: 'bitmap_photo.png', content_type: 'image/png' }),
+        ],
+        total: 1,
+        page: 1,
+        page_size: 24,
+      })
+
+    renderAssetsView()
+
+    await waitFor(() => {
+      expect(screen.getByText('hero_illustration')).toBeInTheDocument()
+    })
+
+    await fireEvent.click(screen.getByLabelText('选择资源 hero_illustration'))
+    await fireEvent.click(screen.getByLabelText('选择资源 bitmap_photo'))
+    await fireEvent.click(screen.getByRole('button', { name: '归档' }))
+
+    await waitFor(() => {
+      expect(screen.getByText(/批量归档部分失败：成功 1 项，失败 1 项/)).toBeInTheDocument()
+    })
+    expect(screen.getByText('bitmap_photo：')).toBeInTheDocument()
+    expect(screen.getByText('仍被首页引用，无法直接归档')).toBeInTheDocument()
+    expect(screen.getByText('已选择 1 项')).toBeInTheDocument()
+    expect(screen.getByLabelText('选择资源 bitmap_photo')).toHaveAttribute('data-state', 'checked')
+
+    await fireEvent.click(screen.getByRole('button', { name: '关闭失败明细' }))
+    expect(screen.queryByText(/批量归档部分失败/)).toBeNull()
+  })
+
+  it('未打开详情时不显示首卡单选高亮，多选态下不渲染居中双按钮蒙层', async () => {
+    const { container } = renderAssetsView()
+
+    await waitFor(() => {
+      expect(screen.getByText('hero_illustration')).toBeInTheDocument()
+    })
+
+    const firstCard = container.querySelector('article')!
+    expect(firstCard.className).not.toContain('ring-1')
+    expect(screen.getAllByRole('button', { name: '复制资源 name' })).toHaveLength(2)
+
+    await fireEvent.click(screen.getByLabelText('选择资源 hero_illustration'))
+    expect(screen.queryByRole('button', { name: '复制资源 name' })).toBeNull()
   })
 })
 
