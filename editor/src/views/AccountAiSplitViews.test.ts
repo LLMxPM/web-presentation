@@ -289,15 +289,13 @@ describe('个人设置拆分后一级视图测试', () => {
       expect(screen.getByText('deepseek-chat')).toBeTruthy()
     })
 
-    const domainSelect = (Array.from(document.querySelectorAll('select')) as HTMLSelectElement[])
-      .find(el => Array.from(el.options).some(option => option.textContent === '全部类型'))
-    expect(domainSelect).toBeTruthy()
-    await fireEvent.update(domainSelect!, 'image')
+    const connectionSection = screen.getByText('连接与模型').closest('section')!
+    await fireEvent.click(within(connectionSection).getByRole('radio', { name: '生图' }))
     await waitFor(() => {
       expect(screen.getByText('没有匹配的连接或模型，请调整搜索条件。')).toBeTruthy()
     })
 
-    await fireEvent.update(domainSelect!, 'chat')
+    await fireEvent.click(within(connectionSection).getByRole('radio', { name: '聊天' }))
     await waitFor(() => {
       expect(screen.getByText('DeepSeek 官方')).toBeTruthy()
       expect(screen.getByText('deepseek-chat')).toBeTruthy()
@@ -320,7 +318,7 @@ describe('个人设置拆分后一级视图测试', () => {
       expect(screen.getByText('deepseek-chat')).toBeTruthy()
     })
 
-    const modelRow = screen.getByText('deepseek-chat').closest('tr')!
+    const modelRow = screen.getByText('deepseek-chat').closest('li')!
     await fireEvent.click(within(modelRow).getByRole('button', { name: '编辑' }))
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: '编辑模型' })).toBeTruthy()

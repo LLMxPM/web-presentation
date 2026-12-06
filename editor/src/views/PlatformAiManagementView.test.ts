@@ -440,7 +440,7 @@ describe('PlatformAiManagementView', () => {
       expect(screen.queryByRole('heading', { name: '新建全局模型' })).toBeNull()
     })
 
-    const modelRow = screen.getByText('claude-3-5-sonnet').closest('tr')!
+    const modelRow = screen.getByText('claude-3-5-sonnet').closest('li')!
     await fireEvent.click(within(modelRow).getByRole('button', { name: '编辑' }))
     expect(screen.getByRole('heading', { name: '编辑全局模型' })).toBeTruthy()
     await fireEvent.click(screen.getByRole('button', { name: '取消' }))

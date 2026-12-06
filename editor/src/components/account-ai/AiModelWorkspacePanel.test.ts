@@ -410,7 +410,8 @@ describe('AiModelWorkspacePanel', () => {
 
     renderPanel('personal')
     await waitFor(() => expect(screen.getByText('我的 OpenAI')).toBeTruthy())
-    expect(screen.getByText('跟随默认')).toBeTruthy()
+    expect(screen.getByText('https://api.openai.com/v1')).toBeTruthy()
+    expect(screen.queryByText('自定义地址')).toBeNull()
 
     // 1. 向导默认跟随目录默认，不传递 base_url
     await fireEvent.click(screen.getByRole('button', { name: '添加连接' }))

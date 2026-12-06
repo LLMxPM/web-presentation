@@ -74,6 +74,34 @@ export function formatTokenCompact(tokens: number | null | undefined): string {
   return String(tokens)
 }
 
+/** 生成聊天模型精简能力文本列表，供列表副行点分隔展示。 */
+export function getChatCapabilityLabels(model: ChatModelConfigItem): string[] {
+  const labels: string[] = []
+  const capability = model.capability ?? {}
+  if (capability.supports_tool_call) labels.push('Tool Call')
+  if (capability.supports_image_input) labels.push('图片输入')
+  if (model.reasoning_choices?.supported) labels.push('支持推理')
+  const inputText = formatTokenCompact(model.effective_budget?.input_tokens)
+  if (inputText !== '—') {
+    labels.push(`输入 ${inputText}`)
+  }
+  return labels
+}
+
+/** 生成图片模型精简能力文本列表，无额外特征时返回空数组。 */
+export function getImageCapabilityLabels(model: ImageModelConfigItem): string[] {
+  const labels: string[] = []
+  const capability = model.capability as Record<string, unknown> | undefined
+  if (Array.isArray(capability?.operations) && capability.operations.includes('edit')) {
+    labels.push('支持编辑')
+  }
+  if (capability?.supports_mask) labels.push('支持蒙版')
+  if (typeof capability?.max_reference_images === 'number' && capability.max_reference_images > 0) {
+    labels.push(`最多 ${capability.max_reference_images} 张参考图`)
+  }
+  return labels
+}
+
 /** 生成聊天模型行展示的能力摘要标签。 */
 export function getChatCapabilityBadges(model: ChatModelConfigItem): Array<{ label: string; tone: 'accent' | 'success' | 'info' | 'neutral' }> {
   const badges: Array<{ label: string; tone: 'accent' | 'success' | 'info' | 'neutral' }> = []
