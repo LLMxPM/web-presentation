@@ -7,33 +7,26 @@ import hashlib
 import json
 import re
 import xml.etree.ElementTree as ET
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
 import yaml
 from fastapi import UploadFile
-from sqlalchemy import String, func, or_, select, update
+from sqlalchemy import String, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import AppException
 from app.core.time_utils import format_in_app_timezone, utc_now
+from app.db.tx import acquire_row_write_lock, commit_end_read
 from app.models.ai_agent_attachment import AiAgentImageAttachment
 from app.models.asset import WorkspaceAsset
 from app.models.enums import AssetType, RecordStatus
 from app.models.font import WorkspaceFontConfig
-from app.models.page import Page
-from app.models.page_component_resource import PageVersionComponentResource
-from app.models.page_version import PageVersion
 from app.models.project_audio_cue import ProjectAudioCueBinding
 from app.models.workspace import Project
-from app.models.workspace_component import WorkspaceComponent
-from app.models.workspace_component_version import WorkspaceComponentVersion
 from app.models.workspace_theme import WorkspaceTheme
-from app.repositories.component_resource_index_repository import (
-    ComponentResourceIndexRepository,
-)
 from app.schemas.asset import (
     AssetReferenceSummary,
     resolve_asset_content_editable,
@@ -44,12 +37,13 @@ from app.schemas.audio import (
     AUDIO_ALLOWED_EXTENSIONS,
 )
 from app.services.asset_binding_service import AssetBindingService
+from app.services.asset_reference_service import AssetReferenceService
 from app.services.asset_render_metadata_service import (
     AspectRatioSource,
     AssetRenderMetadataService,
 )
 from app.services.asset_storage_drivers import BaseStorageDriver, get_driver
-from app.services.component_resource_index_service import ComponentResourceIndexService
+from app.services.font_reference_guard import list_last_referenced_font_face_ids_readonly
 from app.services.icon_analysis_service import IconAnalysisService
 from app.services.model3d_acceptance_policy import (
     ASSET_ERROR_OVERWRITE_REQUIRES_REPLACE,
@@ -698,11 +692,14 @@ class AssetService:
         return self._build_batch_operation_payload(succeeded_ids, failures)
 
     async def batch_delete_assets(self, workspace_id: int, asset_ids: list[int]) -> dict[str, object]:
-        """批量删除 archived 或历史资源，逐项返回成功 ID 与失败原因。"""
+        """批量删除 archived 或历史资源：批量预检快拒，通过项在独立写锁事务内复核后删除。"""
 
         succeeded_ids: list[int] = []
         failures: list[dict[str, object]] = []
         normalized_ids = self._normalize_batch_asset_ids(asset_ids)
+        if not normalized_ids:
+            return self._build_batch_operation_payload(succeeded_ids, failures)
+
         selected_assets = list(
             (
                 await self.session.execute(
@@ -714,17 +711,105 @@ class AssetService:
             .scalars()
             .all()
         )
-        history_ids = {item.id for item in selected_assets if item.source_asset_id is not None}
+        assets_by_id = {int(item.id): item for item in selected_assets}
+        history_ids = {int(item.id) for item in selected_assets if item.source_asset_id is not None}
         ordered_ids = [item for item in normalized_ids if item in history_ids]
         ordered_ids.extend(item for item in normalized_ids if item not in history_ids)
+
+        font_asset_ids = [
+            int(item.id)
+            for item in selected_assets
+            if item.asset_type == AssetType.FONT.value
+        ]
+        font_configs_by_asset_id: dict[int, WorkspaceFontConfig] = {}
+        referenced_font_face_ids: set[int] = set()
+        if font_asset_ids:
+            font_configs = list(
+                (
+                    await self.session.execute(
+                        select(WorkspaceFontConfig)
+                        .where(WorkspaceFontConfig.workspace_id == workspace_id)
+                        .where(WorkspaceFontConfig.asset_id.in_(font_asset_ids))
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            font_configs_by_asset_id = {int(cfg.asset_id): cfg for cfg in font_configs}
+            referenced_font_face_ids = await list_last_referenced_font_face_ids_readonly(
+                self.session,
+                workspace_id,
+                font_configs,
+            )
+
+        reference_candidates: list[WorkspaceAsset] = []
         for asset_id in ordered_ids:
+            asset = assets_by_id.get(asset_id)
+            if asset is None:
+                failures.append({"asset_id": asset_id, "code": "ASSET_NOT_FOUND", "detail": "未找到目标静态资源。"})
+                continue
+            font_config = font_configs_by_asset_id.get(asset_id)
+            if font_config is not None:
+                detail_message = (
+                    "该字体已被项目主题引用，请先解除主题引用并删除字体配置。"
+                    if int(font_config.id) in referenced_font_face_ids
+                    else "该字体已注册为可用字体，请先删除字体配置。"
+                )
+                failures.append(
+                    {
+                        "asset_id": asset_id,
+                        "code": "FONT_ASSET_DELETE_FORBIDDEN",
+                        "detail": detail_message,
+                    }
+                )
+                continue
+            if asset.status != RecordStatus.ARCHIVED.value:
+                failures.append(
+                    {
+                        "asset_id": asset_id,
+                        "code": "ASSET_DELETE_REQUIRES_ARCHIVE",
+                        "detail": "仅允许删除已归档资源。",
+                    }
+                )
+                continue
+            reference_candidates.append(asset)
+
+        reference_service = AssetReferenceService(self.session)
+        summaries_by_id = await reference_service.get_blocking_references_batch(workspace_id, reference_candidates)
+        executable_ids: list[int] = []
+        for candidate in reference_candidates:
+            candidate_id = int(candidate.id)
+            summary = summaries_by_id[candidate_id]
+            reference_reasons = [reason for reason in summary.blocking_reasons if reason.kind != "status"]
+            if reference_reasons:
+                failures.append(
+                    {
+                        "asset_id": candidate_id,
+                        "code": "ASSET_DELETE_FORBIDDEN",
+                        "detail": reference_service.format_blocking_summary_message(reference_reasons),
+                        "blocking_reasons": [reason.model_dump(mode="json") for reason in reference_reasons],
+                    }
+                )
+                continue
+            executable_ids.append(candidate_id)
+
+        # 结束批量预检只读事务，确保每条后续删除在独立写事务内获取最新提交视图与行锁。
+        await commit_end_read(self.session)
+
+        for asset_id in executable_ids:
             try:
-                await self.get_asset_or_raise(workspace_id, asset_id)
                 await self.delete_asset(workspace_id, asset_id)
                 succeeded_ids.append(asset_id)
             except AppException as error:
                 await self.session.rollback()
-                failures.append({"asset_id": asset_id, "code": error.code, "detail": error.detail})
+                failure_entry: dict[str, object] = {
+                    "asset_id": asset_id,
+                    "code": error.code,
+                    "detail": error.detail,
+                }
+                if isinstance(error.data, dict) and isinstance(error.data.get("blocking_reasons"), list):
+                    failure_entry["blocking_reasons"] = error.data["blocking_reasons"]
+                failures.append(failure_entry)
 
         succeeded_set = set(succeeded_ids)
         succeeded_ids = [item for item in normalized_ids if item in succeeded_set]
@@ -796,7 +881,11 @@ class AssetService:
         return asset
 
     async def delete_asset(self, workspace_id: int, asset_id: int) -> None:
-        """删除已归档且无引用的资源；会话原图保留，主资源历史随主记录清理。"""
+        """删除已归档且无引用的资源；在行级写锁事务内复核引用与绑定，并清理已过期或软删残留外键。"""
+
+        if not (self.session.new or self.session.dirty or self.session.deleted):
+            await commit_end_read(self.session)
+        await acquire_row_write_lock(self.session, WorkspaceAsset, asset_id)
 
         asset = await self.session.scalar(
             select(WorkspaceAsset)
@@ -804,29 +893,51 @@ class AssetService:
             .where(WorkspaceAsset.id == asset_id)
         )
         if asset is None:
+            await self.session.rollback()
             return
-        await WorkspaceFontService(self.session).ensure_asset_can_delete(asset)
-        if asset.status != RecordStatus.ARCHIVED.value:
-            raise AppException(status_code=409, code="ASSET_DELETE_REQUIRES_ARCHIVE", detail="仅允许删除已归档资源。")
+        try:
+            await WorkspaceFontService(self.session).ensure_asset_can_delete(asset)
+            if asset.status != RecordStatus.ARCHIVED.value:
+                raise AppException(status_code=409, code="ASSET_DELETE_REQUIRES_ARCHIVE", detail="仅允许删除已归档资源。")
 
-        await self._purge_soft_deleted_theme_asset_references(workspace_id, asset)
-        references = await self.preview_asset_references(workspace_id, asset_id)
-        if references.has_references:
-            raise AppException(status_code=409, code="ASSET_DELETE_FORBIDDEN", detail="资源仍存在引用，请先解除引用后再删除。")
-
-        history_assets = list(
-            (
-                await self.session.execute(
-                    select(WorkspaceAsset)
-                    .where(WorkspaceAsset.workspace_id == workspace_id)
-                    .where(WorkspaceAsset.source_asset_id == asset.id)
+            history_assets = list(
+                (
+                    await self.session.execute(
+                        select(WorkspaceAsset)
+                        .where(WorkspaceAsset.workspace_id == workspace_id)
+                        .where(WorkspaceAsset.source_asset_id == asset.id)
+                    )
                 )
+                .scalars()
+                .all()
             )
-            .scalars()
-            .all()
-        )
-        await self._ensure_no_asset_binding_holds(asset, history_assets)
+            reference_service = AssetReferenceService(self.session)
+            summary = await reference_service.get_blocking_references(
+                workspace_id,
+                asset,
+                history_assets=history_assets,
+            )
+            reference_reasons = [reason for reason in summary.blocking_reasons if reason.kind != "status"]
+            if reference_reasons:
+                raise AppException(
+                    status_code=409,
+                    code="ASSET_DELETE_FORBIDDEN",
+                    detail=reference_service.format_blocking_summary_message(reference_reasons),
+                    data={
+                        "blocking_reasons": [reason.model_dump(mode="json") for reason in reference_reasons],
+                        "references": summary.model_dump(mode="json"),
+                    },
+                )
+        except AppException:
+            await self.session.rollback()
+            raise
+
         deleted_assets = [asset, *history_assets]
+        candidate_ids = [int(item.id) for item in deleted_assets]
+        await self._purge_soft_deleted_theme_asset_references(workspace_id, deleted_assets)
+        await self._purge_soft_deleted_project_audio_cue_bindings(candidate_ids)
+        await AssetBindingService(self.session).release_expired_for_assets(candidate_ids)
+
         file_names = {item.file_name for item in deleted_assets if item.file_name}
         await self._detach_promoted_image_attachments(workspace_id, deleted_assets)
         for history_asset in history_assets:
@@ -921,76 +1032,9 @@ class AssetService:
             raise AppException(status_code=409, code="FONT_ASSET_DELETE_FORBIDDEN", detail="字体文件仍存在引用，请先解除引用后再删除。") from error
 
     async def preview_asset_references(self, workspace_id: int, asset_id: int) -> AssetReferenceSummary:
-        """统计资源在主题、字体、页面与组件中的引用，供删除阻断和前端提示使用。"""
+        """委托单一事实源统计资源的全部业务引用、运行态占用与阻断原因。"""
 
-        asset = await self.get_asset_or_raise(workspace_id, asset_id)
-        references: list[dict[str, object]] = []
-
-        themes = await self._list_theme_references(workspace_id, asset)
-        for item in themes:
-            references.append({"kind": "theme", "id": item.id, "name": item.name})
-
-        fonts = await self._list_font_references(workspace_id, asset)
-        for item in fonts:
-            references.append({"kind": "font", "id": item.id, "name": item.asset_name})
-
-        pages = await self._list_page_references(workspace_id, asset)
-        for item in pages:
-            references.append({"kind": "page", "id": item.id, "name": item.title})
-
-        components = await self._list_component_references(workspace_id, asset)
-        for item in components:
-            references.append({"kind": "component", "id": item.id, "name": item.name})
-
-        component_versions = await self._list_component_version_references(workspace_id, asset)
-        for item in component_versions:
-            version, component = item
-            references.append(
-                {
-                    "kind": "component_version",
-                    "id": version.id,
-                    "component_id": component.id,
-                    "name": component.name,
-                    "version_no": version.version_no,
-                }
-            )
-
-        project_cues = await self._list_project_audio_cue_references(asset)
-        for project, cue_key in project_cues:
-            references.append(
-                {
-                    "kind": "project_audio_cue",
-                    "id": project.id,
-                    "project_id": project.id,
-                    "name": project.name,
-                    "cue_key": cue_key,
-                }
-            )
-
-        return AssetReferenceSummary(
-            theme_count=len(themes),
-            font_count=len(fonts),
-            page_count=len(pages),
-            component_count=len(components),
-            component_version_count=len(component_versions),
-            project_audio_cue_count=len(project_cues),
-            references=references,
-        )
-
-    async def _list_project_audio_cue_references(
-        self,
-        asset: WorkspaceAsset,
-    ) -> list[tuple[Project, str]]:
-        """列出把资源绑定为项目 cue 的引用，归档项目也保留阻断语义。"""
-
-        rows = await self.session.execute(
-            select(Project, ProjectAudioCueBinding.cue_key)
-            .join(ProjectAudioCueBinding, ProjectAudioCueBinding.project_id == Project.id)
-            .where(ProjectAudioCueBinding.asset_id == asset.id)
-            .where(Project.deleted_at.is_(None))
-            .order_by(Project.id, ProjectAudioCueBinding.cue_key)
-        )
-        return list(rows.all())
+        return await AssetReferenceService(self.session).preview_asset_references(workspace_id, asset_id)
 
     async def get_asset_by_hash(self, workspace_id: int, file_hash: str) -> tuple[WorkspaceAsset, BaseStorageDriver]:
         """根据 Hash 获取资产模型与存储驱动；允许多个记录复用同一物理文件。"""
@@ -1210,22 +1254,6 @@ class AssetService:
             or 0
         )
 
-    async def _ensure_no_asset_binding_holds(
-        self,
-        asset: WorkspaceAsset,
-        history_assets: list[WorkspaceAsset],
-    ) -> None:
-        """拒绝删除仍被在途任务或产物持有的资源及历史副本，避免正在执行的任务失去输入文件。"""
-
-        candidate_ids = [int(asset.id), *(int(item.id) for item in history_assets)]
-        protected_ids = await AssetBindingService(self.session).protected_asset_ids(candidate_ids)
-        if protected_ids:
-            raise AppException(
-                status_code=409,
-                code="ASSET_DELETE_FORBIDDEN",
-                detail="资源文件仍被在途任务或产物引用，请等待相关任务结束或产物到期后再删除。",
-            )
-
     async def _delete_asset_records_and_unused_files(self, workspace_id: int, asset: WorkspaceAsset) -> None:
         """硬删除当前资产及其历史记录，并清理不再被资产记录复用的物理文件。"""
 
@@ -1240,7 +1268,13 @@ class AssetService:
             .scalars()
             .all()
         )
-        file_names = {item.file_name for item in [asset, *history_assets] if item.file_name}
+        deleted_assets = [asset, *history_assets]
+        candidate_ids = [int(item.id) for item in deleted_assets]
+        await self._purge_soft_deleted_theme_asset_references(workspace_id, deleted_assets)
+        await self._purge_soft_deleted_project_audio_cue_bindings(candidate_ids)
+        await AssetBindingService(self.session).release_expired_for_assets(candidate_ids)
+
+        file_names = {item.file_name for item in deleted_assets if item.file_name}
         for history_asset in history_assets:
             await self.session.delete(history_asset)
         # 历史记录通过 source_asset_id 自引用当前资产，必须先刷新删除，避免同表批量删除时主记录排在前面。
@@ -1256,52 +1290,40 @@ class AssetService:
                     pass
 
     async def _ensure_font_asset_has_no_external_references(self, workspace_id: int, asset: WorkspaceAsset) -> None:
-        """确认字体资产除自身注册外不再被主题、页面或组件引用。"""
+        """确认字体资产除自身注册和归档状态外不再被主题、页面、组件或运行态绑定引用。"""
 
-        references = await self.preview_asset_references(workspace_id, asset.id)
-        external_references = [item for item in references.references if item.get("kind") != "font"]
-        if external_references:
+        summary = await AssetReferenceService(self.session).get_blocking_references(workspace_id, asset)
+        external_reasons = [reason for reason in summary.blocking_reasons if reason.kind not in {"font", "status"}]
+        if external_reasons:
             raise AppException(
                 status_code=409,
                 code="FONT_ASSET_DELETE_FORBIDDEN",
-                detail="字体文件仍存在主题、页面或组件引用，请先解除引用后再删除。",
+                detail=AssetReferenceService.format_blocking_summary_message(external_reasons),
+                data={
+                    "blocking_reasons": [reason.model_dump(mode="json") for reason in external_reasons],
+                    "references": summary.model_dump(mode="json"),
+                },
             )
 
-    async def _list_theme_references(self, workspace_id: int, asset: WorkspaceAsset) -> list[WorkspaceTheme]:
-        """列出主题中通过资源 ID 或历史字段引用该资源的记录。"""
-
-        hard_reference_condition = or_(
-            WorkspaceTheme.logo_asset_id == asset.id,
-            WorkspaceTheme.invert_logo_asset_id == asset.id,
-            WorkspaceTheme.project_icon_asset_id == asset.id,
-        )
-        active_path_reference_condition = (
-            (WorkspaceTheme.workspace_id == workspace_id)
-            & (WorkspaceTheme.deleted_at.is_(None))
-            & or_(
-                WorkspaceTheme.logo_path == asset.name,
-                WorkspaceTheme.invert_logo_path == asset.name,
-                WorkspaceTheme.project_icon_name == asset.name,
-            )
-        )
-        stmt = (
-            select(WorkspaceTheme)
-            .where(or_(hard_reference_condition, active_path_reference_condition))
-        )
-        return list((await self.session.execute(stmt)).scalars().all())
-
-    async def _purge_soft_deleted_theme_asset_references(self, workspace_id: int, asset: WorkspaceAsset) -> None:
+    async def _purge_soft_deleted_theme_asset_references(
+        self,
+        workspace_id: int,
+        assets: Iterable[WorkspaceAsset],
+    ) -> None:
         """硬删除历史软删除主题，释放旧数据中残留的资源外键。"""
 
+        asset_ids = sorted({int(item.id) for item in assets})
+        if not asset_ids:
+            return
         stmt = (
             select(WorkspaceTheme)
             .where(WorkspaceTheme.workspace_id == workspace_id)
             .where(WorkspaceTheme.deleted_at.is_not(None))
             .where(
                 or_(
-                    WorkspaceTheme.logo_asset_id == asset.id,
-                    WorkspaceTheme.invert_logo_asset_id == asset.id,
-                    WorkspaceTheme.project_icon_asset_id == asset.id,
+                    WorkspaceTheme.logo_asset_id.in_(asset_ids),
+                    WorkspaceTheme.invert_logo_asset_id.in_(asset_ids),
+                    WorkspaceTheme.project_icon_asset_id.in_(asset_ids),
                 )
             )
         )
@@ -1309,122 +1331,19 @@ class AssetService:
             await self.session.delete(theme)
         await self.session.flush()
 
-    async def _list_font_references(self, workspace_id: int, asset: WorkspaceAsset) -> list[WorkspaceFontConfig]:
-        """列出字体配置中引用该资源的记录。"""
+    async def _purge_soft_deleted_project_audio_cue_bindings(self, asset_ids: Sequence[int]) -> None:
+        """兜底清理已软删除项目上残留的音频 cue 绑定，防止触发外键约束错误。"""
 
-        stmt = (
-            select(WorkspaceFontConfig)
-            .where(WorkspaceFontConfig.workspace_id == workspace_id)
-            .where(or_(WorkspaceFontConfig.asset_id == asset.id, WorkspaceFontConfig.asset_name == asset.name))
+        normalized_ids = sorted({int(item) for item in asset_ids})
+        if not normalized_ids:
+            return
+        soft_deleted_project_ids = select(Project.id).where(Project.deleted_at.is_not(None))
+        await self.session.execute(
+            delete(ProjectAudioCueBinding)
+            .where(ProjectAudioCueBinding.asset_id.in_(normalized_ids))
+            .where(ProjectAudioCueBinding.project_id.in_(soft_deleted_project_ids))
         )
-        return list((await self.session.execute(stmt)).scalars().all())
-
-    async def _list_page_references(self, workspace_id: int, asset: WorkspaceAsset) -> list[Page]:
-        """列出当前页面版本资源索引中引用该资源 name 的页面。"""
-
-        indexed_stmt = (
-            select(Page)
-            .join(PageVersion, PageVersion.page_id == Page.id)
-            .join(PageVersionComponentResource, PageVersionComponentResource.page_version_id == PageVersion.id)
-            .where(Page.workspace_id == workspace_id)
-            .where(Page.deleted_at.is_(None))
-            .where(PageVersion.version_no == Page.current_version_no)
-            .where(PageVersionComponentResource.resource_name == asset.name)
-        )
-        pages: dict[int, Page] = {}
-        for item in (await self.session.execute(indexed_stmt)).scalars().all():
-            pages[item.id] = item
-        if asset.asset_type == AssetType.FONT.value:
-            source_stmt = (
-                select(Page, PageVersion)
-                .join(PageVersion, PageVersion.page_id == Page.id)
-                .where(Page.workspace_id == workspace_id)
-                .where(Page.deleted_at.is_(None))
-                .where(PageVersion.version_no == Page.current_version_no)
-            )
-            for page, page_version in (await self.session.execute(source_stmt)).all():
-                if page.id in pages:
-                    continue
-                if self._sources_reference_font_asset([page.page_content, page_version.content], asset.name):
-                    pages[page.id] = page
-        return list(pages.values())
-
-    async def _list_component_references(self, workspace_id: int, asset: WorkspaceAsset) -> list[WorkspaceComponent]:
-        """列出组件草稿结构化资源引用中命中该资源 name 的组件。"""
-
-        stmt = (
-            select(WorkspaceComponent)
-            .where(WorkspaceComponent.workspace_id == workspace_id)
-            .where(WorkspaceComponent.status == RecordStatus.ACTIVE.value)
-            .where(WorkspaceComponent.deleted_at.is_(None))
-        )
-        components = list((await self.session.execute(stmt)).scalars().all())
-        return [
-            component
-            for component in components
-            if self._component_sources_reference_asset(
-                content=component.content,
-                preview_schema=component.preview_schema,
-                asset_name=asset.name,
-                include_font_declarations=asset.asset_type == AssetType.FONT.value,
-            )
-        ]
-
-    async def _list_component_version_references(
-        self,
-        workspace_id: int,
-        asset: WorkspaceAsset,
-    ) -> list[tuple[WorkspaceComponentVersion, WorkspaceComponent]]:
-        """列出组件发布版本结构化资源引用中命中该资源 name 的版本。"""
-
-        stmt = (
-            select(WorkspaceComponentVersion, WorkspaceComponent)
-            .join(WorkspaceComponent, WorkspaceComponent.id == WorkspaceComponentVersion.component_id)
-            .where(WorkspaceComponent.workspace_id == workspace_id)
-            .where(WorkspaceComponent.status == RecordStatus.ACTIVE.value)
-            .where(WorkspaceComponent.deleted_at.is_(None))
-        )
-        rows = list((await self.session.execute(stmt)).all())
-        resource_repository = ComponentResourceIndexRepository(self.session)
-        references: list[tuple[WorkspaceComponentVersion, WorkspaceComponent]] = []
-        for version, component in rows:
-            indexed_items = await resource_repository.list_component_resources_by_version(version.id)
-            if indexed_items:
-                if any(item.resource_name == asset.name for item in indexed_items):
-                    references.append((version, component))
-                continue
-            if self._component_sources_reference_asset(
-                content=version.content,
-                preview_schema=version.preview_schema,
-                asset_name=asset.name,
-                include_font_declarations=asset.asset_type == AssetType.FONT.value,
-            ):
-                references.append((version, component))
-        return references
-
-    @staticmethod
-    def _component_sources_reference_asset(
-        *,
-        content: str,
-        preview_schema: str | None,
-        asset_name: str,
-        include_font_declarations: bool = False,
-    ) -> bool:
-        """使用统一解析器判断组件源码或 preview_schema 是否静态引用指定资源。"""
-
-        resource_items = ComponentResourceIndexService.collect_version_resource_items(
-            content=content,
-            preview_schema=preview_schema,
-        )
-        if any(resource_name == asset_name for _, resource_name in resource_items):
-            return True
-        return include_font_declarations and AssetService._sources_reference_font_asset([content], asset_name)
-
-    @staticmethod
-    def _sources_reference_font_asset(sources: Iterable[str], asset_name: str) -> bool:
-        """判断源码是否通过 Runtime Kit 字体 API 显式声明了字体资源。"""
-
-        return asset_name in WorkspaceFontService.collect_declared_font_asset_names(sources)
+        await self.session.flush()
 
     @classmethod
     def _validate_editable_content(cls, asset_type: AssetType, original_name: str, content: str) -> tuple[str, str]:

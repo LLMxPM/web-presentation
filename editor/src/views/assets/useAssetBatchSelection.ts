@@ -165,7 +165,7 @@ export function useAssetBatchSelection(options: AssetBatchSelectionOptions) {
   }
 
   function formatBatchFailure(result: AssetBatchOperationResponse): string {
-    return result.failures[0]?.detail || '请检查资源状态或引用关系'
+    return (result.failures ?? [])[0]?.detail || '请检查资源状态或引用关系'
   }
 
   /**

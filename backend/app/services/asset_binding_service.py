@@ -15,7 +15,7 @@ from app.core.exceptions import AppException
 from app.core.time_utils import utc_now
 from app.models.asset import WorkspaceAsset
 from app.models.asset_binding import AssetReferenceBinding
-from app.models.enums import AssetType, RecordStatus
+from app.models.enums import AssetType
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +67,7 @@ class AssetBindingService:
                 and str((meta or {}).get("render_type") or "") == AssetType.MODEL3D.value
             }
         )
-        assets = await self._load_active_model3d_assets(workspace_id=workspace_id, names=required_names)
+        assets = await self._load_bindable_model3d_assets(workspace_id=workspace_id, names=required_names)
         bindings = [
             AssetReferenceBinding(
                 workspace_id=workspace_id,
@@ -117,6 +117,49 @@ class AssetBindingService:
         )
         if bindings:
             await self.session.commit()
+
+    async def bind_preview_artifact_explicit_assets(
+        self,
+        *,
+        workspace_id: int,
+        artifact_id: str,
+        assets: Sequence[WorkspaceAsset],
+        expires_at: datetime | None = None,
+    ) -> list[AssetReferenceBinding]:
+        """为显式指定的资源记录（如历史副本预览）建立预览 artifact 临时持有并提交。"""
+
+        target_assets = [
+            asset
+            for asset in assets
+            if int(asset.workspace_id) == int(workspace_id) and asset.asset_type == AssetType.MODEL3D.value
+        ]
+        if not target_assets:
+            return []
+        if expires_at is None:
+            expires_at = utc_now() + timedelta(seconds=get_settings().runtime_preview_artifact_ttl_seconds)
+        await self.session.execute(
+            delete(AssetReferenceBinding)
+            .where(AssetReferenceBinding.owner_kind == OWNER_KIND_PREVIEW_ARTIFACT)
+            .where(AssetReferenceBinding.owner_key == str(artifact_id))
+        )
+        bindings = [
+            AssetReferenceBinding(
+                workspace_id=workspace_id,
+                owner_kind=OWNER_KIND_PREVIEW_ARTIFACT,
+                owner_key=str(artifact_id),
+                resource_name=str(asset.name),
+                asset_id=int(asset.id),
+                file_hash=str(asset.file_hash or ""),
+                expires_at=expires_at,
+            )
+            for asset in target_assets
+        ]
+        for binding in bindings:
+            self.session.add(binding)
+        await self.session.flush()
+        if bindings:
+            await self.session.commit()
+        return bindings
 
     async def release_owner(self, owner_kind: str, owner_key: str) -> int:
         """释放 owner 的全部绑定，返回删除条数；重复释放保持幂等。"""
@@ -172,13 +215,52 @@ class AssetBindingService:
         )
         return {int(item) for item in result.scalars().all()}
 
-    async def _load_active_model3d_assets(
+    async def list_active_bindings_for_assets(
+        self,
+        asset_ids: Sequence[int],
+        *,
+        now: datetime | None = None,
+    ) -> list[AssetReferenceBinding]:
+        """列出给定资产 ID 集合中所有尚未过期的运行态持有绑定。"""
+
+        normalized = sorted({int(item) for item in asset_ids})
+        if not normalized:
+            return []
+        moment = now or utc_now()
+        rows = await self.session.scalars(
+            select(AssetReferenceBinding)
+            .where(AssetReferenceBinding.asset_id.in_(normalized))
+            .where(AssetReferenceBinding.expires_at >= moment)
+            .order_by(AssetReferenceBinding.expires_at.asc(), AssetReferenceBinding.id.asc())
+        )
+        return list(rows.all())
+
+    async def release_expired_for_assets(
+        self,
+        asset_ids: Sequence[int],
+        *,
+        now: datetime | None = None,
+    ) -> int:
+        """显式删除给定资产 ID 集合上已过期的绑定行，避免删除资产时触发外键约束错误。"""
+
+        normalized = sorted({int(item) for item in asset_ids})
+        if not normalized:
+            return 0
+        moment = now or utc_now()
+        result = await self.session.execute(
+            delete(AssetReferenceBinding)
+            .where(AssetReferenceBinding.asset_id.in_(normalized))
+            .where(AssetReferenceBinding.expires_at < moment)
+        )
+        return int(result.rowcount or 0)
+
+    async def _load_bindable_model3d_assets(
         self,
         *,
         workspace_id: int,
         names: list[str],
     ) -> dict[str, WorkspaceAsset]:
-        """按资源名批量加载当前 active 三维根资源，按创建时间取最新同名记录。"""
+        """按资源名批量加载可绑定的三维根资源（覆盖 active 与 archived），按创建时间取最新同名记录。"""
 
         if not names:
             return {}
@@ -188,7 +270,6 @@ class AssetBindingService:
                     select(WorkspaceAsset)
                     .where(WorkspaceAsset.workspace_id == workspace_id)
                     .where(WorkspaceAsset.source_asset_id.is_(None))
-                    .where(WorkspaceAsset.status == RecordStatus.ACTIVE.value)
                     .where(WorkspaceAsset.asset_type == AssetType.MODEL3D.value)
                     .where(WorkspaceAsset.name.in_(names))
                     .order_by(WorkspaceAsset.created_at.desc(), WorkspaceAsset.id.desc())

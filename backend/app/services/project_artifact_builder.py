@@ -448,6 +448,47 @@ class ProjectArtifactBuilder:
 
         return required_asset_names
 
+    @classmethod
+    def filter_preview_bound_asset_metadata(
+        cls,
+        *,
+        asset_metadata: dict[str, dict[str, object]],
+        modules_data: list[dict[str, str]],
+        config_bundle: dict[str, object],
+        extra_asset_names: Iterable[str] = (),
+        preview_schema: str | None = None,
+    ) -> dict[str, dict[str, object]]:
+        """收窄交互预览需要写入 AssetReferenceBinding 的资源元信息集合。
+
+        静态可解析时仅返回实际引用的资源；存在未配置 build_extra_assets_json 的
+        动态引用时保守保留完整映射，绝不抛 409 阻断预览。
+        """
+
+        static_module_asset_names, dynamic_module_paths = cls.collect_module_asset_references(modules_data)
+        config_asset_names = cls.collect_config_asset_names(config_bundle)
+        schema_refs = ResourceReferenceParser.collect_preview_schema_asset_references(preview_schema)
+        normalized_extra_names = cls.normalize_asset_names(extra_asset_names)
+
+        has_dynamic = bool(dynamic_module_paths or schema_refs.has_dynamic)
+        if has_dynamic and not normalized_extra_names:
+            return dict(asset_metadata)
+
+        bound_names = set(
+            cls.normalize_asset_names(
+                [
+                    *static_module_asset_names,
+                    *config_asset_names,
+                    *schema_refs.asset_names,
+                    *normalized_extra_names,
+                ]
+            )
+        )
+        return {
+            name: meta
+            for name, meta in asset_metadata.items()
+            if name in bound_names
+        }
+
     async def list_workspace_build_asset_names(
         self,
         workspace_id: int,

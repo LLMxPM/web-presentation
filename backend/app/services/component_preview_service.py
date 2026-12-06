@@ -41,6 +41,7 @@ from app.services.asset_binding_service import AssetBindingService
 from app.services.component_dependency_service import ComponentDependencyService
 from app.services.component_preview_options_service import ComponentPreviewOptionsService
 from app.services.preview_service import PreviewService
+from app.services.project_artifact_builder import ProjectArtifactBuilder
 from app.services.project_config_service import ProjectConfigService
 from app.services.runtime_icon_service import RuntimeIconService
 from app.services.runtime_artifact_store import RuntimeArtifactStore
@@ -128,10 +129,16 @@ class ComponentPreviewService:
         await self._commit_metadata_backfills()
         artifact_id = f"rt_{uuid.uuid4().hex}"
         asset_mapping, asset_metadata = await self.preview_service._build_workspace_asset_mapping(component.workspace_id)
+        bound_asset_metadata = ProjectArtifactBuilder.filter_preview_bound_asset_metadata(
+            asset_metadata=asset_metadata,
+            modules_data=modules_data,
+            config_bundle=config_bundle,
+            preview_schema=component_version.preview_schema,
+        )
         await AssetBindingService(self.session).bind_preview_artifact_model3d_assets(
             workspace_id=component.workspace_id,
             artifact_id=artifact_id,
-            asset_metadata=asset_metadata,
+            asset_metadata=bound_asset_metadata,
         )
         asset_base_url = f"{settings.backend_public_base_url.rstrip('/')}/preview/artifacts/{artifact_id}/assets"
         entry_descriptor = self._build_entry_descriptor()
@@ -257,10 +264,16 @@ class ComponentPreviewService:
         await self._commit_metadata_backfills()
         artifact_id = f"rt_{uuid.uuid4().hex}"
         asset_mapping, asset_metadata = await self.preview_service._build_workspace_asset_mapping(workspace_id)
+        bound_asset_metadata = ProjectArtifactBuilder.filter_preview_bound_asset_metadata(
+            asset_metadata=asset_metadata,
+            modules_data=modules_data,
+            config_bundle=config_bundle,
+            preview_schema=preview_schema,
+        )
         await AssetBindingService(self.session).bind_preview_artifact_model3d_assets(
             workspace_id=workspace_id,
             artifact_id=artifact_id,
-            asset_metadata=asset_metadata,
+            asset_metadata=bound_asset_metadata,
         )
         asset_base_url = f"{settings.backend_public_base_url.rstrip('/')}/preview/artifacts/{artifact_id}/assets"
         entry_descriptor = self._build_entry_descriptor()

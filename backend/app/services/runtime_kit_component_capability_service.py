@@ -20,6 +20,7 @@ from app.schemas.runtime_kit import RuntimeKitCapabilityItem, RuntimeKitCapabili
 from app.services.asset_binding_service import AssetBindingService
 from app.services.component_preview_service import ComponentPreviewService
 from app.services.preview_service import PreviewService
+from app.services.project_artifact_builder import ProjectArtifactBuilder
 from app.services.runtime_artifact_store import RuntimeArtifactStore
 from app.services.token_service import TokenService
 
@@ -126,10 +127,16 @@ class RuntimeKitComponentCapabilityService:
         await self.component_preview_service._commit_metadata_backfills()
         artifact_id = f"rt_{uuid.uuid4().hex}"
         asset_mapping, asset_metadata = await self.preview_service._build_workspace_asset_mapping(workspace_id)
+        bound_asset_metadata = ProjectArtifactBuilder.filter_preview_bound_asset_metadata(
+            asset_metadata=asset_metadata,
+            modules_data=[],
+            config_bundle=config_bundle,
+            preview_schema=preview_schema_text,
+        )
         await AssetBindingService(self.session).bind_preview_artifact_model3d_assets(
             workspace_id=workspace_id,
             artifact_id=artifact_id,
-            asset_metadata=asset_metadata,
+            asset_metadata=bound_asset_metadata,
         )
         asset_base_url = f"{settings.backend_public_base_url.rstrip('/')}/preview/artifacts/{artifact_id}/assets"
         entry_descriptor = self.component_preview_service._build_entry_descriptor()

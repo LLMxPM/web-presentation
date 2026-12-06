@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.models.asset import WorkspaceAsset
+from app.models.enums import AssetType
 from app.schemas.asset import resolve_asset_content_editable
 from app.schemas.project_app_config import (
     DEFAULT_PROJECT_ICON,
@@ -91,11 +92,24 @@ class AssetPreviewService:
             config_bundle=config_bundle,
             modules_data=[],
         )
-        await AssetBindingService(self.session).bind_preview_artifact_model3d_assets(
-            workspace_id=workspace_id,
-            artifact_id=artifact_id,
-            asset_metadata=asset_metadata,
-        )
+        if asset.asset_type == AssetType.MODEL3D.value:
+            if asset.source_asset_id is not None:
+                await AssetBindingService(self.session).bind_preview_artifact_explicit_assets(
+                    workspace_id=workspace_id,
+                    artifact_id=artifact_id,
+                    assets=[asset],
+                )
+            else:
+                target_metadata = (
+                    {asset.name: asset_metadata[asset.name]}
+                    if asset.name in asset_metadata
+                    else {}
+                )
+                await AssetBindingService(self.session).bind_preview_artifact_model3d_assets(
+                    workspace_id=workspace_id,
+                    artifact_id=artifact_id,
+                    asset_metadata=target_metadata,
+                )
         preview_token = TokenService.generate_preview_context_token(
             tenant_id=tenant_id,
             artifact_id=artifact_id,

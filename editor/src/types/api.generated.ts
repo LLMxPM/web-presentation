@@ -478,6 +478,7 @@ export type AssetBatchOperationFailure = {
   "asset_id": number
   "code": string
   "detail": string
+  "blocking_reasons"?: (AssetDeleteBlockingReason)[]
 }
 
 export type AssetBatchOperationResponse = {
@@ -531,6 +532,13 @@ export type AssetCopyRequest = {
   "tags"?: ((string)[]) | (null)
   "status"?: RecordStatus
   "archive_reason"?: (string) | (null)
+}
+
+export type AssetDeleteBlockingReason = {
+  "code": string
+  "kind": string
+  "count"?: number
+  "message": string
 }
 
 export type AssetFontConfigSummary = {
@@ -621,8 +629,13 @@ export type AssetReferenceSummary = {
   "component_count"?: number
   "component_version_count"?: number
   "project_audio_cue_count"?: number
+  "project_build_extra_asset_count"?: number
+  "active_binding_count"?: number
+  "blocking_reasons"?: (AssetDeleteBlockingReason)[]
   "references"?: (Record<string, unknown>)[]
+  "total_count": number
   "has_references": boolean
+  "can_delete": boolean
 }
 
 export type AssetRenderHintBackfillFailure = {

@@ -289,12 +289,22 @@ class AssetPackageExportRequest(BaseModel):
     asset_ids: list[int] = Field(min_length=1, max_length=100)
 
 
+class AssetDeleteBlockingReason(BaseModel):
+    """描述阻止资源硬删除的单类引用或状态原因。"""
+
+    code: str
+    kind: str
+    count: int = Field(default=1, ge=1)
+    message: str
+
+
 class AssetBatchOperationFailure(BaseModel):
     """批量资源操作中单个资源失败的明细。"""
 
     asset_id: int
     code: str
     detail: str
+    blocking_reasons: list[AssetDeleteBlockingReason] = Field(default_factory=list)
 
 
 class AssetBatchOperationResponse(BaseModel):
@@ -346,23 +356,40 @@ class AssetReferenceSummary(BaseModel):
     component_count: int = 0
     component_version_count: int = 0
     project_audio_cue_count: int = 0
+    project_build_extra_asset_count: int = 0
+    active_binding_count: int = 0
+    blocking_reasons: list[AssetDeleteBlockingReason] = Field(default_factory=list)
     references: list[dict[str, object]] = Field(default_factory=list)
 
     @computed_field
     @property
-    def has_references(self) -> bool:
-        """判断资源是否存在任意引用。"""
+    def total_count(self) -> int:
+        """统计全部业务引用与运行态持有数量之和。"""
 
-        return any(
-            [
-                self.theme_count,
-                self.font_count,
-                self.page_count,
-                self.component_count,
-                self.component_version_count,
-                self.project_audio_cue_count,
-            ]
+        return (
+            self.theme_count
+            + self.font_count
+            + self.page_count
+            + self.component_count
+            + self.component_version_count
+            + self.project_audio_cue_count
+            + self.project_build_extra_asset_count
+            + self.active_binding_count
         )
+
+    @computed_field
+    @property
+    def has_references(self) -> bool:
+        """判断资源是否存在任意引用或运行态占用。"""
+
+        return self.total_count > 0
+
+    @computed_field
+    @property
+    def can_delete(self) -> bool:
+        """判断当前资源是否满足立即硬删除的全部前置条件。"""
+
+        return len(self.blocking_reasons) == 0
 
 
 AssetRenderHintBackfillMode = Literal["preview", "apply"]

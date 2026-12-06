@@ -23,7 +23,13 @@ import type {
   AssetResponse,
 } from '@/types/api'
 import { createConfirm, Message } from '@/utils/message'
-import { buildWorkspaceComponentsPath } from '@/utils/workspace-routes'
+import { formatDateTimeInAppTimezone } from '@/utils/timezone'
+import {
+  buildPageDetailPath,
+  buildProjectPagesPath,
+  buildWorkspaceComponentsPath,
+  buildWorkspaceThemesPath,
+} from '@/utils/workspace-routes'
 import {
   REFERENCE_GROUP_LABELS,
   isBackfillableAssetType,
@@ -59,6 +65,7 @@ export function useAssetDetail(options: AssetDetailOptions) {
   const originalContent = ref('')
   const referenceSummary = ref<AssetReferenceSummary | null>(null)
   const referencesLoading = ref(false)
+  const referencesLoadError = ref<string | null>(null)
   const saving = ref(false)
   const replacingAsset = ref<AssetResponse | null>(null)
   const replaceFileInput = ref<HTMLInputElement | null>(null)
@@ -80,12 +87,19 @@ export function useAssetDetail(options: AssetDetailOptions) {
   ))
 
   const referenceItems = computed<AssetReferenceItem[]>(() => {
-    return (referenceSummary.value?.references || []).map(item => ({
+    return (referenceSummary.value?.references ?? []).map(item => ({
       kind: String(item.kind || ''),
       id: Number(item.id),
       component_id: item.component_id == null ? undefined : Number(item.component_id),
       name: item.name == null ? undefined : String(item.name),
       version_no: item.version_no == null ? undefined : Number(item.version_no),
+      project_id: item.project_id == null ? null : Number(item.project_id),
+      project_name: item.project_name == null ? null : String(item.project_name),
+      page_status: item.page_status == null ? null : String(item.page_status),
+      cue_key: item.cue_key == null ? null : String(item.cue_key),
+      owner_kind: item.owner_kind == null ? null : String(item.owner_kind),
+      owner_key: item.owner_key == null ? null : String(item.owner_key),
+      expires_at: item.expires_at == null ? null : String(item.expires_at),
     }))
   })
 
@@ -101,14 +115,31 @@ export function useAssetDetail(options: AssetDetailOptions) {
 
   const referenceCountText = computed(() => {
     if (referencesLoading.value) return '检查中'
-    if (!referenceSummary.value?.has_references) return '0'
-    return String(
-      referenceSummary.value.page_count
-      + referenceSummary.value.component_count
-      + referenceSummary.value.component_version_count
-      + referenceSummary.value.theme_count
-      + referenceSummary.value.font_count,
-    )
+    if (referencesLoadError.value) return '检查失败'
+    if (!referenceSummary.value) return '0'
+    return String(referenceSummary.value.total_count ?? referenceSummary.value.references?.length ?? 0)
+  })
+
+  const referenceSummaryText = computed(() => {
+    const summary = referenceSummary.value
+    if (!summary) return ''
+    const countByKind: Record<string, number> = {
+      page: summary.page_count ?? 0,
+      component: summary.component_count ?? 0,
+      component_version: summary.component_version_count ?? 0,
+      theme: summary.theme_count ?? 0,
+      font: summary.font_count ?? 0,
+      project_audio_cue: summary.project_audio_cue_count ?? 0,
+      project_build_extra_asset: summary.project_build_extra_asset_count ?? 0,
+      active_binding: summary.active_binding_count ?? 0,
+    }
+    const parts = Object.entries(REFERENCE_GROUP_LABELS)
+      .map(([kind, label]) => {
+        const count = countByKind[kind] ?? 0
+        return count > 0 ? `${label} ${count}` : null
+      })
+      .filter((item): item is string => Boolean(item))
+    return parts.length > 0 ? `${parts.join('，')}。` : ''
   })
 
   /**
@@ -165,6 +196,7 @@ export function useAssetDetail(options: AssetDetailOptions) {
     detailTab.value = 'basic'
     syncEditForm(asset)
     referenceSummary.value = null
+    referencesLoadError.value = null
     contentDraft.value = ''
     originalContent.value = ''
     await Promise.all([loadContent(), loadReferences()])
@@ -192,14 +224,20 @@ export function useAssetDetail(options: AssetDetailOptions) {
     }
   }
 
-  async function loadReferences(): Promise<void> {
+  async function loadReferences(): Promise<boolean> {
     const asset = detailAsset.value || selectedAsset.value
-    if (!Number.isFinite(options.workspaceId.value) || !asset) return
+    if (!Number.isFinite(options.workspaceId.value) || !asset) return false
     referencesLoading.value = true
+    referencesLoadError.value = null
     try {
       referenceSummary.value = await previewWorkspaceAssetReferences(options.workspaceId.value, asset.id)
+      return true
     } catch (error) {
-      Message.error(getErrorMessage(error, '读取引用关系失败'))
+      referenceSummary.value = null
+      const errorMessage = getErrorMessage(error, '读取引用关系失败')
+      referencesLoadError.value = errorMessage
+      Message.error(errorMessage)
+      return false
     } finally {
       referencesLoading.value = false
     }
@@ -301,9 +339,15 @@ export function useAssetDetail(options: AssetDetailOptions) {
   async function deleteDetailAsset(): Promise<void> {
     const asset = detailAsset.value || selectedAsset.value
     if (!Number.isFinite(options.workspaceId.value) || !asset) return
-    await loadReferences()
-    if (referenceSummary.value?.has_references) {
-      Message.error('资源仍存在引用，不能删除')
+    const loaded = await loadReferences()
+    if (!loaded || !referenceSummary.value) {
+      return
+    }
+    if (!referenceSummary.value.can_delete) {
+      const reasons = (referenceSummary.value.blocking_reasons ?? [])
+        .map(item => item.message)
+        .filter(Boolean)
+      Message.error(reasons.length > 0 ? `资源无法删除：${reasons.join('、')}` : '资源仍存在引用或占用，不能删除')
       return
     }
     const confirmed = await createConfirm(`确认删除资源「${asset.name}」吗？该操作只允许无引用归档资源。`, '删除资源')
@@ -480,17 +524,72 @@ export function useAssetDetail(options: AssetDetailOptions) {
     if (item.kind === 'component_version') {
       return `${item.name || '组件'} v${item.version_no || '-'}`
     }
+    if (item.kind === 'page') {
+      const title = item.name || `页面 #${item.id}`
+      const projectSuffix = item.project_name ? `（项目：${item.project_name}）` : ''
+      const archivedSuffix = item.page_status === 'archived' ? ' [已归档]' : ''
+      return `${title}${projectSuffix}${archivedSuffix}`
+    }
+    if (item.kind === 'project_audio_cue') {
+      return `${item.project_name || item.name || `项目 #${item.id}`} · cue: ${item.cue_key || '-'}`
+    }
+    if (item.kind === 'project_build_extra_asset') {
+      return `${item.project_name || item.name || `项目 #${item.id}`}（构建额外资源）`
+    }
+    if (item.kind === 'active_binding') {
+      const ownerKindLabel = item.owner_kind === 'preview_artifact'
+        ? '预览快照'
+        : item.owner_kind === 'release'
+          ? '项目构建'
+          : item.owner_kind === 'render_request'
+            ? '渲染任务'
+            : item.owner_kind || '运行态任务'
+      const expiryText = item.expires_at ? ` · 到期 ${formatDateTimeInAppTimezone(item.expires_at)}` : ''
+      return `${ownerKindLabel} ${item.owner_key || `#${item.id}`}${expiryText}`
+    }
     return item.name || `${item.kind} #${item.id}`
   }
 
   function canOpenReference(item: AssetReferenceItem): boolean {
-    return item.kind === 'component'
+    if (item.kind === 'component' || item.kind === 'theme' || item.kind === 'font') {
+      return true
+    }
+    if (item.kind === 'component_version') {
+      return Boolean(item.component_id)
+    }
+    if (item.kind === 'page') {
+      return item.project_id != null
+    }
+    if (item.kind === 'project_audio_cue' || item.kind === 'project_build_extra_asset') {
+      return Boolean(item.project_id ?? item.id)
+    }
+    return false
   }
 
   function goToReference(item: AssetReferenceItem): void {
     if (!canOpenReference(item)) return
+    const wid = options.workspaceId.value
     if (item.kind === 'component') {
-      void router.push(buildWorkspaceComponentsPath(options.workspaceId.value, item.id))
+      void router.push(buildWorkspaceComponentsPath(wid, item.id))
+      return
+    }
+    if (item.kind === 'component_version' && item.component_id) {
+      void router.push(buildWorkspaceComponentsPath(wid, item.component_id))
+      return
+    }
+    if (item.kind === 'page' && item.project_id != null) {
+      void router.push(buildPageDetailPath(wid, item.project_id, item.id))
+      return
+    }
+    if (item.kind === 'theme' || item.kind === 'font') {
+      void router.push(buildWorkspaceThemesPath(wid))
+      return
+    }
+    if (item.kind === 'project_audio_cue' || item.kind === 'project_build_extra_asset') {
+      const targetProjectId = item.project_id ?? item.id
+      if (targetProjectId) {
+        void router.push(buildProjectPagesPath(wid, targetProjectId))
+      }
     }
   }
 
@@ -502,6 +601,7 @@ export function useAssetDetail(options: AssetDetailOptions) {
     originalContent,
     referenceSummary,
     referencesLoading,
+    referencesLoadError,
     saving,
     replacingAsset,
     replaceFileInput,
@@ -510,6 +610,7 @@ export function useAssetDetail(options: AssetDetailOptions) {
     canSaveContent,
     referenceGroups,
     referenceCountText,
+    referenceSummaryText,
     model3dSummary,
     activeReplaceAccept,
     canRecalculateDetailAspectRatio,

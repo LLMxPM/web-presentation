@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from copy import deepcopy
 
 import yaml
@@ -460,18 +461,39 @@ class WorkspaceThemeService:
         return project_icon_asset.name if project_icon_asset is not None else str(theme.project_icon_name or "").strip() or None
 
     async def is_asset_referenced(self, workspace_id: int, asset_id: int) -> bool:
-        """判断资产是否被任意主题引用为 logo 或项目图标。"""
+        """判断资产是否被当前工作空间内任意未软删主题引用为 logo 或项目图标。"""
 
-        total = await self.session.scalar(
-            select(WorkspaceTheme.id)
-            .where(
-                (WorkspaceTheme.logo_asset_id == asset_id)
-                | (WorkspaceTheme.invert_logo_asset_id == asset_id)
-                | (WorkspaceTheme.project_icon_asset_id == asset_id)
+        return int(asset_id) in await self.list_referenced_asset_ids(workspace_id, [asset_id])
+
+    async def list_referenced_asset_ids(self, workspace_id: int, asset_ids: Sequence[int]) -> set[int]:
+        """批量判断给定资产 ID 集合中哪些被当前工作空间未软删主题引用。"""
+
+        normalized = sorted({int(item) for item in asset_ids})
+        if not normalized:
+            return set()
+        target_set = set(normalized)
+        rows = (
+            await self.session.execute(
+                select(
+                    WorkspaceTheme.logo_asset_id,
+                    WorkspaceTheme.invert_logo_asset_id,
+                    WorkspaceTheme.project_icon_asset_id,
+                )
+                .where(WorkspaceTheme.workspace_id == workspace_id)
+                .where(WorkspaceTheme.deleted_at.is_(None))
+                .where(
+                    WorkspaceTheme.logo_asset_id.in_(normalized)
+                    | WorkspaceTheme.invert_logo_asset_id.in_(normalized)
+                    | WorkspaceTheme.project_icon_asset_id.in_(normalized)
+                )
             )
-            .limit(1)
-        )
-        return total is not None
+        ).all()
+        referenced: set[int] = set()
+        for logo_id, invert_id, icon_id in rows:
+            for ref_id in (logo_id, invert_id, icon_id):
+                if ref_id is not None and int(ref_id) in target_set:
+                    referenced.add(int(ref_id))
+        return referenced
 
     async def is_font_referenced(self, workspace_id: int, family_id: int) -> bool:
         """判断字体族是否被任意可见主题引用。"""

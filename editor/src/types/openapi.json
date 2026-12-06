@@ -29811,6 +29811,13 @@
           "detail": {
             "type": "string",
             "title": "Detail"
+          },
+          "blocking_reasons": {
+            "items": {
+              "$ref": "#/components/schemas/AssetDeleteBlockingReason"
+            },
+            "type": "array",
+            "title": "Blocking Reasons"
           }
         },
         "type": "object",
@@ -30112,6 +30119,36 @@
         "type": "object",
         "title": "AssetCopyRequest",
         "description": "复制资源记录的请求体。"
+      },
+      "AssetDeleteBlockingReason": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "title": "Count",
+            "default": 1
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "kind",
+          "message"
+        ],
+        "title": "AssetDeleteBlockingReason",
+        "description": "描述阻止资源硬删除的单类引用或状态原因。"
       },
       "AssetFontConfigSummary": {
         "properties": {
@@ -30578,6 +30615,23 @@
             "title": "Project Audio Cue Count",
             "default": 0
           },
+          "project_build_extra_asset_count": {
+            "type": "integer",
+            "title": "Project Build Extra Asset Count",
+            "default": 0
+          },
+          "active_binding_count": {
+            "type": "integer",
+            "title": "Active Binding Count",
+            "default": 0
+          },
+          "blocking_reasons": {
+            "items": {
+              "$ref": "#/components/schemas/AssetDeleteBlockingReason"
+            },
+            "type": "array",
+            "title": "Blocking Reasons"
+          },
           "references": {
             "items": {
               "additionalProperties": true,
@@ -30586,16 +30640,30 @@
             "type": "array",
             "title": "References"
           },
+          "total_count": {
+            "type": "integer",
+            "title": "Total Count",
+            "description": "统计全部业务引用与运行态持有数量之和。",
+            "readOnly": true
+          },
           "has_references": {
             "type": "boolean",
             "title": "Has References",
-            "description": "判断资源是否存在任意引用。",
+            "description": "判断资源是否存在任意引用或运行态占用。",
+            "readOnly": true
+          },
+          "can_delete": {
+            "type": "boolean",
+            "title": "Can Delete",
+            "description": "判断当前资源是否满足立即硬删除的全部前置条件。",
             "readOnly": true
           }
         },
         "type": "object",
         "required": [
-          "has_references"
+          "total_count",
+          "has_references",
+          "can_delete"
         ],
         "title": "AssetReferenceSummary",
         "description": "描述资源当前被哪些业务对象引用。"

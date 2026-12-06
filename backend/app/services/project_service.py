@@ -400,7 +400,7 @@ class ProjectService:
         )
 
     async def delete(self, project_id: int, *, user_id: int, commit: bool = True) -> None:
-        """对当前用户可访问项目执行软删除，不影响页面资源。"""
+        """对当前用户可访问项目执行软删除，并清理不再有效的外键音效绑定。"""
 
         project = await self.repository.get_by_id(project_id)
         if project is None:
@@ -408,6 +408,11 @@ class ProjectService:
         await self.workspace_service.ensure_access(project.workspace_id, user_id=user_id)
 
         project.deleted_at = utc_now()
+        await self.project_audio_service.clear_cue_bindings(
+            project,
+            operator_id=user_id,
+            commit=False,
+        )
         if commit:
             await self.session.commit()
         else:

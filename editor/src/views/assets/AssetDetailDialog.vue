@@ -227,10 +227,13 @@
               <UiButton type="button" variant="ghost" size="xs" @click="detail.loadReferences()">刷新</UiButton>
             </div>
             <div v-if="detail.referencesLoading.value" class="text-sm text-text-muted">正在检查引用...</div>
+            <div v-else-if="detail.referencesLoadError.value" class="rounded-xl bg-danger-muted p-4 text-xs leading-6 text-danger-strong">
+              引用关系检查失败：{{ detail.referencesLoadError.value }}，请点击右上角刷新重试。
+            </div>
             <div v-else-if="!detail.referenceSummary.value?.has_references" class="rounded-xl bg-success-muted p-4 text-sm font-bold text-success-strong">未发现引用阻断。</div>
             <div v-else class="space-y-3">
               <div class="rounded-xl bg-danger-muted p-4 text-xs leading-6 text-danger-strong">
-                页面 {{ detail.referenceSummary.value.page_count }}，组件 {{ detail.referenceSummary.value.component_count }}，组件版本 {{ detail.referenceSummary.value.component_version_count }}，主题 {{ detail.referenceSummary.value.theme_count }}，字体 {{ detail.referenceSummary.value.font_count }}。
+                {{ detail.referenceSummaryText.value }}
               </div>
               <section v-for="group in detail.referenceGroups.value" :key="group.kind" class="rounded-xl border border-border bg-surface p-4">
                 <div class="mb-3 flex items-center justify-between">
@@ -240,7 +243,7 @@
                 <div class="space-y-2">
                   <UiButton
                     v-for="item in group.items"
-                    :key="`${item.kind}-${item.id}-${item.version_no || ''}`"
+                    :key="`${item.kind}-${item.id}-${item.version_no || ''}-${item.cue_key || ''}-${item.owner_key || ''}`"
                     type="button"
                     class="flex w-full items-center justify-between rounded-lg bg-canvas px-3 py-2 text-left text-xs transition-colors hover:bg-surface-selected"
                     @click="detail.goToReference(item)"

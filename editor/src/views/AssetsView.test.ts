@@ -24,6 +24,7 @@ const exportWorkspaceAssetPackageMock = vi.fn()
 const importWorkspaceAssetPackageMock = vi.fn()
 const waitForAssetRenderHintBackfillJobGroupMock = vi.fn()
 const createConfirmMock = vi.fn()
+const messageErrorMock = vi.fn()
 const routerPushMock = vi.fn()
 const createObjectURLMock = vi.fn()
 const revokeObjectURLMock = vi.fn()
@@ -71,7 +72,7 @@ vi.mock('@/api/assets', () => ({
 vi.mock('@/utils/message', () => ({
   createConfirm: (...args: unknown[]) => createConfirmMock(...args),
   Message: {
-    error: vi.fn(),
+    error: (...args: unknown[]) => messageErrorMock(...args),
     info: vi.fn(),
     success: vi.fn(),
     warning: vi.fn(),
@@ -952,6 +953,135 @@ describe('AssetsView', () => {
     await fireEvent.click(screen.getByLabelText('选择资源 hero_illustration'))
     expect(screen.queryByRole('button', { name: '复制资源 name' })).toBeNull()
   })
+
+  it('引用检查应展示项目音效、构建额外资源、在途任务占用及总数，并支持各类引用路由跳转', async () => {
+    previewWorkspaceAssetReferencesMock.mockResolvedValue(createReferenceSummary({
+      page_count: 1,
+      component_version_count: 1,
+      theme_count: 1,
+      font_count: 1,
+      project_audio_cue_count: 1,
+      project_build_extra_asset_count: 1,
+      active_binding_count: 1,
+      total_count: 7,
+      has_references: true,
+      can_delete: false,
+      blocking_reasons: [
+        { code: 'ASSET_REFERENCED_BY_PROJECT_AUDIO_CUE', kind: 'project_audio_cue', count: 1, message: '被 1 个项目音效绑定引用' },
+      ],
+      references: [
+        { kind: 'page', id: 101, name: '封面页', project_id: 11, project_name: '季度汇报', page_status: 'archived' },
+        { kind: 'component_version', id: 201, component_id: 31, name: '数据卡', version_no: 2 },
+        { kind: 'theme', id: 301, name: '深蓝主题' },
+        { kind: 'font', id: 401, name: 'brand_font' },
+        { kind: 'project_audio_cue', id: 11, project_id: 11, project_name: '季度汇报', name: '季度汇报', cue_key: 'interaction.confirm' },
+        { kind: 'project_build_extra_asset', id: 12, project_id: 12, project_name: '年度总结', name: '年度总结' },
+        { kind: 'active_binding', id: 501, name: 'preview_artifact:rt_abc', owner_kind: 'preview_artifact', owner_key: 'rt_abc', expires_at: '2026-12-06T12:00:00Z' },
+      ],
+    }))
+
+    renderAssetsView()
+    await waitFor(() => {
+      expect(screen.getByText('hero_illustration')).toBeInTheDocument()
+    })
+    await fireEvent.click(screen.getByText('hero_illustration'))
+
+    await waitFor(() => {
+      expect(screen.getByText('7')).toBeInTheDocument()
+    })
+    await fireEvent.click(screen.getByText('引用检查'))
+
+    expect(
+      screen.getByText('页面 1，组件版本 1，主题 1，字体配置 1，项目音效 1，项目构建额外资源 1，在途任务占用 1。'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('项目音效')).toBeInTheDocument()
+    expect(screen.getByText('项目构建额外资源')).toBeInTheDocument()
+    expect(screen.getByText('在途任务占用')).toBeInTheDocument()
+
+    const pageRow = screen.getByText('封面页（项目：季度汇报） [已归档]')
+    const componentVersionRow = screen.getByText('数据卡 v2')
+    const themeRow = screen.getByText('深蓝主题')
+    const fontRow = screen.getByText('brand_font')
+    const cueRow = screen.getByText('季度汇报 · cue: interaction.confirm')
+    const extraRow = screen.getByText('年度总结（构建额外资源）')
+    const bindingRow = screen.getByText(/预览快照 rt_abc · 到期 /)
+    expect(bindingRow).toBeInTheDocument()
+
+    await fireEvent.click(pageRow)
+    expect(routerPushMock).toHaveBeenLastCalledWith('/workspaces/7/projects/11/pages/101')
+    await fireEvent.click(componentVersionRow)
+    expect(routerPushMock).toHaveBeenLastCalledWith('/workspaces/7/components?componentId=31')
+    await fireEvent.click(themeRow)
+    expect(routerPushMock).toHaveBeenLastCalledWith('/workspaces/7/themes')
+    await fireEvent.click(fontRow)
+    expect(routerPushMock).toHaveBeenLastCalledWith('/workspaces/7/themes')
+    await fireEvent.click(cueRow)
+    expect(routerPushMock).toHaveBeenLastCalledWith('/workspaces/7/projects/11/pages')
+    await fireEvent.click(extraRow)
+    expect(routerPushMock).toHaveBeenLastCalledWith('/workspaces/7/projects/12/pages')
+
+    const callCountBeforeBindingClick = routerPushMock.mock.calls.length
+    await fireEvent.click(bindingRow)
+    expect(routerPushMock).toHaveBeenCalledTimes(callCountBeforeBindingClick)
+  })
+
+  it('can_delete=false 或引用检查接口失败时应拦截删除，不弹出确认框', async () => {
+    listWorkspaceAssetsMock.mockResolvedValue({
+      items: [
+        createImageAsset({
+          id: 9,
+          name: 'archived_model',
+          status: 'archived',
+          archived_at: '2026-05-02T10:00:00+08:00',
+        }),
+      ],
+      total: 1,
+      page: 1,
+      page_size: 24,
+    })
+    previewWorkspaceAssetReferencesMock.mockResolvedValueOnce(createReferenceSummary({
+      active_binding_count: 1,
+      total_count: 1,
+      has_references: true,
+      can_delete: false,
+      blocking_reasons: [
+        { code: 'ASSET_HELD_BY_ACTIVE_BINDING', kind: 'active_binding', count: 1, message: '被 1 个在途任务或有效预览快照占用' },
+      ],
+      references: [
+        { kind: 'active_binding', id: 1, owner_kind: 'preview_artifact', owner_key: 'rt_1', expires_at: '2026-12-06T12:00:00Z' },
+      ],
+    }))
+
+    renderAssetsView()
+    await fireEvent.click(screen.getByText('已归档'))
+    await waitFor(() => {
+      expect(screen.getByText('archived_model')).toBeInTheDocument()
+    })
+    await fireEvent.click(screen.getByText('archived_model'))
+
+    // 点击删除时再次预检且 can_delete=false，直接按 blocking_reasons 拦截。
+    previewWorkspaceAssetReferencesMock.mockResolvedValueOnce(createReferenceSummary({
+      active_binding_count: 1,
+      total_count: 1,
+      has_references: true,
+      can_delete: false,
+      blocking_reasons: [
+        { code: 'ASSET_HELD_BY_ACTIVE_BINDING', kind: 'active_binding', count: 1, message: '被 1 个在途任务或有效预览快照占用' },
+      ],
+    }))
+    await fireEvent.click(screen.getByRole('button', { name: '删除' }))
+    expect(createConfirmMock).not.toHaveBeenCalled()
+    expect(messageErrorMock).toHaveBeenLastCalledWith('资源无法删除：被 1 个在途任务或有效预览快照占用')
+
+    // 当 loadReferences() 请求失败时，应中止后续删除确认弹窗并在引用 Tab 显示失败提示。
+    previewWorkspaceAssetReferencesMock.mockRejectedValueOnce(new Error('network error'))
+    await fireEvent.click(screen.getByRole('button', { name: '删除' }))
+    expect(createConfirmMock).not.toHaveBeenCalled()
+    await fireEvent.click(screen.getByText('引用检查'))
+    await waitFor(() => {
+      expect(screen.getByText(/引用关系检查失败：/)).toBeInTheDocument()
+    })
+  })
 })
 
 function renderAssetsView() {
@@ -1058,14 +1188,21 @@ function createBackfillGroup(overrides: Partial<AssetRenderHintBackfillJobGroup>
   }
 }
 
-function createReferenceSummary(): AssetReferenceSummary {
+function createReferenceSummary(overrides: Partial<AssetReferenceSummary> = {}): AssetReferenceSummary {
   return {
     theme_count: 0,
     font_count: 0,
     page_count: 0,
     component_count: 0,
     component_version_count: 0,
+    project_audio_cue_count: 0,
+    project_build_extra_asset_count: 0,
+    active_binding_count: 0,
+    blocking_reasons: [],
     references: [],
+    total_count: 0,
     has_references: false,
+    can_delete: true,
+    ...overrides,
   }
 }

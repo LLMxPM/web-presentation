@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import struct
+from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -13,9 +14,16 @@ from sqlalchemy import func, select
 from starlette.datastructures import UploadFile
 
 from app.core.exceptions import AppException
+from app.core.time_utils import utc_now
 from app.db.session import get_session_factory
 from app.models.asset import WorkspaceAsset
+from app.models.asset_binding import AssetReferenceBinding
 from app.models.enums import RecordStatus
+from app.services.asset_binding_service import (
+    OWNER_KIND_RELEASE,
+    OWNER_KIND_RENDER_REQUEST,
+    AssetBindingService,
+)
 from app.services.asset_service import AssetService
 
 _JSON_CHUNK_TYPE = 0x4E4F534A
@@ -327,3 +335,214 @@ async def test_model3d_replace_cas_rejects_when_row_changed_before_commit(
             select(func.count()).select_from(WorkspaceAsset).where(WorkspaceAsset.source_asset_id == asset["id"])
         )
     assert history_count == 0
+
+
+async def test_preview_artifact_scopes_bindings_and_protects_archived_model3d(
+    authenticated_client: AsyncClient,
+) -> None:
+    """无关预览不锁定空间其它 3D 模型；真实引用的归档 3D 模型在有效期内受保护，到期后可删。"""
+
+    workspace_id = await _create_workspace(authenticated_client, "三维预览精确绑定空间")
+    used_model = await _upload_model3d(authenticated_client, workspace_id, name="used_model", payload=_valid_glb(1.0))
+    unrelated_model = await _upload_model3d(
+        authenticated_client, workspace_id, name="unrelated_model", payload=_valid_glb(2.0)
+    )
+    archived_first_model = await _upload_model3d(
+        authenticated_client, workspace_id, name="archived_first_model", payload=_valid_glb(3.0)
+    )
+    unrelated_icon_resp = await authenticated_client.post(
+        f"/api/workspaces/{workspace_id}/assets/content",
+        json={
+            "asset_type": "icon",
+            "name": "plain_icon",
+            "original_name": "plain_icon.svg",
+            "content": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M1 1"/></svg>',
+            "tags": [],
+        },
+    )
+    assert unrelated_icon_resp.status_code == 200
+    plain_icon = unrelated_icon_resp.json()
+
+    project_resp = await authenticated_client.post(
+        "/api/projects",
+        json={"workspace_id": workspace_id, "name": "3D 预览项目", "status": "active"},
+    )
+    assert project_resp.status_code == 200
+    project_id = project_resp.json()["id"]
+
+    page_resp = await authenticated_client.post(
+        "/api/pages",
+        json={
+            "workspace_id": workspace_id,
+            "project_id": project_id,
+            "title": "3D 页面",
+            "page_content": '<template><AssetModel name="used_model" /></template>',
+            "file_type": "vue",
+            "status": "active",
+        },
+    )
+    assert page_resp.status_code == 200
+    page_id = page_resp.json()["id"]
+    route_resp = await authenticated_client.put(
+        f"/api/projects/{project_id}/routes",
+        json={"routes": [{"route_type": "page", "route": "home", "order": 0, "page_id": page_id}]},
+    )
+    assert route_resp.status_code == 200, route_resp.text
+
+    # 1. 预览单资源 icon、组件草稿（仅用 icon）以及引用 used_model 的项目，均不得绑定 unrelated_model。
+    assert (
+        await authenticated_client.post(f"/api/workspaces/{workspace_id}/assets/{plain_icon['id']}/preview-artifact")
+    ).status_code == 200
+    assert (
+        await authenticated_client.post(
+            "/api/components/preview-artifacts/from-source",
+            json={
+                "workspace_id": workspace_id,
+                "component_name": "仅图标组件",
+                "content": '<template><Icon name="plain_icon" /></template>',
+                "file_type": "vue",
+            },
+        )
+    ).status_code == 200
+    assert (
+        await authenticated_client.post(
+            f"/api/projects/{project_id}/preview-artifacts",
+            json={"entry_descriptor": {"entry_type": "route", "route": "/home"}},
+        )
+    ).status_code == 200
+
+    # 先归档 unrelated_model 与 archived_first_model。
+    assert (
+        await authenticated_client.post(
+            f"/api/workspaces/{workspace_id}/assets/{unrelated_model['id']}/archive",
+            json={"archive_reason": "准备删除"},
+        )
+    ).status_code == 200
+    assert (
+        await authenticated_client.post(
+            f"/api/workspaces/{workspace_id}/assets/{archived_first_model['id']}/archive",
+            json={"archive_reason": "先归档再预览"},
+        )
+    ).status_code == 200
+
+    # unrelated_model 不被任何上述预览绑定，可直接删除。
+    unrelated_refs = (
+        await authenticated_client.get(f"/api/workspaces/{workspace_id}/assets/{unrelated_model['id']}/references")
+    ).json()
+    assert unrelated_refs["active_binding_count"] == 0
+    assert unrelated_refs["can_delete"] is True
+    assert (
+        await authenticated_client.delete(f"/api/workspaces/{workspace_id}/assets/{unrelated_model['id']}")
+    ).status_code == 204
+
+    # 2. 先归档后预览/构建/渲染：仍能建立持有并在到期前阻断删除。
+    preview_resp = await authenticated_client.post(
+        f"/api/workspaces/{workspace_id}/assets/{archived_first_model['id']}/preview-artifact"
+    )
+    assert preview_resp.status_code == 200
+    async with get_session_factory()() as session:
+        await AssetBindingService(session).bind_owner_model3d_assets(
+            workspace_id=workspace_id,
+            owner_kind=OWNER_KIND_RELEASE,
+            owner_key="901",
+            asset_metadata={"archived_first_model": {"render_type": "model3d", "file_hash": archived_first_model["file_hash"]}},
+            expires_at=utc_now() + timedelta(minutes=30),
+        )
+        await AssetBindingService(session).bind_owner_model3d_assets(
+            workspace_id=workspace_id,
+            owner_kind=OWNER_KIND_RENDER_REQUEST,
+            owner_key="902",
+            asset_metadata={"archived_first_model": {"render_type": "model3d", "file_hash": archived_first_model["file_hash"]}},
+            expires_at=utc_now() + timedelta(minutes=30),
+        )
+        await session.commit()
+
+    held_refs = (
+        await authenticated_client.get(f"/api/workspaces/{workspace_id}/assets/{archived_first_model['id']}/references")
+    ).json()
+    assert held_refs["active_binding_count"] == 3
+    assert held_refs["can_delete"] is False
+    assert {item["owner_kind"] for item in held_refs["references"] if item["kind"] == "active_binding"} == {
+        "preview_artifact",
+        "release",
+        "render_request",
+    }
+    assert {item["code"] for item in held_refs["blocking_reasons"]} == {"ASSET_HELD_BY_ACTIVE_BINDING"}
+
+    blocked_delete = await authenticated_client.delete(
+        f"/api/workspaces/{workspace_id}/assets/{archived_first_model['id']}"
+    )
+    assert blocked_delete.status_code == 409
+    assert blocked_delete.json()["code"] == "ASSET_DELETE_FORBIDDEN"
+
+    # 过期后自动释放并允许删除，不触发外键死锁。
+    async with get_session_factory()() as session:
+        rows = (
+            await session.scalars(
+                select(AssetReferenceBinding).where(AssetReferenceBinding.asset_id == archived_first_model["id"])
+            )
+        ).all()
+        for row in rows:
+            row.expires_at = utc_now() - timedelta(seconds=10)
+        await session.commit()
+
+    expired_refs = (
+        await authenticated_client.get(f"/api/workspaces/{workspace_id}/assets/{archived_first_model['id']}/references")
+    ).json()
+    assert expired_refs["active_binding_count"] == 0
+    assert expired_refs["can_delete"] is True
+    assert (
+        await authenticated_client.delete(f"/api/workspaces/{workspace_id}/assets/{archived_first_model['id']}")
+    ).status_code == 204
+
+
+async def test_dynamic_asset_reference_preview_does_not_fail_with_409(
+    authenticated_client: AsyncClient,
+) -> None:
+    """页面或组件存在未补充 build_extra_assets_json 的动态资源引用时，创建预览不报 409。"""
+
+    workspace_id = await _create_workspace(authenticated_client, "动态预览放行空间")
+    await _upload_model3d(authenticated_client, workspace_id, name="dyn_model", payload=_valid_glb(5.0))
+
+    project_resp = await authenticated_client.post(
+        "/api/projects",
+        json={"workspace_id": workspace_id, "name": "动态引用预览项目", "status": "active"},
+    )
+    assert project_resp.status_code == 200
+    project_id = project_resp.json()["id"]
+    page_resp = await authenticated_client.post(
+        "/api/pages",
+        json={
+            "workspace_id": workspace_id,
+            "project_id": project_id,
+            "title": "动态 3D 页",
+            "page_content": '<script setup>const n = "dyn_model"</script><template><AssetModel :name="n" /></template>',
+            "file_type": "vue",
+            "status": "active",
+        },
+    )
+    assert page_resp.status_code == 200
+    page_id = page_resp.json()["id"]
+    assert (
+        await authenticated_client.put(
+            f"/api/projects/{project_id}/routes",
+            json={"routes": [{"route_type": "page", "route": "dyn", "order": 0, "page_id": page_id}]},
+        )
+    ).status_code == 200
+
+    project_preview = await authenticated_client.post(
+        f"/api/projects/{project_id}/preview-artifacts",
+        json={"entry_descriptor": {"entry_type": "route", "route": "/dyn"}},
+    )
+    assert project_preview.status_code == 200
+
+    component_preview = await authenticated_client.post(
+        "/api/components/preview-artifacts/from-source",
+        json={
+            "workspace_id": workspace_id,
+            "component_name": "动态组件",
+            "content": '<script setup>const n = "dyn_model"</script><template><AssetModel :name="n" /></template>',
+            "file_type": "vue",
+        },
+    )
+    assert component_preview.status_code == 200

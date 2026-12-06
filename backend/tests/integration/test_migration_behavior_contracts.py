@@ -293,6 +293,73 @@ def test_dual_database_upgrade_contract_sqlite_and_optional_postgres(tmp_path: P
     assert _PARTIAL_UNIQUE_INDEX in postgres_indexes
 
 
+def test_page_asset_helper_index_migration_backfills_protected_pages_on_upgrade(tmp_path: Path) -> None:
+    """20261206_0100 数据迁移应在真实 Alembic 升级时回填活跃页与归档页，跳过软删项目页且可降级重升。"""
+
+    backend_root = _backend_root()
+    database_path = tmp_path / "p4-helper-backfill.db"
+    env = _sqlite_env(database_path)
+    _run_alembic(backend_root, env, "20261205_0100")
+
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            "INSERT INTO users (username, password_hash, display_name, role, status, "
+            "preview_size_presets, created_at, updated_at) "
+            "VALUES ('helper_u', 'h', 'Helper User', 'admin', 'active', '[]', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        )
+        connection.execute(
+            "INSERT INTO workspaces (code, name, created_by, updated_by, status, created_at, updated_at) "
+            "VALUES ('helper-ws', 'Helper WS', 1, 1, 'active', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        )
+        connection.execute(
+            "INSERT INTO projects (id, workspace_id, code, name, status, theme_config_yaml, deleted_at, created_at, updated_at) "
+            "VALUES "
+            "(1, 1, 'PRJ_ACT', '活跃项目', 'active', '{}', NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP), "
+            "(2, 1, 'PRJ_DEL', '软删项目', 'active', '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        )
+        connection.execute(
+            "INSERT INTO pages (id, code, page_content, current_version_no, file_type, title, status, "
+            "workspace_id, project_id, deleted_at, created_at, updated_at) VALUES "
+            "(1, 'PG_ACT', '<template/>', 1, 'vue', '活跃页', 'active', 1, 1, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP), "
+            "(2, 'PG_ARCH', '<template/>', 1, 'vue', '归档页', 'archived', 1, 1, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP), "
+            "(3, 'PG_PRJ_DEL', '<template/>', 1, 'vue', '软删项目页', 'active', 1, 2, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        )
+        connection.execute(
+            "INSERT INTO page_versions (id, page_id, version_no, version_label, file_type, storage_type, content, is_important, created_at, updated_at) VALUES "
+            "(1, 1, 1, 'v1', 'vue', 'snapshot', '<script setup>useAssetSrc(\"act_helper_img\")</script>', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP), "
+            "(2, 2, 1, 'v1', 'vue', 'snapshot', '<script setup>useAssetBackground(\"arch_helper_bg\")</script>', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP), "
+            "(3, 3, 1, 'v1', 'vue', 'snapshot', '<script setup>useIcon(\"del_proj_icon\")</script>', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        )
+        connection.commit()
+
+    _run_alembic(backend_root, env, "head")
+
+    def _read_helper_rows(conn: sqlite3.Connection) -> list[tuple[int, str, str]]:
+        return list(
+            conn.execute(
+                "SELECT page_id, component_name, resource_name "
+                "FROM page_version_component_resources "
+                "ORDER BY page_id ASC, resource_name ASC"
+            ).fetchall()
+        )
+
+    with sqlite3.connect(database_path) as connection:
+        assert _read_helper_rows(connection) == [
+            (1, "AssetHelper", "act_helper_img"),
+            (2, "AssetHelper", "arch_helper_bg"),
+        ]
+
+    # 验证 downgrade 至 20261205_0100 再升回 head 幂等无冲突。
+    _run_alembic(backend_root, env, "20261205_0100", command="downgrade")
+    _run_alembic(backend_root, env, "head")
+
+    with sqlite3.connect(database_path) as connection:
+        assert _read_helper_rows(connection) == [
+            (1, "AssetHelper", "act_helper_img"),
+            (2, "AssetHelper", "arch_helper_bg"),
+        ]
+
+
 _PARTIAL_UNIQUE_INDEX = "uq_ai_agent_runs_active_session_agent"
 
 

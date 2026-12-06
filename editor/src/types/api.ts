@@ -1302,29 +1302,10 @@ export interface AssetRenderHintBackfillJobGroup {
   failures: AssetRenderHintBackfillFailure[]
 }
 
-export interface AssetReferenceSummary {
-  theme_count: number
-  font_count: number
-  page_count: number
-  component_count: number
-  component_version_count: number
-  references: Array<Record<string, unknown>>
-  has_references: boolean
-}
-
-export interface AssetBatchOperationFailure {
-  asset_id: number
-  code: string
-  detail: string
-}
-
-export interface AssetBatchOperationResponse {
-  requested_count: number
-  succeeded_count: number
-  failed_count: number
-  asset_ids: number[]
-  failures: AssetBatchOperationFailure[]
-}
+export type AssetDeleteBlockingReason = GeneratedApi.AssetDeleteBlockingReason
+export type AssetReferenceSummary = GeneratedApi.AssetReferenceSummary
+export type AssetBatchOperationFailure = GeneratedApi.AssetBatchOperationFailure
+export type AssetBatchOperationResponse = GeneratedApi.AssetBatchOperationResponse
 
 export interface AssetPackageImportFailure {
   name: string

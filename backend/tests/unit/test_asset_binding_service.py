@@ -236,3 +236,70 @@ async def test_bind_resolves_within_target_workspace_only(app_session: AsyncSess
         expires_at=utc_now() + timedelta(minutes=30),
     )
     assert bindings == []
+
+
+async def test_bind_supports_archived_root_model3d_and_active_listing_and_expired_cleanup(
+    app_session: AsyncSession,
+) -> None:
+    """已归档根三维资源仍可建立持有；list_active_bindings_for_assets 与 release_expired_for_assets 语义正确。"""
+
+    workspace = await _create_workspace(app_session, "archived-bind")
+    archived_asset = _build_root_asset(workspace.id, name="archived_product", file_hash="b" * 64)
+    archived_asset.status = RecordStatus.ARCHIVED.value
+    archived_asset.archived_at = utc_now()
+    app_session.add(archived_asset)
+    await app_session.flush()
+    service = AssetBindingService(app_session)
+
+    bindings = await service.bind_owner_model3d_assets(
+        workspace_id=workspace.id,
+        owner_kind=OWNER_KIND_PREVIEW_ARTIFACT,
+        owner_key="archived-preview",
+        asset_metadata=_model3d_metadata("archived_product"),
+        expires_at=utc_now() + timedelta(minutes=20),
+    )
+    assert len(bindings) == 1
+    assert bindings[0].asset_id == int(archived_asset.id)
+
+    await service.bind_owner_model3d_assets(
+        workspace_id=workspace.id,
+        owner_kind=OWNER_KIND_PREVIEW_ARTIFACT,
+        owner_key="archived-expired",
+        asset_metadata=_model3d_metadata("archived_product"),
+        expires_at=utc_now() - timedelta(minutes=5),
+    )
+    # 注意：bind_owner_model3d_assets 按 (owner_kind, owner_key) 替换，两条记录并存。
+    active_list = await service.list_active_bindings_for_assets([int(archived_asset.id)])
+    assert [item.owner_key for item in active_list] == ["archived-preview"]
+
+    released = await service.release_expired_for_assets([int(archived_asset.id)])
+    assert released == 1
+    assert [item.owner_key for item in await service.list_active_bindings_for_assets([int(archived_asset.id)])] == [
+        "archived-preview"
+    ]
+
+
+def test_filter_preview_bound_asset_metadata_scopes_static_and_preserves_dynamic() -> None:
+    """静态引用只保留命中子集；存在未声明动态引用时不抛 409 并保守回退全量。"""
+
+    from app.services.project_artifact_builder import ProjectArtifactBuilder
+
+    all_meta = {
+        "used_model": {"render_type": "model3d", "file_hash": "1" * 64},
+        "unrelated_model": {"render_type": "model3d", "file_hash": "2" * 64},
+        "schema_model": {"render_type": "model3d", "file_hash": "3" * 64},
+    }
+    static_filtered = ProjectArtifactBuilder.filter_preview_bound_asset_metadata(
+        asset_metadata=all_meta,
+        modules_data=[{"logical_path": "src/views/P1.vue", "content": '<template><AssetModel name="used_model" /></template>'}],
+        config_bundle={"themes": {"themes": {}}, "icons": {"static_icons": []}, "fonts": {"items": {}}, "audio": {"cues": {}}},
+        preview_schema='{"slots": [{"type": "component", "component": "AssetModel", "props": {"name": "schema_model"}}]}',
+    )
+    assert sorted(static_filtered.keys()) == ["schema_model", "used_model"]
+
+    dynamic_fallback = ProjectArtifactBuilder.filter_preview_bound_asset_metadata(
+        asset_metadata=all_meta,
+        modules_data=[{"logical_path": "src/views/P2.vue", "content": '<template><AssetModel :name="dynamicName" /></template>'}],
+        config_bundle={"themes": {"themes": {}}, "icons": {"static_icons": []}, "fonts": {"items": {}}, "audio": {"cues": {}}},
+    )
+    assert sorted(dynamic_fallback.keys()) == ["schema_model", "unrelated_model", "used_model"]

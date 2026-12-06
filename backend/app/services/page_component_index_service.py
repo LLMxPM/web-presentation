@@ -218,9 +218,13 @@ class PageComponentIndexService:
 
     @classmethod
     def _collect_component_index(cls, page_content: str) -> tuple[set[str], set[tuple[str, str]]]:
-        """从 Vue 源码收集组件集合和资源名参数集合。"""
+        """从 Vue 源码收集组件集合和资源名参数集合（含静态资源 helper 调用）。"""
 
-        return ResourceReferenceParser.collect_vue_component_index(page_content)
+        component_names, resource_names = ResourceReferenceParser.collect_vue_component_index(page_content)
+        enriched_resources = set(resource_names)
+        for asset_name in ResourceReferenceParser.collect_static_asset_call_names([page_content or ""]):
+            enriched_resources.add(("AssetHelper", asset_name))
+        return component_names, enriched_resources
 
     @classmethod
     def _extract_template_content(cls, page_content: str) -> str:

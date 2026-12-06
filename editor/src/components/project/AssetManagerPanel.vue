@@ -83,9 +83,9 @@
               <span
                 v-if="asset.delete_block_reason"
                 class="shrink-0 rounded-full bg-warning-muted px-1.5 py-0.5 text-[10px] font-semibold text-warning"
-                title="该资源存在引用"
+                :title="`${asset.delete_block_reason}（完整引用请前往资源详情检查）`"
               >
-                已引用
+                受保护
               </span>
             </div>
             <p class="mt-1 truncate font-mono text-[10px] text-text-disabled">{{ asset.original_name }}</p>

@@ -76,6 +76,31 @@ class ComponentResourceIndexRepository:
         )
         return list(dict.fromkeys(int(item) for item in result.all()))
 
+    async def list_component_version_ids_by_resource_names(
+        self,
+        workspace_id: int,
+        resource_names: Iterable[str],
+    ) -> dict[str, set[int]]:
+        """按工作空间和资源名集合批量反查引用该资源的组件版本 ID。"""
+
+        normalized = sorted({str(name).strip() for name in resource_names if str(name or "").strip()})
+        if not normalized:
+            return {}
+        rows = (
+            await self.session.execute(
+                select(
+                    ComponentVersionComponentResource.resource_name,
+                    ComponentVersionComponentResource.component_version_id,
+                )
+                .where(ComponentVersionComponentResource.workspace_id == workspace_id)
+                .where(ComponentVersionComponentResource.resource_name.in_(normalized))
+            )
+        ).all()
+        grouped: dict[str, set[int]] = {name: set() for name in normalized}
+        for resource_name, component_version_id in rows:
+            grouped.setdefault(str(resource_name), set()).add(int(component_version_id))
+        return grouped
+
     async def list_component_resources_by_versions(
         self,
         component_version_ids: Iterable[int],

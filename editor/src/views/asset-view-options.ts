@@ -26,6 +26,13 @@ export interface AssetReferenceItem {
   component_id?: number
   name?: string
   version_no?: number
+  project_id?: number | null
+  project_name?: string | null
+  page_status?: string | null
+  cue_key?: string | null
+  owner_kind?: string | null
+  owner_key?: string | null
+  expires_at?: string | null
 }
 
 export const VIEW_TABS: Array<{ value: AssetView; label: string }> = [
@@ -74,4 +81,7 @@ export const REFERENCE_GROUP_LABELS: Record<string, string> = {
   component_version: '组件版本',
   theme: '主题',
   font: '字体配置',
+  project_audio_cue: '项目音效',
+  project_build_extra_asset: '项目构建额外资源',
+  active_binding: '在途任务占用',
 }

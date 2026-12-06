@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.exceptions import AppException
 from app.models.page import Page
+from app.schemas.project import normalize_project_build_extra_assets_config
 from app.schemas.release import (
     PreviewArtifactAccessRenewalResponse,
     PreviewArtifactResponse,
@@ -140,10 +141,18 @@ class PreviewService:
         token_expires_at = datetime.fromtimestamp(now_ts + token_ttl_seconds, tz=UTC).isoformat()
         artifact_expires_at_dt = datetime.fromtimestamp(now_ts + settings.runtime_preview_artifact_ttl_seconds, tz=UTC)
         artifact_expires_at = artifact_expires_at_dt.isoformat()
+        bound_asset_metadata = ProjectArtifactBuilder.filter_preview_bound_asset_metadata(
+            asset_metadata=snapshot.asset_metadata,
+            modules_data=snapshot.modules_data,
+            config_bundle=snapshot.config_bundle,
+            extra_asset_names=normalize_project_build_extra_assets_config(
+                snapshot.project.build_extra_assets_json
+            ).asset_names,
+        )
         await AssetBindingService(self.session).bind_preview_artifact_model3d_assets(
             workspace_id=snapshot.project.workspace_id,
             artifact_id=artifact_id,
-            asset_metadata=snapshot.asset_metadata,
+            asset_metadata=bound_asset_metadata,
             expires_at=artifact_expires_at_dt,
         )
         logger.info(

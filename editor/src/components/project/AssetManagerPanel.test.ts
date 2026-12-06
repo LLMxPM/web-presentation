@@ -185,6 +185,31 @@ describe('AssetManagerPanel', () => {
     await fireEvent.click(screen.getByLabelText('关闭资源预览'))
     expect(pauseMock).toHaveBeenCalled()
   })
+
+  it('存在 delete_block_reason 时展示受保护徽标并附完整说明提示', async () => {
+    listWorkspaceAssetsMock.mockResolvedValue({
+      items: [
+        {
+          ...createSvgAsset(),
+          delete_block_reason: '已被主题引用，不可删除。',
+        },
+      ],
+      total: 1,
+      page: 1,
+      page_size: 24,
+    })
+
+    renderPanel()
+
+    await waitFor(() => {
+      expect(screen.getByText('受保护')).toBeInTheDocument()
+    })
+    expect(screen.getByText('受保护')).toHaveAttribute(
+      'title',
+      '已被主题引用，不可删除。（完整引用请前往资源详情检查）',
+    )
+    expect(screen.queryByText('已引用')).toBeNull()
+  })
 })
 
 function renderPanel() {

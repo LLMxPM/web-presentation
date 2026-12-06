@@ -27,7 +27,11 @@ from app.schemas.font import (
     WorkspaceFontFamilyUpdateRequest,
 )
 from app.services.workspace_theme_service import WorkspaceThemeService
-from app.services.font_reference_guard import ensure_font_face_can_leave_family, is_last_referenced_font_face
+from app.services.font_reference_guard import (
+    ensure_font_face_can_leave_family,
+    is_last_referenced_font_face,
+    list_last_referenced_font_face_ids_readonly,
+)
 from app.services.font_normalization import (
     FONT_DISPLAY_ALLOWED_VALUES,
     FONT_STYLE_ALLOWED_VALUES,
@@ -549,23 +553,32 @@ class WorkspaceFontService:
         assets: list[WorkspaceAsset],
         payloads: list[dict],
     ) -> list[dict]:
-        """为资产响应补充字体注册信息及受限操作提示。"""
+        """为资产响应批量补充字体注册信息及只读删除阻断摘要，不获取行写锁且无 N+1 查询。"""
 
-        asset_ids = [asset.id for asset in assets]
+        asset_ids = [int(asset.id) for asset in assets]
         font_config_map = await self._get_font_config_map_by_asset_ids(workspace_id, asset_ids)
+        referenced_theme_asset_ids = await self.workspace_theme_service.list_referenced_asset_ids(
+            workspace_id,
+            asset_ids,
+        )
+        referenced_font_face_ids = await list_last_referenced_font_face_ids_readonly(
+            self.session,
+            workspace_id,
+            list(font_config_map.values()),
+        )
         enriched: list[dict] = []
         for asset, payload in zip(assets, payloads):
-            font_config = font_config_map.get(asset.id)
+            asset_id = int(asset.id)
+            font_config = font_config_map.get(asset_id)
             delete_block_reason: str | None = None
-            if await self.workspace_theme_service.is_asset_referenced(workspace_id, asset.id):
+            if asset_id in referenced_theme_asset_ids:
                 delete_block_reason = "已被主题引用，不可删除。"
 
-            if asset.asset_type == AssetType.FONT.value:
-                if font_config:
-                    if await self._is_font_config_referenced(workspace_id, font_config):
-                        delete_block_reason = "该字体已被项目主题引用，请先解除主题引用并删除字体配置。"
-                    else:
-                        delete_block_reason = "该字体已注册为可用字体，请先删除字体配置。"
+            if asset.asset_type == AssetType.FONT.value and font_config is not None:
+                if int(font_config.id) in referenced_font_face_ids:
+                    delete_block_reason = "该字体已被项目主题引用，请先解除主题引用并删除字体配置。"
+                else:
+                    delete_block_reason = "该字体已注册为可用字体，请先删除字体配置。"
 
             payload["font_config"] = self._to_asset_font_summary(font_config)
             payload["rename_block_reason"] = None

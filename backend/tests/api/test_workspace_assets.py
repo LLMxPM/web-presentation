@@ -6,6 +6,7 @@ import struct
 import zipfile
 
 from httpx import AsyncClient
+import pytest
 from sqlalchemy import select
 
 from app.ai.image_history_hydration import reconcile_agent_image_asset_history
@@ -17,6 +18,7 @@ from app.models.asset_render_hint_backfill_job import AssetRenderHintBackfillJob
 from app.models.user import User
 from app.models.workspace_theme import WorkspaceTheme
 from app.services.agent_image_attachment_service import AgentImageAttachmentService
+from app.services.asset_service import AssetService
 from app.services.project_artifact_builder import ProjectArtifactBuilder
 
 
@@ -1424,3 +1426,170 @@ def _theme_palette() -> dict:
         "link": {"default": "#2563eb", "hover": "#1d4ed8", "visited": "#7c3aed"},
         "accent": ["#2563eb"],
     }
+
+
+async def test_single_and_batch_delete_error_alignment_and_readonly_list_lock_free(
+    authenticated_client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """单删与批删返回一致的结构化 blocking_reasons 与汇总文案；只读列表接口不触发行写锁。"""
+
+    workspace_id = await _create_workspace(authenticated_client, "阻断协议对齐空间")
+    project_resp = await authenticated_client.post(
+        "/api/projects",
+        json={"workspace_id": workspace_id, "name": "协议对齐项目", "status": "active"},
+    )
+    assert project_resp.status_code == 200
+    project_id = project_resp.json()["id"]
+
+    blocked_icon = await _create_svg_asset(authenticated_client, workspace_id, "aligned_blocked_icon")
+    theme_icon = await _create_svg_asset(authenticated_client, workspace_id, "aligned_theme_icon")
+    assert (
+        await authenticated_client.post(
+            "/api/pages",
+            json={
+                "workspace_id": workspace_id,
+                "project_id": project_id,
+                "title": "Helper 引用页",
+                "page_content": "<script setup>const src = useAssetSrc('aligned_blocked_icon')</script><template><div /></template>",
+                "file_type": "vue",
+                "status": "active",
+            },
+        )
+    ).status_code == 200
+    assert (
+        await authenticated_client.patch(
+            f"/api/projects/{project_id}",
+            json={"build_extra_assets_json": {"asset_names": ["aligned_blocked_icon"]}},
+        )
+    ).status_code == 200
+    assert (
+        await authenticated_client.post(
+            f"/api/workspaces/{workspace_id}/themes",
+            json={
+                "key": "lock-check-theme",
+                "name": "列表锁检查主题",
+                "project_icon_asset_id": theme_icon["id"],
+                "palette": _theme_palette(),
+            },
+        )
+    ).status_code == 200
+
+    # 只读 GET /assets 不触发任何 acquire_row_write_lock。
+    def _forbid_write_lock(*_args, **_kwargs):  # pragma: no cover
+        raise AssertionError("GET /assets 只读接口禁止获取行写锁")
+
+    monkeypatch.setattr("app.services.font_reference_guard.acquire_row_write_lock", _forbid_write_lock)
+    list_resp = await authenticated_client.get(f"/api/workspaces/{workspace_id}/assets")
+    assert list_resp.status_code == 200
+    items_by_id = {item["id"]: item for item in list_resp.json()["items"]}
+    assert items_by_id[theme_icon["id"]]["delete_block_reason"] == "已被主题引用，不可删除。"
+    assert items_by_id[blocked_icon["id"]]["delete_block_reason"] is None
+
+    # /references 同时返回 total_count、can_delete、project_build_extra_asset_count 与 blocking_reasons。
+    assert (
+        await authenticated_client.post(
+            f"/api/workspaces/{workspace_id}/assets/{blocked_icon['id']}/archive",
+            json={"archive_reason": "测试协议"},
+        )
+    ).status_code == 200
+    ref_resp = await authenticated_client.get(f"/api/workspaces/{workspace_id}/assets/{blocked_icon['id']}/references")
+    assert ref_resp.status_code == 200
+    ref_payload = ref_resp.json()
+    assert ref_payload["page_count"] == 1
+    assert ref_payload["project_build_extra_asset_count"] == 1
+    assert ref_payload["total_count"] == 2
+    assert ref_payload["has_references"] is True
+    assert ref_payload["can_delete"] is False
+
+    single_resp = await authenticated_client.delete(
+        f"/api/workspaces/{workspace_id}/assets/{blocked_icon['id']}",
+    )
+    assert single_resp.status_code == 409
+    single_payload = single_resp.json()
+    assert single_payload["code"] == "ASSET_DELETE_FORBIDDEN"
+
+    batch_resp = await authenticated_client.post(
+        f"/api/workspaces/{workspace_id}/assets/batch-delete",
+        json={"asset_ids": [blocked_icon["id"]]},
+    )
+    assert batch_resp.status_code == 200
+    batch_failure = batch_resp.json()["failures"][0]
+    assert batch_failure["code"] == "ASSET_DELETE_FORBIDDEN"
+    assert batch_failure["detail"] == single_payload["message"]
+    assert batch_failure["blocking_reasons"] == single_payload["data"]["blocking_reasons"]
+
+
+async def test_batch_delete_concurrent_reference_window_protects_newly_referenced_assets(
+    authenticated_client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """批量预检通过后、逐项删除提交前并发新增页面或构建额外资源引用，必须在事务复核中被拦下且不影响其余删除。"""
+
+    workspace_id = await _create_workspace(authenticated_client, "批删并发窗口空间")
+    project_resp = await authenticated_client.post(
+        "/api/projects",
+        json={"workspace_id": workspace_id, "name": "并发窗口项目", "status": "active"},
+    )
+    assert project_resp.status_code == 200
+    project_id = project_resp.json()["id"]
+
+    race_page_asset = await _create_svg_asset(authenticated_client, workspace_id, "race_page_icon")
+    race_extra_asset = await _create_svg_asset(authenticated_client, workspace_id, "race_extra_icon")
+    safe_asset = await _create_svg_asset(authenticated_client, workspace_id, "race_safe_icon")
+
+    for item in (race_page_asset, race_extra_asset, safe_asset):
+        assert (
+            await authenticated_client.post(
+                f"/api/workspaces/{workspace_id}/assets/{item['id']}/archive",
+                json={"archive_reason": "准备并发删除"},
+            )
+        ).status_code == 200
+
+    original_delete = AssetService.delete_asset
+    injected = False
+
+    async def _delete_with_concurrent_writer(self: AssetService, target_workspace_id: int, target_asset_id: int) -> None:
+        nonlocal injected
+        if not injected and target_asset_id in {race_page_asset["id"], race_extra_asset["id"]}:
+            injected = True
+            # 模拟批前预检之后、单条事务加行锁之前，另一个并发请求新增页面与构建额外资源引用。
+            page_resp = await authenticated_client.post(
+                "/api/pages",
+                json={
+                    "workspace_id": workspace_id,
+                    "project_id": project_id,
+                    "title": "并发写入页",
+                    "page_content": '<template><Icon name="race_page_icon" /></template>',
+                    "file_type": "vue",
+                    "status": "active",
+                },
+            )
+            assert page_resp.status_code == 200, page_resp.text
+            patch_resp = await authenticated_client.patch(
+                f"/api/projects/{project_id}",
+                json={"build_extra_assets_json": {"asset_names": ["race_extra_icon"]}},
+            )
+            assert patch_resp.status_code == 200, patch_resp.text
+        await original_delete(self, target_workspace_id, target_asset_id)
+
+    monkeypatch.setattr(AssetService, "delete_asset", _delete_with_concurrent_writer)
+
+    batch_resp = await authenticated_client.post(
+        f"/api/workspaces/{workspace_id}/assets/batch-delete",
+        json={"asset_ids": [race_page_asset["id"], race_extra_asset["id"], safe_asset["id"]]},
+    )
+    assert batch_resp.status_code == 200, batch_resp.text
+    payload = batch_resp.json()
+    assert payload["succeeded_count"] == 1
+    assert payload["failed_count"] == 2
+    assert payload["asset_ids"] == [safe_asset["id"]]
+    failures_by_id = {item["asset_id"]: item for item in payload["failures"]}
+    assert failures_by_id[race_page_asset["id"]]["code"] == "ASSET_DELETE_FORBIDDEN"
+    assert failures_by_id[race_extra_asset["id"]]["code"] == "ASSET_DELETE_FORBIDDEN"
+
+    # 被拦下的资源仍完好保留，安全资源已被删除。
+    async with get_session_factory()() as session:
+        assert await session.get(WorkspaceAsset, race_page_asset["id"]) is not None
+        assert await session.get(WorkspaceAsset, race_extra_asset["id"]) is not None
+        assert await session.get(WorkspaceAsset, safe_asset["id"]) is None
