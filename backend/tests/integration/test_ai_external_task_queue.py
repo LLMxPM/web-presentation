@@ -8,6 +8,8 @@ from types import SimpleNamespace
 
 from httpx import AsyncClient
 from fastapi import FastAPI
+from pydantic_ai.messages import ToolReturnPart
+from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 import pytest
 from sqlalchemy import event, select
 from sqlalchemy.exc import IntegrityError
@@ -20,11 +22,14 @@ from app.ai.external_task_queue import (
     audit_external_state_consistency,
     recover_external_continuations,
 )
+from app.ai.platform_runtime import PlatformAgentRuntimeStore
 from app.ai.run_write_fence import AgentRunWriteFenceLost, ExternalBatchContinuationWriteFence
+from app.ai.session_facade_pydantic import AgentSessionFacade
 from app.core.time_utils import utc_now
 from app.db.session import get_engine, get_session_factory
 from app.models.ai_agent_runtime import AiAgentRequirement, AiAgentRun, AiAgentSession, AiAgentToolCall
 from app.models.ai_external_task import AiAgentExternalBatch, AiAgentExternalTask
+from app.models.ai_page_mutation import AiPageMutationJob
 from app.models.user import User
 
 
@@ -684,6 +689,134 @@ async def test_failed_continuation_should_keep_full_task_result(
         assert batch is not None and batch.status == "failed"
         assert task is not None and task.result_json == {"success": True, "diagnostics": "full-result"}
         assert task.result_consumed_at is None
+
+
+async def test_tool_failure_after_external_resume_should_close_running_call(
+    authenticated_client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """消费组件结果后，真实页面工具失败应同时结束工具和 Run。"""
+
+    from app.main import create_app
+
+    suffix = "failing-tool-after-resume"
+    page_call_id = "create-page-without-project"
+    component_call_id = f"raw-{suffix}"
+    component_result = {"success": True, "component_id": 88}
+    run_id, requirement_id, batch_id = await _seed_external_batch(
+        authenticated_client, suffix=suffix, result_json=component_result,
+    )
+    async with get_session_factory()() as session:
+        requirement = await session.scalar(
+            select(AiAgentRequirement).where(AiAgentRequirement.requirement_id == requirement_id)
+        )
+        task = await session.scalar(select(AiAgentExternalTask).where(AiAgentExternalTask.batch_id == batch_id))
+        assert requirement is not None and task is not None
+        requirement.payload_json = {
+            **requirement.payload_json,
+            "tool_execution": {"tool_calls": [{
+                "tool_name": "create_entity",
+                "tool_call_id": component_call_id,
+                "tool_args": {"resource_type": "component", "mode": "new", "payload": {}},
+            }]},
+        }
+        task.kind = "component_mutation"
+        await session.commit()
+
+    async def model_stream(messages, _info):
+        """模拟模型收到组件结果后错误调用仅适用于焦点项目的页面工具。"""
+
+        assert any(
+            isinstance(part, ToolReturnPart) and part.tool_call_id == component_call_id
+            and part.content == component_result
+            for part in messages[-1].parts
+        )
+        yield {0: DeltaToolCall(
+            name="create_project_page",
+            json_args='{"title":"封面","page_content":"<template><div>封面</div></template>"}',
+            tool_call_id=page_call_id,
+        )}
+
+    async def resolve_test_model_config(self, **_kwargs):
+        """提供测试模型配置，续跑使用真实工具和真实写围栏。"""
+
+        return SimpleNamespace(supports_image_input=False)
+
+    def resolve_test_model(self, _config):
+        """用固定流替代外部模型请求。"""
+
+        return FunctionModel(stream_function=model_stream), {}, {}
+
+    monkeypatch.setattr(AgentSessionFacade, "resolve_run_llm_config", resolve_test_model_config)
+    monkeypatch.setattr(AgentSessionFacade, "_resolve_execution_model_pair", resolve_test_model)
+    assert await _claim_ready_batch(get_session_factory(), worker_id="failing-tool-owner") == (batch_id, 1)
+    await _continue_batch(
+        get_session_factory(), app=create_app(), batch_id=batch_id, worker_id="failing-tool-owner", lease_generation=1,
+    )
+
+    async with get_session_factory()() as session:
+        run = await session.get(AiAgentRun, run_id)
+        assert run is not None and run.status == "failed"
+        assert run.error_code == "AI_TOOL_SCOPE_REQUIRED"
+        assert run.finished_at is not None
+        store = PlatformAgentRuntimeStore(session, user_id=run.user_id)
+        events = await store.replay_events(run_id=run_id, event_index=-1)
+        assert [item.event for item in events if item.data.get("tool_call_id") == page_call_id] == [
+            "tool.started", "tool.error",
+        ]
+        assert [item.event for item in events if item.event == "run.error"] == ["run.error"]
+        assert events[-1].event == "run.error"
+        tool_call = await session.scalar(
+            select(AiAgentToolCall).where(
+                AiAgentToolCall.run_id == run_id, AiAgentToolCall.tool_call_id == page_call_id,
+            )
+        )
+        assert tool_call is not None and tool_call.status == "interrupted"
+        timeline = await store.build_timeline_items(session_id=run.session_id)
+        tool = next(item.tool for item in timeline if item.tool and item.tool.tool_call_id == page_call_id)
+        assert tool.status == "interrupted"
+        assert await session.scalar(select(AiPageMutationJob).where(AiPageMutationJob.run_id == run_id)) is None
+        batch = await session.get(AiAgentExternalBatch, batch_id)
+        task = await session.scalar(select(AiAgentExternalTask).where(AiAgentExternalTask.batch_id == batch_id))
+        assert batch is not None and batch.status == "completed"
+        assert task is not None and task.result_consumed_at is not None
+
+
+@pytest.mark.parametrize("cancel_requested", [False, True], ids=["stale-lease", "cancel-requested"])
+async def test_external_resume_should_reject_unauthorized_terminal_write(
+    authenticated_client: AsyncClient, cancel_requested: bool,
+) -> None:
+    """旧租约或用户取消必须阻止续跑写失败，保留原运行和工具状态。"""
+
+    suffix = f"blocked-terminal-{cancel_requested}"
+    run_id, _, batch_id = await _seed_external_batch(authenticated_client, suffix=suffix)
+    worker_id = "terminal-write-owner"
+    assert await _claim_ready_batch(get_session_factory(), worker_id=worker_id) == (batch_id, 1)
+    async with get_session_factory()() as session:
+        run = await session.get(AiAgentRun, run_id)
+        assert run is not None
+        run.status = "cancelling" if cancel_requested else "running"
+        run.cancel_requested_at = utc_now() if cancel_requested else None
+        session.add(AiAgentToolCall(
+            session_id=run.session_id, run_id=run_id, tool_call_id="in-flight",
+            tool_name="create_project_page", status="running",
+        ))
+        await session.commit()
+
+        fence = ExternalBatchContinuationWriteFence(batch_id, worker_id, 1 if cancel_requested else 0)
+        store = PlatformAgentRuntimeStore(session, user_id=run.user_id, write_fence=fence)
+        with pytest.raises(AgentRunWriteFenceLost):
+            await store.mark_terminal(run, status="failed", error_code="AI_TOOL_SCOPE_REQUIRED")
+        await session.rollback()
+
+    async with get_session_factory()() as session:
+        run = await session.get(AiAgentRun, run_id)
+        assert run is not None and run.status == ("cancelling" if cancel_requested else "running")
+        assert run.error_code is None
+        tool_call = await session.scalar(select(AiAgentToolCall).where(AiAgentToolCall.run_id == run_id))
+        assert tool_call is not None and tool_call.status == "running"
+        store = PlatformAgentRuntimeStore(session, user_id=run.user_id)
+        assert await store.replay_events(run_id=run_id, event_index=-1) == []
 
 
 async def test_batch_heartbeat_loss_should_signal_continuation_cancel(

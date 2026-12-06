@@ -644,8 +644,8 @@ class PlatformAgentRuntimeStore:
         if status in TERMINAL_RUN_STATUSES:
             # 原始 Pydantic 检查点保留用于审计；后续模型历史在重建时派生安全副本。
             run_model.pending_requirement_json = None
-        run_model.status = status
-        run_model.finished_at = _utc_now() if status in TERMINAL_RUN_STATUSES else None
+        else:
+            run_model.finished_at = None
         run_model.error_code = error_code
         run_model.error_message = error_message
         if status == "failed":
@@ -679,6 +679,8 @@ class PlatformAgentRuntimeStore:
             event_data["code"] = error_code
         if error_message or content:
             event_data["message"] = error_message or content
+        # 终态由最后一条事件更新。补写工具事件和分配终态事件游标时，
+        # 外部续跑仍须以原 Run 状态通过租约与取消检查。
         return await self.append_event(
             run_model,
             AgentRunEvent(
@@ -721,7 +723,6 @@ class PlatformAgentRuntimeStore:
                 ),
                 commit=False,
             )
-            await self._session.flush()
 
     async def _close_pending_requirements(
         self,
@@ -730,7 +731,7 @@ class PlatformAgentRuntimeStore:
         status: str,
         message: str,
     ) -> None:
-        """终止 run 时同步收敛尚未处理的 requirement，避免前端残留可提交动作。"""
+        """暂存待处理 Requirement 的终态，随 Run 终态事件一同提交。"""
 
         result = await self._session.execute(
             select(AiAgentRequirement).where(
@@ -743,7 +744,6 @@ class PlatformAgentRuntimeStore:
             requirement.status = status
             requirement.resolved_at = now
             requirement.resolved_payload_json = {"reason": message, "terminal_status": status}
-        await self._session.flush()
 
     async def pause_for_requirement(
         self,
