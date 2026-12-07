@@ -31,11 +31,11 @@ def find_compose_images(compose_dir: Path) -> dict[str, list[str]]:
     return images_by_file
 
 
-def inspect_image_manifest(image: str, timeout: int = 30) -> tuple[bool, str]:
-    """使用 docker manifest inspect 校验远程镜像清单是否存在。"""
+def run_docker_check(arguments: list[str], timeout: int) -> tuple[bool, str]:
+    """执行 Docker 的检查命令，返回成功状态和诊断信息。"""
     try:
         res = subprocess.run(
-            ["docker", "manifest", "inspect", image],
+            ["docker", *arguments],
             capture_output=True,
             text=True,
             timeout=timeout,
@@ -67,6 +67,7 @@ def main() -> None:
         type=Path,
         help="输出校验结果 JSON 报告的路径",
     )
+    parser.add_argument("--pull", action="store_true", help="检查清单后实际拉取镜像")
     args = parser.parse_args()
 
     images_by_file = find_compose_images(args.compose_dir)
@@ -81,10 +82,16 @@ def main() -> None:
 
     for image in all_images:
         print(f"[compose-images] 正在检查远程 Manifest: {image} ...", end="", flush=True)
-        ok, details = inspect_image_manifest(image)
+        ok, details = run_docker_check(["manifest", "inspect", image], timeout=30)
+        if ok and args.pull:
+            print(" [OK]，开始拉取 ...", end="", flush=True)
+            ok, details = run_docker_check(["pull", "--quiet", image], timeout=300)
         if ok:
             print(" [OK]")
-            results[image] = {"status": "available", "details": "manifest exists"}
+            results[image] = {
+                "status": "available",
+                "details": "image pulled" if args.pull else "manifest exists",
+            }
         else:
             print(f" [FAILED] -> {details}")
             results[image] = {"status": "missing_or_error", "error": details}
@@ -109,7 +116,9 @@ def main() -> None:
         else:
             print("[WARN] --allow-missing 已指定，忽略失败并退出 0。")
 
-    print("\n[SUCCESS] 全部 Compose 模板镜像均可通过 docker manifest inspect 正常拉取。")
+    if not failed_images:
+        check = "远端清单及实际拉取" if args.pull else "远端清单检查"
+        print(f"\n[SUCCESS] 全部 Compose 模板镜像通过{check}。")
 
 
 if __name__ == "__main__":

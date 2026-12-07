@@ -92,4 +92,4 @@ GSAP 只能通过 `scene.visual` 的受管门面使用，禁止页面或组件�
 
 ## 编排实现与历史记录
 
-现行 Scene 编排、模型正向动作、显式媒体与独立静态态的实现说明见 [Scene 开发调试](./scene-development.md)与[独立静态呈现](./static-presentation.md)；契约责任与验收设计见[放映动画能力收敛规划](../runtime-integration/playback-redesign-proposal.md)。旧页内时间轴的规划与验收保留在[历史实现记录](../runtime-integration/motion/README.md)，其中的暂停、定位与指定状态取帧已永久放弃，不作为当前能力或后续目标。
+现行 Scene 编排、模型正向动作、显式媒体与独立静态态的实现说明见 [Scene 开发调试](./scene-development.md)与[独立静态呈现](./static-presentation.md)；契约责任与验收设计见[放映动画能力收敛规划](../../archive/developer-work-2026-12/playback-redesign-proposal.md)。旧页内时间轴的规划与验收保留在[历史实现记录](../../archive/developer-work-2026-12/motion/README.md)，其中的暂停、定位与指定状态取帧已永久放弃，不作为当前能力或后续目标。

@@ -1,6 +1,6 @@
 # 独立静态呈现
 
-`useStaticPresentation.v1` 是与播放进度无关的页面静态声明，公开路径为 `@runtime-kit/public/composables/static/useStaticPresentation.v1`。截图、缩略图、PDF/PPTX 与打印使用同一契约。当前完成开发接线、旧采样链清零与开发回归，真实像素、媒体禁播与产物验收由 [C3](../runtime-integration/playback-redesign/work-packages/c3-acceptance-release.md) 执行。
+`useStaticPresentation.v1` 是与播放进度无关的页面静态声明，公开路径为 `@runtime-kit/public/composables/static/useStaticPresentation.v1`。截图、缩略图、PDF/PPTX 与打印使用同一契约。当前完成开发接线、旧采样链清零与开发回归，真实像素、媒体禁播与产物验收由 [C3](../../archive/developer-work-2026-12/playback-redesign/work-packages/c3-acceptance-release.md) 执行。
 
 ## 页面声明
 

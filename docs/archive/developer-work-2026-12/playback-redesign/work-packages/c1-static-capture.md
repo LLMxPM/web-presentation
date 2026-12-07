@@ -21,7 +21,7 @@
 
 ## 实现与接线核对
 
-稳定说明回填到[独立静态呈现](../../../runtime/static-presentation.md)。本包修正了以下实际分歧：
+稳定说明回填到[独立静态呈现](../../../../developer/runtime/static-presentation.md)。本包修正了以下实际分歧：
 
 - Runtime 资源探针新增共享静态视频准备：海报必须加载并解码；无海报才加载首帧，始终不调用 `play()` 或修改 `currentTime`。超时与取消释放图片/媒体监听和计时器。PNG、离屏导出与缩略图共用这条路径，Renderer 删除重复的首帧脚本。
 - Renderer 按目标层校验单层画布与路由，资源准备完成后捕获，不再用固定 150ms 延时表达就绪。截图失败/不支持/预算不足分别保留 `failed/unavailable/skipped`；布局成功不会被图片错误覆盖。

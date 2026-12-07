@@ -1,6 +1,6 @@
 # 音频资源、页面旁白与交互音效总计划
 
-状态（2026-10-25）：`audio_assets`、`page_narration` 与 `audio_cues` 默认开放；M0/M1/M2 的主仓实现和 CLI 音频命令已落地。[动画前联合验收](../pre-motion-joint-acceptance.md)提供 Chromium 中的真实 CLI、受保护音频、旁白/音效实听、静态隔离和独立构建 cue 长稳证据。默认开放不等于原 WP06/WP12/WP20 验收矩阵全数关闭；已验证范围和未覆盖格式、浏览器见[验收计划](../../../developer/projects/audio/acceptance.md)，后续放映联调由 `feature/motion` 的 A1/B4 接续。MCP 不在当前交付范围。本计划保留三个里程碑和 20 个历史工作包。
+状态（2026-10-25）：`audio_assets`、`page_narration` 与 `audio_cues` 默认开放；M0/M1/M2 的主仓实现和 CLI 音频命令已落地。[动画前联合验收](../pre-motion-joint-acceptance.md)提供 Chromium 中的真实 CLI、受保护音频、旁白/音效实听、静态隔离和独立构建 cue 长稳证据。默认开放不等于原 WP06/WP12/WP20 验收矩阵全数关闭；已验证范围和未覆盖格式、浏览器见[验收计划](../../developer-work-2026-12/audio/acceptance.md)，后续放映联调由 `feature/motion` 的 A1/B4 接续。MCP 不在当前交付范围。本计划保留三个里程碑和 20 个历史工作包。
 
 ## 1. 结论
 
@@ -62,7 +62,7 @@ WorkspaceAsset(type=audio)
                                            └── interaction pool
 ```
 
-详细字段、默认值和行为只在[统一契约](../../../developer/runtime-integration/audio/contract.md)维护；阶段、模块入口和提交顺序见[实施计划](implementation-plan.md)；执行拆分见[工作包清单](work-packages/README.md)；最终发布门槛见[验收计划](../../../developer/projects/audio/acceptance.md)。
+详细字段、默认值和行为只在[统一契约](../../../developer/runtime-integration/audio/contract.md)维护；阶段、模块入口和提交顺序见[实施计划](implementation-plan.md)；执行拆分见[工作包清单](work-packages/README.md)；最终发布门槛见[验收计划](../../developer-work-2026-12/audio/acceptance.md)。
 
 2026-10-19 CLI 开发环境实测的复核结论、跨仓修复优先级和交付边界见 [CLI 实测复核与改造计划](cli-dev-environment-remediation-plan.md)。该记录不替代音频阶段验收。
 
@@ -85,7 +85,7 @@ WorkspaceAsset(type=audio)
 | M1：页面旁白 | WP07–WP12 | `purpose="narration"` 随页播放；`media_end`、暂停恢复、双窗口、全局静音和静态隔离通过验收 |
 | M2：切页与点击音效 | WP13–WP20 | 项目 cue 绑定、切页音效、`useAudioCue.v1`、Editor/External API/CLI 往返和并发治理可用；MCP 另行接入 |
 
-资源、旁白和 cue 的能力声明及写入入口现已默认开放。原出口要求与后续证据逐项对照见[验收计划](../../../developer/projects/audio/acceptance.md)和[动画前联合验收](../pre-motion-joint-acceptance.md)；新的播放收敛工作接续未覆盖项。对外说明以已验证的 Chromium 场景为界，不把默认开放写成全部格式、浏览器或长时间旁白循环已验收。
+资源、旁白和 cue 的能力声明及写入入口现已默认开放。原出口要求与后续证据逐项对照见[验收计划](../../developer-work-2026-12/audio/acceptance.md)和[动画前联合验收](../pre-motion-joint-acceptance.md)；新的播放收敛工作接续未覆盖项。对外说明以已验证的 Chromium 场景为界，不把默认开放写成全部格式、浏览器或长时间旁白循环已验收。
 
 ## 8. 文档维护
 

@@ -188,7 +188,7 @@ IR 保持纯数据和可序列化。按图元定义几何、文本段落、填�
 - **组合**：增加显式组节点与成员图元 ID，按语义容器选择组合，不把所有 HTML 布局容器自动归组。保持绘制顺序与绝对位置，正确写入组和子坐标，覆盖嵌套组、负坐标、旋转、超链接、图片关系和拆组编辑。跨层交错对象不强行组合。
 - **图表**：先冻结版本化导出数据 Schema，再支持简单柱状图、折线图、饼图和环形图。通过 Runtime Kit 明确输出经过归一化的系列和标签数据，不读取私有 ECharts 实例，不从 SVG 反向恢复数据。载荷有大小和类型边界；复杂 dataset transform、函数 formatter、多坐标轴、组合图、渐变系列和扩展图形继续 SVG/PNG 路径。
 
-新增图表语义载荷遵循[现有 DOM 契约](../runtime/integration/pptx-export-dom-contract.md)，不改写媒体 v1 的既有识别含义。需要不兼容演进时增加版本并保留历史类名兜底；组件公开 API 发生不兼容变化时新增 `.v2` 并联动 manifest 和三端校验。
+新增图表语义载荷遵循[现有 DOM 契约](../../developer/runtime/integration/pptx-export-dom-contract.md)，不改写媒体 v1 的既有识别含义。需要不兼容演进时增加版本并保留历史类名兜底；组件公开 API 发生不兼容变化时新增 `.v2` 并联动 manifest 和三端校验。
 
 退出条件：列表可继续编号，卡片可整组移动和拆组，图表数据可在 PowerPoint/WPS 中修改并保存；重新打开后无修复提示，不支持的图表继续保持视觉及准确报告。
 
@@ -253,7 +253,7 @@ S0 可单独发布基础修复；S1 至 S3 分别附浏览器、产物和性能�
 
 阶段交付记录包含完整 commit、依赖版本、测试命令、样本、目标应用版本、基准结果、降级范围和未退出事项。导出报告 UI 更新遵循既有组件边界；涉及 Editor 入口时遵循根 [DESIGN.md](../../../DESIGN.md)。
 
-实施时同步[页面添加指南](../runtime/page-creation-guide.md)、[主题使用指南](../runtime/theme-usage-guide.md)和[导出 DOM 契约](../runtime/integration/pptx-export-dom-contract.md)。新支持范围完成验收后再更新用户文档；产品能力或顶层导航发生变化时同步根 README，开发协作边界变化时同步根 AGENTS。
+实施时同步[页面添加指南](../../developer/runtime/page-creation-guide.md)、[主题使用指南](../../developer/runtime/theme-usage-guide.md)和[导出 DOM 契约](../../developer/runtime/integration/pptx-export-dom-contract.md)。新支持范围完成验收后再更新用户文档；产品能力或顶层导航发生变化时同步根 README，开发协作边界变化时同步根 AGENTS。
 
 ## 7 当前证据与进度
 

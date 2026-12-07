@@ -60,6 +60,13 @@ describe('E2E 构建身份', () => {
   })
 })
 
+it('截图素材使用隔离 Backend 的地址，并覆盖继承的截图回源地址', () => {
+  stubInheritedEnvironment()
+  vi.stubEnv('PAGE_SCREENSHOT_BACKEND_BASE_URL', 'http://127.0.0.1:8000')
+
+  expect(buildE2eBackendEnv().PAGE_SCREENSHOT_BACKEND_BASE_URL).toBe('http://127.0.0.1:18000')
+})
+
 /** 模拟 Runtime 的探针返回；只用当前公共协议，不依赖真实服务或开发配置。 */
 function stubReadiness(payload: unknown, status = 200) {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(payload), { status })))

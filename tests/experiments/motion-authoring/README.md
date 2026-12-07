@@ -19,4 +19,4 @@ node tests/experiments/motion-authoring/run.mjs
 
 Motion JS 当前检索版本为 14.4.0，但与 motion-v 2.8.0 内部的 14.3 核心共存时，Three.js effect 类型出现不同 MotionValue 私有成员冲突。本夹具固定为同发布线 motion 14.3.1；保留原始错误，不使用 `any` 或跳过样例类型检查掩盖。生产集成仍需决定统一入口及支持的版本组合。
 
-结果写入 `.tmp/motion-authoring/results.json`，逐次证据写入本地 `evidence/`（不随仓库提交）。所有样例为本轮作者手工编写；它们证明 API 可用，不构成独立模型的生成成功率。研究结论见[选型补充报告](../../../docs/developer/runtime-integration/motion/authoring-engine-research.md)。
+结果写入 `.tmp/motion-authoring/results.json`，逐次证据写入本地 `evidence/`（不随仓库提交）。所有样例为本轮作者手工编写；它们证明 API 可用，不构成独立模型的生成成功率。研究结论见[选型补充报告](../../../docs/archive/developer-work-2026-12/motion/authoring-engine-research.md)。

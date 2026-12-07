@@ -299,7 +299,7 @@ def _build_minimal_template_package() -> bytes:
     exported_at = datetime.now(tz=UTC).isoformat()
     manifest = {
         "package_type": "web-presentation-project-template",
-        "schema_version": 1,
+        "schema_version": 5,
         "exported_at": exported_at,
         "runtime_kit_manifest_version": "1.0.0",
         "template_path": "metadata/template.json",
@@ -360,6 +360,17 @@ def _build_minimal_template_package() -> bytes:
         "build_extra_assets_json": {"asset_names": []},
         "suggested_reference_asset_names": [],
         "suggested_components": [],
+        "slideshow": {
+            "transition": {"effect": "none", "duration_ms": 0},
+            "advance": {"mode": "manual", "delay_ms": 5000, "completion_delay_ms": 300},
+            "loop": False,
+        },
+        "audio_settings": {
+            "master_volume_percent": 100,
+            "narration_volume_percent": 100,
+            "effects_volume_percent": 100,
+            "cue_bindings": [],
+        },
     }
     page = {
         "source_page_code": "page_cover",
@@ -576,6 +587,8 @@ def run_baseline(args: argparse.Namespace) -> dict[str, Any]:
             memory=args.memory,
             extra_env={
                 "RUNTIME_PREVIEW_ARTIFACT_TTL_SECONDS": str(args.preview_ttl),
+                # 演练缩短快照寿命时，预览票据必须先于快照到期。
+                "RUNTIME_PREVIEW_TOKEN_TTL_SECONDS": str(max(1, args.preview_ttl // 2)),
                 "RUNTIME_ARTIFACT_SWEEP_INTERVAL_SECONDS": str(args.sweep_interval),
                 "RUNTIME_STATE_MEMORY_MAX_BYTES": str(args.budget_bytes),
                 "RUNTIME_STATE_MEMORY_MAX_ITEM_BYTES": str(args.item_bytes),
@@ -653,7 +666,10 @@ def run_restart_drill(args: argparse.Namespace) -> dict[str, Any]:
             name=f"wp-lite-restart-{uuid.uuid4().hex[:8]}",
             host_port=args.host_port,
             data_dir=Path(temp_dir),
-            extra_env={"RUNTIME_PREVIEW_ARTIFACT_TTL_SECONDS": "3600"},
+            extra_env={
+                "RUNTIME_PREVIEW_ARTIFACT_TTL_SECONDS": "3600",
+                "RUNTIME_PREVIEW_TOKEN_TTL_SECONDS": "1800",
+            },
         )
         try:
             container.start()

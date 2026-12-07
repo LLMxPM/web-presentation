@@ -4,7 +4,7 @@
 
 评估基线：主仓 `dev` 的 `210418207760ebe868116cb029ec7b077d8eed54`，CLI 仓 `feature/motion-scene-clients` 的 `d8a4d27fc158aa26b1f54a516d3f1761cf99a3b4`。实施和联合验收时重新记录双方实际版本。
 
-本文统一记录主仓与 `web-presentation-cli` 的工作分工。已交付接口以 [External API v1 契约](../reference/external-agent-api.md)、实际路由和 OpenAPI 为准；实施前须先冻结本文的候选契约，再同步现行文档。
+本文统一记录主仓与 `web-presentation-cli` 的工作分工。已交付接口以 [External API v1 契约](../../developer/reference/external-agent-api.md)、实际路由和 OpenAPI 为准；实施前须先冻结本文的候选契约，再同步现行文档。
 
 ## 1. 目标与范围
 
@@ -169,7 +169,7 @@ CLI 仓按自身 `AGENTS.md` 运行 API Client/CLI 回归、帮助契约、构�
 
 ## 8. 文档维护与当前进度
 
-本计划建立时只新增规划和专题索引，不把候选能力写成已支持。功能实现后同步主仓 External API 与 [CLI 集成边界](../cli.md)，以及 CLI 仓能力矩阵、命令帮助和 Skill；产品能力正式交付后再更新相应用户文档和 README。实施过程完成后，将稳定契约回填现行文档，过程证据按仓库规则归档。
+本计划建立时只新增规划和专题索引，不把候选能力写成已支持。功能实现后同步主仓 External API 与 [CLI 集成边界](../../developer/cli.md)，以及 CLI 仓能力矩阵、命令帮助和 Skill；产品能力正式交付后再更新相应用户文档和 README。实施过程完成后，将稳定契约回填现行文档，过程证据按仓库规则归档。
 
 - [x] 核对主仓、CLI 的已有版本能力和缺口。
 - [x] 明确本轮不新增或改造历史恢复能力。

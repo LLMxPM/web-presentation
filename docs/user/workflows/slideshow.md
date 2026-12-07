@@ -95,7 +95,7 @@
 
 ### 支持状态
 
-以下为 C3 集中实机验收结论（候选提交 `b0300b3`，2026-11-01）。证据与运行记录见 [C3 卡片](../../developer/runtime-integration/playback-redesign/work-packages/c3-acceptance-release.md)：测试证据落在 `.tmp/c3-evidence/` 与 `test-results/`，不随仓库提交。
+以下为 C3 集中实机验收结论（候选提交 `b0300b3`，2026-11-01）。证据与运行记录见 [C3 卡片](../../archive/developer-work-2026-12/playback-redesign/work-packages/c3-acceptance-release.md)：测试证据落在 `.tmp/c3-evidence/` 与 `test-results/`，不随仓库提交。
 
 - **已通过实机验收（桌面 Chromium）**：单窗口放映、同浏览器双窗口演讲模式与观众窗口独占播放、Runtime 根元素全屏、独立构建产物放映、manual/timer/scene_end 三种推进与保持/释放、旁白与切页 cue 发声、三维动作正向播放与蒙皮、受保护媒体的 HEAD/Range 与慢速缓冲恢复、30 分钟受控长稳（119 个采样，无外部输入、槽位回到 idle）、100 轮模型页进出（堆 75.6→78.4 MiB 后趋平、监听器稳定、保留上下文 1）、WebGL 上下文丢失后恢复。
 - **镜像与部署**：runtime / renderer / platform / lite 四类镜像均通过隔离启动校验（含 Renderer 真实控制 API 截图）；preview / build / check 三角色实例 `healthz` 与 `readyz` 全部通过，`buildWorker.ready=true`，三者 `build_id` 一致（`sha256-fb1a46b4…`）。

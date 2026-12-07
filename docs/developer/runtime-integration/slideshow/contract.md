@@ -1,6 +1,6 @@
 # 放映配置与接口契约
 
-当前配置版本为 schema 4，运行态使用 Scene/Deck。工程进度见[工作包](../playback-redesign/work-packages/README.md)，真实浏览器与产物验收集中在 C3。
+当前配置版本为 schema 4，运行态使用 Scene/Deck。工程进度见[工作包](../../../archive/developer-work-2026-12/playback-redesign/work-packages/README.md)，真实浏览器与产物验收集中在 C3。
 
 ## 配置与继承
 

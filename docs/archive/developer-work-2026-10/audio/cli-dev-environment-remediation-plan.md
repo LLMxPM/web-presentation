@@ -186,7 +186,7 @@ HTTP DTO 变更运行 Editor API codegen 与 generated 防漂移；External 路�
 
 每批记录主仓/CLI 提交与工作树差异、安装包版本、命令、通过/失败/跳过数量、未运行项；CLI 帮助使用当前 Backend OpenAPI，失败不回退离线契约。MCP 后续适配单独记录，不因其未交付保留 WP19/WP20 未完成状态。
 
-真实声音验收仍按[音频验收计划](../../../developer/projects/audio/acceptance.md)：手动播放、autoplay blocked、Range/seek、旁白起止与 generation、单一播放窗口、切页/点击 cue、静音、长稳和离线构建。截图只能确认界面渲染，不能证明可听、自动旁白或 cue 播放。不得用本次两页截图或 API Client 绕行替代阶段门禁。
+真实声音验收仍按[音频验收计划](../../developer-work-2026-12/audio/acceptance.md)：手动播放、autoplay blocked、Range/seek、旁白起止与 generation、单一播放窗口、切页/点击 cue、静音、长稳和离线构建。截图只能确认界面渲染，不能证明可听、自动旁白或 cue 播放。不得用本次两页截图或 API Client 绕行替代阶段门禁。
 
 ## 7. 现场对象与本轮文档验证
 

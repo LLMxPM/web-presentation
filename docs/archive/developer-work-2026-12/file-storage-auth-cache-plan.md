@@ -183,7 +183,7 @@ P 属于持有即可使用的短期授权；拿到完整链接的人在有效期
 
 ### 4.2 票据期限和撤权语义
 
-第一期采用有界期限授权，不承诺即时撤回已经发出的预览票据。以下是目标初始策略，不直接新增同名环境变量；配置归属遵循[环境变量治理](../architecture/environment-variable-governance.md)。
+第一期采用有界期限授权，不承诺即时撤回已经发出的预览票据。以下是目标初始策略，不直接新增同名环境变量；配置归属遵循[环境变量治理](../../developer/architecture/environment-variable-governance.md)。
 
 | 授权 | 目标初始期限 | 续期与失效 |
 | :--- | :--- | :--- |
@@ -261,7 +261,7 @@ flowchart LR
 | `GET /api/v1/pages/{page_id}/screenshots/{screenshot_id}/content` | External API 身份、工作空间上下文、`page:read` | 读取已生成截图；生成截图仍遵循原执行权限 |
 | `GET /api/v1/projects/{project_id}/build-jobs/{job_id}/artifact` | External API 身份、工作空间上下文、`project:read` | 读取构建 ZIP；不等于获得创建构建或公开发布权限 |
 
-External API 文件路由在 `external_operations.py` 注册并进入 capabilities / OpenAPI，沿用实际已支持的身份，不能要求 CLI / MCP 提供浏览器 Cookie。返回的文件描述需明确 `download_url`、版本 hash、大小、内容类型和所需鉴权方式；客户端仅向受信平台源站发送原凭证，不能把 PAT 随重定向转发给 S3。原有文本内容接口不改成无提示的二进制响应。维护规则见 [External API v1 契约](../reference/external-agent-api.md)。
+External API 文件路由在 `external_operations.py` 注册并进入 capabilities / OpenAPI，沿用实际已支持的身份，不能要求 CLI / MCP 提供浏览器 Cookie。返回的文件描述需明确 `download_url`、版本 hash、大小、内容类型和所需鉴权方式；客户端仅向受信平台源站发送原凭证，不能把 PAT 随重定向转发给 S3。原有文本内容接口不改成无提示的二进制响应。维护规则见 [External API v1 契约](../../developer/reference/external-agent-api.md)。
 
 对支持文件读取的端点显式实现并测试 `GET`、`HEAD`。视频与大文件支持单段 Range；不能用 HEAD、Range、条件请求或浏览器 CORS 预检绕过授权。预检可不携带票据，但实际读取必须验证。
 
@@ -454,7 +454,7 @@ Backend 代理交付另计“S3 到 Backend 的回源成本 + Backend 到请求�
 
 ## 11 验证矩阵与性能证据
 
-2026-10-16 本地复验结果（第二轮复核整改后）：Backend `-m unit` 742 项、`-m api` 219 项、`-m integration` 325 项通过（7 项跳过，0 失败），合计 1286 项；Editor 812 项通过，类型检查与生产构建通过；Runtime 869 项通过、3 项跳过，类型检查与生产构建通过。OpenAPI 生成对拍（258 paths / 340 schemas）与真实 Docker Nginx 网关回归通过；根仓契约与部署文档检查沿用第一轮记录，本轮未重复执行。第一轮复验只覆盖 `backend/tests/unit`，`-m api` 与 `-m integration` 存在阻断项，详见[代码审查报告 §11](../../archive/developer-work-2026-10/file-storage-auth-cache-review.md#11-第二轮独立复核与整改记录2026-10-16p0p2)。
+2026-10-16 本地复验结果（第二轮复核整改后）：Backend `-m unit` 742 项、`-m api` 219 项、`-m integration` 325 项通过（7 项跳过，0 失败），合计 1286 项；Editor 812 项通过，类型检查与生产构建通过；Runtime 869 项通过、3 项跳过，类型检查与生产构建通过。OpenAPI 生成对拍（258 paths / 340 schemas）与真实 Docker Nginx 网关回归通过；根仓契约与部署文档检查沿用第一轮记录，本轮未重复执行。第一轮复验只覆盖 `backend/tests/unit`，`-m api` 与 `-m integration` 存在阻断项，详见[代码审查报告 §11](../developer-work-2026-10/file-storage-auth-cache-review.md#11-第二轮独立复核与整改记录2026-10-16p0p2)。
 
 实际浏览器已分别验证：单页隔离预览与 host-only Cookie、可视化编辑循环项 / 字体样式 / 图片替换保存、Backend → Renderer → Runtime 的真实 PNG、含图片的项目构建与 ZIP 下载、私有构建 HTML / CSS / 图片及匿名子资源拒绝、整项目预览中的真实 PPTX 下载。PPTX / PDF 共用的捕获舞台改为视口内透明 iframe，避免 Chromium 暂停屏幕外跨源嵌套帧的 rAF 导致永不就绪。上述浏览器环境使用专用 `_e2e` SQLite、Redis 测试库和临时本地对象目录；S3 缓存与旧字体迁移使用内存 S3 原件加真实磁盘缓存的测试替身，不能替代真实 S3、生产或多副本验收。
 
@@ -521,4 +521,4 @@ Backend 代理交付另计“S3 到 Backend 的回源成本 + Backend 到请求�
 
 随后依据观测决定三项增量：是否为编辑期普通素材开启短时浏览器强缓存；是否把大文件改为签名直连以减少 Backend 出网；是否为公共发布或高流量资源接入 CDN。每项都单独比较费用、延迟与撤权窗口，不以“用了缓存”或“用了私有桶”替代完整访问控制。
 
-相关维护入口：[预览与构建链路](../architecture/preview-and-build-flow.md)、[预览 artifact 与构建任务](../backend/preview-artifacts.md)、[运行态存储适配器](../backend/runtime-state-adapter.md)、[多 Backend 部署](../../deployment/production/multi-backend.md)、[发布退出项](../../deployment/release-checklist.md)。
+相关维护入口：[预览与构建链路](../../developer/architecture/preview-and-build-flow.md)、[预览 artifact 与构建任务](../../developer/backend/preview-artifacts.md)、[运行态存储适配器](../../developer/backend/runtime-state-adapter.md)、[多 Backend 部署](../../deployment/production/multi-backend.md)、[发布退出项](../../deployment/release-checklist.md)。

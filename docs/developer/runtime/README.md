@@ -29,10 +29,10 @@
 | :--- | :--- |
 | [预览源站与 artifact 接入](../runtime-integration/preview/README.md) | 跨服务预览入口、票据、资源读取和运行时边界 |
 | [放映运行时接入](../runtime-integration/slideshow/README.md) | 翻页推进、Scene 完成聚合、双窗口、静态上下文和代码入口 |
-| [页内动画历史记录](../runtime-integration/motion/README.md) | 旧页内时间轴的规划与验收记录；现行编排见 [Scene 开发调试](./scene-development.md) |
+| [页内动画历史记录](../../archive/developer-work-2026-12/motion/README.md) | 旧页内时间轴的规划与验收记录；现行编排见 [Scene 开发调试](./scene-development.md) |
 | [Vue 页面资源引用规范](./integration/asset-usage-guide.md) | 资源 URL 与特殊格式渲染 |
-| [三维资源引用规范](./integration/asset-usage-guide.md) | GLB Viewer、资源身份和页面引用入口；后续阶段见[专题工作](../projects/threejs-resource-implementation-plan.md) |
+| [三维资源引用规范](./integration/asset-usage-guide.md) | GLB Viewer、资源身份和页面引用入口；后续阶段见[专题工作](../../archive/developer-work-2026-12/threejs-resource-implementation-plan.md) |
 | [PPTX 导出 DOM 契约](./integration/pptx-export-dom-contract.md) | 表格、媒体与连接线的显式导出属性、版本约定与识别优先级 |
-| [PPTX 导出升级专题](../projects/pptx-export-upgrade-plan.md) | 分阶段工作包、视觉映射与产物验收；现行 DOM 属性以契约为准 |
+| [PPTX 导出升级专题](../../archive/developer-work-2026-12/pptx-export-upgrade-plan.md) | 分阶段工作包、视觉映射与产物验收；现行 DOM 属性以契约为准 |
 
 Runtime 服务自身的运行命令与目录概览见 [runtime/README.md](../../../runtime/README.md)。

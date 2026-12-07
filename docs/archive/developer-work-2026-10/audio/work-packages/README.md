@@ -10,7 +10,7 @@
 - 前置表示开始实现所需输入，不表示可以跳过本包自己的测试。
 - 状态按“待实施 → 实施中 → 待验收 → 完成”更新。
 - 修改 OpenAPI、Runtime Kit manifest、模板包 Schema 或数据库时，由指定工作包维护唯一变更，后续包只消费。
-- 单包合入不开放阶段能力；只有出口包完成并满足[验收计划](../../../../developer/projects/audio/acceptance.md)后才更新 capability 和用户文档。
+- 单包合入不开放阶段能力；只有出口包完成并满足[验收计划](../../../developer-work-2026-12/audio/acceptance.md)后才更新 capability 和用户文档。
 - 实际测试选择遵循 [`dev-start-test`](../../../../../.agents/skills/dev-start-test/SKILL.md)，不在每张卡复制服务命令。
 
 ## 2. M0：音频资源基线

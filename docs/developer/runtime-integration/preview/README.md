@@ -20,4 +20,4 @@
 - Runtime 以内部服务身份读取 manifest、配置和模块，浏览器加载编译后的页面；构建使用独立的 build snapshot，不复用预览票据。
 - Editor 与可信宿主页、Runtime 的消息须核对窗口、精确 origin、协议版本和 artifact。预览版本与错误处理见[预览构建链路](../../architecture/preview-and-build-flow.md)。
 
-修改此链路时，同时检查 [`preview.py`](../../../../backend/app/api/routes/preview.py)、[`internal_runtime.py`](../../../../backend/app/api/routes/internal_runtime.py)、[`runtime-saas-preview.ts`](../../../../runtime/src/core/plugins/runtime-saas-preview.ts)、[文件鉴权与缓存专题](../../projects/file-storage-auth-cache-plan.md)和部署网关规则。生产 S3、多副本及发布待验收项以[发布检查清单](../../../deployment/release-checklist.md)为准。
+修改此链路时，同时检查 [`preview.py`](../../../../backend/app/api/routes/preview.py)、[`internal_runtime.py`](../../../../backend/app/api/routes/internal_runtime.py)、[`runtime-saas-preview.ts`](../../../../runtime/src/core/plugins/runtime-saas-preview.ts)、[文件鉴权与缓存专题](../../../archive/developer-work-2026-12/file-storage-auth-cache-plan.md)和部署网关规则。生产 S3、多副本及发布待验收项以[发布检查清单](../../../deployment/release-checklist.md)为准。

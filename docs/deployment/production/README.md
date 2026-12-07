@@ -284,6 +284,45 @@ PostgreSQL 与 Redis 使用已有基础设施时，应使用对应基础设施�
 
 不要在生产环境执行带 `-v` 的 `docker compose down -v`，否则会删除 compose 管理的数据卷。
 
+### OCI Object Storage 路径式寻址
+
+使用 OCI S3 兼容端点时，给每个 Backend 配置路径式寻址。`S3_ENDPOINT_URL` 填含 Object Storage namespace 的端点，桶名另填 `S3_BUCKET`。以下以大阪区域为例，桶的访问类型为 `NoPublicAccess`。[OCI S3 兼容接口](https://docs.oracle.com/en-us/iaas/Content/Object/Tasks/s3compatibleapi.htm)
+
+```dotenv
+ASSET_STORAGE_DRIVER=s3
+S3_ENDPOINT_URL=https://<namespace>.compat.objectstorage.ap-osaka-1.oci.customer-oci.com
+S3_REGION=ap-osaka-1
+S3_BUCKET=<private-bucket>
+```
+
+在 `deploy/.env` 配置上述变量，并通过现有凭据注入方式将 OCI Customer Secret Key 的 Access Key 和 Secret Key 分别传给 Backend 的 `S3_ACCESS_KEY` 和 `S3_SECRET_KEY`。使用仅有目标私有桶权限的身份。新建 `deploy/compose/oci-s3.aws-config` 写入以下 SDK 配置。
+
+```ini
+[default]
+s3 =
+    addressing_style = path
+    signature_version = s3v4
+```
+
+新建 `deploy/compose/compose.oci-s3.yml`，将配置只读挂载到 `backend` 服务。多 Backend 部署的每个副本都采用相同的配置。
+
+```yaml
+services:
+  backend:
+    environment:
+      AWS_CONFIG_FILE: /run/wp-s3-aws-config
+    volumes:
+      - ./oci-s3.aws-config:/run/wp-s3-aws-config:ro
+```
+
+从 `deploy/` 目录将覆盖文件与主模板一起应用。使用兼容模板时，将第一个文件替换为 `compose/compose.prod.yml`。
+
+```bash
+docker compose -f compose/compose.runtime-roles.yml -f compose/compose.oci-s3.yml up -d
+```
+
+如果 OCI 返回 `SignatureDoesNotMatch`，先确认 Backend 容器能读取 `AWS_CONFIG_FILE` 指定的文件，再核对 `addressing_style = path`、端点、区域和密钥。大阪第二台在候选 `d9086cb` 上使用路径式配置，已通过真实私有素材预览、截图与构建。[发布检查结果](../release-checklist.md#oci-s3-兼容服务)
+
 ## 升级与回滚
 
 升级流程：

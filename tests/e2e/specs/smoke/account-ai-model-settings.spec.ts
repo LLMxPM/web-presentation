@@ -37,8 +37,9 @@ test('模型连接工作台应支持向导创建、密钥复用、查看编辑�
 
   const chatCard = page.locator('article').filter({ hasText: chatConnName })
   await expect(chatCard).toBeVisible()
-  await expect(chatCard).toContainText('密钥已配置')
-  await expect(chatCard.getByRole('row', { name: /gpt-4\.1/ }).first()).toBeVisible()
+  await expect(chatCard).toContainText(/密钥\s+sk-e\*+1234/)
+  const gptItem = chatCard.getByRole('listitem').filter({ has: page.getByText('gpt-4.1', { exact: true }) })
+  await expect(gptItem).toBeVisible()
 
   // 2. 添加生图连接并同范围复用聊天连接密钥
   await page.getByRole('button', { name: '添加连接' }).click()
@@ -66,12 +67,12 @@ test('模型连接工作台应支持向导创建、密钥复用、查看编辑�
 
   const imageCard = page.locator('article').filter({ hasText: imageConnName })
   await expect(imageCard).toBeVisible()
-  await expect(imageCard).toContainText('密钥已配置')
-  await expect(imageCard.locator('tbody tr')).toHaveCount(1)
+  await expect(imageCard).toContainText(/密钥\s+sk-e\*+1234/)
+  await expect(imageCard.getByRole('listitem')).toHaveCount(1)
 
   // 3. 查看服务端计算预算与推理控制、编辑聊天模型并清理测试数据
-  const gptTableRow = chatCard.getByRole('row', { name: /gpt-4\.1/ }).first()
-  await gptTableRow.getByRole('button', { name: '查看' }).click()
+  await gptItem.getByRole('button', { name: '更多模型操作' }).click()
+  await page.getByRole('menuitem', { name: '查看详情' }).click()
 
   const modelDialog = page.getByRole('dialog')
   await expect(modelDialog).toBeVisible()
@@ -83,24 +84,28 @@ test('模型连接工作台应支持向导创建、密钥复用、查看编辑�
   await modelDialog.getByRole('button', { name: '保存模型' }).click()
   await expect(modelDialog).toBeHidden()
 
-  const updatedRow = chatCard.getByRole('row', { name: new RegExp(updatedChatModelName) })
-  await expect(updatedRow).toBeVisible()
+  const updatedModel = chatCard.getByRole('listitem').filter({ hasText: updatedChatModelName })
+  await expect(updatedModel).toBeVisible()
 
   // 清理聊天模型与聊天连接
-  await updatedRow.getByRole('button', { name: '删除' }).click()
+  await updatedModel.getByRole('button', { name: '更多模型操作' }).click()
+  await page.getByRole('menuitem', { name: '删除模型' }).click()
   await page.getByRole('dialog', { name: '删除确认' }).getByRole('button', { name: '确定' }).click()
-  await expect(chatCard.locator('tbody tr')).toHaveCount(0)
+  await expect(chatCard.getByRole('listitem')).toHaveCount(0)
 
-  await chatCard.getByRole('button', { name: '删除' }).click()
+  await chatCard.getByRole('button', { name: '更多连接操作' }).click()
+  await page.getByRole('menuitem', { name: '删除连接' }).click()
   await page.getByRole('dialog', { name: '删除确认' }).getByRole('button', { name: '确定' }).click()
   await expect(chatCard).toHaveCount(0)
 
   // 清理生图模型与生图连接
-  await imageCard.locator('tbody tr').first().getByRole('button', { name: '删除' }).click()
+  await imageCard.getByRole('listitem').getByRole('button', { name: '更多模型操作' }).click()
+  await page.getByRole('menuitem', { name: '删除模型' }).click()
   await page.getByRole('dialog', { name: '删除确认' }).getByRole('button', { name: '确定' }).click()
-  await expect(imageCard.locator('tbody tr')).toHaveCount(0)
+  await expect(imageCard.getByRole('listitem')).toHaveCount(0)
 
-  await imageCard.getByRole('button', { name: '删除' }).click()
+  await imageCard.getByRole('button', { name: '更多连接操作' }).click()
+  await page.getByRole('menuitem', { name: '删除连接' }).click()
   await page.getByRole('dialog', { name: '删除确认' }).getByRole('button', { name: '确定' }).click()
   await expect(imageCard).toHaveCount(0)
 })

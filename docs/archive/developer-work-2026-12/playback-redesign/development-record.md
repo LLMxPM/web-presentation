@@ -129,7 +129,7 @@
 
 Vite DEV 挂载后提供 `window.__RUNTIME_SCENE_DEBUG__.play(scope?)/read()/stop()`，复用已有 Scene slot、prepare、GSAP 与任务聚合；导航、卸载、HMR、重复播放和全屏交接释放旧会话。静态上下文与嵌套静态画布不启动；同页旧时间轴冲突明确拒绝。正式放映/Editor 桥仍在 B2/B5 接线，此开发入口不承担自动翻页或生产放映。
 
-验证：Scene、公开入口和 manifest 共 8 文件 93 项通过；Runtime 类型检查与 `pnpm --filter web-runtime-vue build` 通过。Backend manifest/能力目录契约共 16 项通过；根仓 manifest 与文档/技能检查共 9 文件 68 项通过。检索生产 JS，未包含 `installPageSceneDebug` 或调试专用错误码，确认开发执行入口已排除。未重复全量 Runtime 集合，本批运行受影响集合；未启动服务或重置开发库，未运行浏览器/Renderer、真实导出、独立产物或长稳；正式验收继续交 C3。调试步骤见[Scene 开发调试](../../runtime/scene-development.md)。
+验证：Scene、公开入口和 manifest 共 8 文件 93 项通过；Runtime 类型检查与 `pnpm --filter web-runtime-vue build` 通过。Backend manifest/能力目录契约共 16 项通过；根仓 manifest 与文档/技能检查共 9 文件 68 项通过。检索生产 JS，未包含 `installPageSceneDebug` 或调试专用错误码，确认开发执行入口已排除。未重复全量 Runtime 集合，本批运行受影响集合；未启动服务或重置开发库，未运行浏览器/Renderer、真实导出、独立产物或长稳；正式验收继续交 C3。调试步骤见[Scene 开发调试](../../../developer/runtime/scene-development.md)。
 
 ## B2 第七批：正式 Deck 与宿主（2026-10-30）
 

@@ -32,4 +32,4 @@ production 结果也采用排他写入，应在新的研究副本运行。它是
 
 验证从裁剪包实际解析 Vite/插件和所有打包库模块；先运行真实 SFC，再构建，在只提供 HTML/JS/CSS 的源站验证八个页面，无 Vite、源码、node_modules 或互联网回退。另验证静态包中的旁白 ended 时钟交接、裁切视频终帧和播放中卸载。不统计耗时、包体、帧率或内存。
 
-这不代替完整 Runtime 生产镜像、Backend 票据、Editor 预览、远程 Renderer、双窗口和 G1/G2。原始 GLB/音视频与生成产物留在 `.tmp`，不提交。选型及后续边界见 [G0 决定](../../../docs/developer/runtime-integration/motion/g0-decision.md)。
+这不代替完整 Runtime 生产镜像、Backend 票据、Editor 预览、远程 Renderer、双窗口和 G1/G2。原始 GLB/音视频与生成产物留在 `.tmp`，不提交。选型及后续边界见 [G0 决定](../../../docs/archive/developer-work-2026-12/motion/g0-decision.md)。

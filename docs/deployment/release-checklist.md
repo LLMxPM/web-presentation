@@ -3,12 +3,13 @@
 
 以下事项从 [部署形态收敛与配置治理工作计划](../archive/architecture-2026-09/plans/deployment-form-and-config-governance-plan-2026-10-02.md) 提取，在计划归档后继续追踪。文档归档不代表验收完成。
 
-2026-10-16 文件鉴权修复新增发布条件，详见[文件存储鉴权规划](../developer/projects/file-storage-auth-cache-plan.md)：
+2026-10-16 文件鉴权修复新增发布条件，详见[文件存储鉴权规划](../archive/developer-work-2026-12/file-storage-auth-cache-plan.md)：
 
 - 默认保持 `PREVIEW_ORIGIN_ISOLATION_ENABLED=true`，配置独立预览主机名的 DNS / TLS，验证 `/runtime/` 与受保护 `/build-artifacts/`；业务 Cookie 不设置父域 Domain，预览域不加入业务 CORS。受信私有部署可显式关闭隔离使用单 IP，不能将其作为隔离验收证据，详见[配置边界](production/env-vars.md#对外访问)。
 - 旧字体桶关闭匿名 ACL / policy，保留 Backend 服务身份迁移读取权限；检查历史绝对 public URL，不能通过重新开放旧入口回滚。
 - 排空不兼容 Runtime / Renderer 和构建 attempt；新截图使用内容 hash，旧截图 latest 兼容，不宣称历史表已回填。
-- 补齐真实 S3 兼容服务、跨副本、浏览器导出与外部客户端矩阵；采集成本与回源指标后再决定 CDN。
+- [x] 真实 OCI S3 兼容服务已通过，详见 [OCI S3 兼容服务](#oci-s3-兼容服务)。
+- 跨副本、浏览器导出与外部客户端矩阵按各自范围跟踪；采集成本与回源指标后再决定 CDN。
 - Editor 私有截图、资源图片、主题 Logo 与字体地址统一对齐实际 API 入口，验证工作台使用 `localhost`、Backend 公开基址使用 `127.0.0.1` 时图片仍能带登录态加载；External API 的绝对文件地址保持原契约。
 
 ---
@@ -73,7 +74,7 @@ Backend `capabilities.slideshow` 声明 `schema_version=4`、`advance_modes` 为
 
 - Backend 与 Runtime 使用同版部署；不得把声明 schema 4 能力的 Backend 与旧 Runtime 执行池组合后对外宣布支持。平台内部服务不保证混版运行，升级时排空旧服务再切换同版服务。
 - 已打开的放映窗口保持创建时的不可变快照；回滚应用不重写历史 artifact。旧 schema 3 及更早配置读取时返回稳定 409，需要按当前版本重建，不保证旧版本可以完整编辑新配置。
-- 部署后执行真实浏览器三种翻页模式、保持/释放、循环和 CLI 读改写抽查；不存在暂停或定位入口。MCP 不在当前交付范围。证据记入 [WP21](../archive/developer-work-2026-10/slideshow/work-packages/wp21-m1-integration-release.md)与 [C3](../developer/runtime-integration/playback-redesign/work-packages/c3-acceptance-release.md)。
+- 部署后执行真实浏览器三种翻页模式、保持/释放、循环和 CLI 读改写抽查；不存在暂停或定位入口。MCP 不在当前交付范围。证据记入 [WP21](../archive/developer-work-2026-10/slideshow/work-packages/wp21-m1-integration-release.md)与 [C3](../archive/developer-work-2026-12/playback-redesign/work-packages/c3-acceptance-release.md)。
 
 **下一步**：在目标部署拓扑执行同版升级与回滚演练，并记录版本矩阵和实际证据。
 
@@ -89,14 +90,14 @@ Backend `capabilities.slideshow` 声明 `schema_version=4`、`advance_modes` 为
 
 ## 7. 页内动画收敛与集中实机验收
 
-**状态**：旧时间轴实现已按[放映动画收敛规划](../developer/runtime-integration/playback-redesign-proposal.md)整体替换。A1/A2、B0–B5、C1 与 C2 工程已完成（2026-10-31），旧 `core/motion`、`usePageTimeline.v1`、`Asset*.v2`、Presenter v4 与 `media_end`/`timeline_end`/`auto_start` 已从源码、manifest、E2E 与当前文档清零；C3 集中实机验收与全量主门禁均已通过（2026-11-01，候选 `d565d4d`，`test:all` exit 0），GC 判定通过。`compose-images`、Renderer 取消清理专项与独立 ZIP 与本次 motion 改动无关，按既有验收沿用、本轮未重跑；后续改动触及这三处时需单独重验。
+**状态**：旧时间轴实现已按[放映动画收敛规划](../archive/developer-work-2026-12/playback-redesign-proposal.md)整体替换。A1/A2、B0–B5、C1 与 C2 工程已完成（2026-10-31），旧 `core/motion`、`usePageTimeline.v1`、`Asset*.v2`、Presenter v4 与 `media_end`/`timeline_end`/`auto_start` 已从源码、manifest、E2E 与当前文档清零；C3 集中实机验收与全量主门禁均已通过（2026-11-01，候选 `d565d4d`，`test:all` exit 0），GC 判定通过。`compose-images`、Renderer 取消清理专项与独立 ZIP 与本次 motion 改动无关，按既有验收沿用、本轮未重跑；后续改动触及这三处时需单独重验。
 
-首期 WP01–WP12 与 [G1 证据](../developer/runtime-integration/motion/g1-automation-coverage.md)保留为历史实现记录和风险输入，不代表新实现已验收。旧 [G2 清单](../developer/runtime-integration/motion/g2-followups.md)不再是当前执行入口，逐项承接以[收敛工作包清单](../developer/runtime-integration/playback-redesign/work-packages/README.md)为准。指定时刻状态重建与截图已永久放弃；混版矩阵和 B01–B08 模型量化门槛作废，不再等待后续开放。默认 PNG、诊断附图、缩略图和静态导出保留，改用独立静态态。MCP 不列入本轮交付。
+首期 WP01–WP12 与 [G1 证据](../archive/developer-work-2026-12/motion/g1-automation-coverage.md)保留为历史实现记录和风险输入，不代表新实现已验收。旧 [G2 清单](../archive/developer-work-2026-12/motion/g2-followups.md)不再是当前执行入口，逐项承接以[收敛工作包清单](../archive/developer-work-2026-12/playback-redesign/work-packages/README.md)为准。指定时刻状态重建与截图已永久放弃；混版矩阵和 B01–B08 模型量化门槛作废，不再等待后续开放。默认 PNG、诊断附图、缩略图和静态导出保留，改用独立静态态。MCP 不列入本轮交付。
 
 **发布要求**：
 
 - A1/A2 已完成现状核对和验收设计；B0–C2 已逐包完成开发测试、契约与生成门禁，未以旧实现的实机验收作为开发前置。
-- [C3 集中验收](../developer/runtime-integration/playback-redesign/work-packages/c3-acceptance-release.md)必须覆盖内置助手/Editor/CLI 联合创作、真实 Renderer、静态跨产物一致性、媒体发声与播放许可、多窗口、WebGL、受保护媒体缓冲、取消清理、最终生产裁剪镜像三角色、独立 ZIP 和至少 30 分钟受控长稳；给出 A04 保留堆的修复或接受结论。执行入口为 `tests/e2e/specs/smoke/scene-*.spec.ts`、`protected-media.spec.ts` 与 `tests/e2e/specs/runtime-heavy/scene-joint.spec.ts`。
+- [C3 集中验收](../archive/developer-work-2026-12/playback-redesign/work-packages/c3-acceptance-release.md)必须覆盖内置助手/Editor/CLI 联合创作、真实 Renderer、静态跨产物一致性、媒体发声与播放许可、多窗口、WebGL、受保护媒体缓冲、取消清理、最终生产裁剪镜像三角色、独立 ZIP 和至少 30 分钟受控长稳；给出 A04 保留堆的修复或接受结论。执行入口为 `tests/e2e/specs/smoke/scene-*.spec.ts`、`protected-media.spec.ts` 与 `tests/e2e/specs/runtime-heavy/scene-joint.spec.ts`。
 - 最终候选源码、Backend/Runtime/Renderer 与 CLI 的契约和能力一致；失败回修后重验受影响场景并重新确认镜像/产物身份。全量主门禁与相关专项通过后才可宣布 GC 通过或 G2 关闭。
 - 回填用户文档、支持矩阵和证据位置；Firefox/WebKit、移动端、多屏授权及其它未验证环境不作支持承诺。旧 G1/G2 结果不能替代本次新实现验收。
 
@@ -104,8 +105,15 @@ Backend `capabilities.slideshow` 声明 `schema_version=4`、`advance_modes` 为
 
 ---
 
+## OCI S3 兼容服务
+
+**已通过（2026-12-07）**。候选 `d9086cb` 在 OCI 大阪第二台的 ARM64 隔离部署中使用路径式寻址，对私有桶完成签名读写、列举和删除。授权素材读取、Range 与条件请求、浏览器预览、Renderer PNG、独立 ZIP 播放通过。上传素材、PNG 和 ZIP 的 SHA-256 均与桶内对象一致。[部署配置](production/README.md#oci-object-storage-路径式寻址) · [验收结果与回执位置](../archive/developer-work-2026-12/remote-acceptance-test-plan.md#2026-12-07-验收结果)
+
+---
+
 ## 使用说明
 
-- 架构治理事项的历史记录保留在[架构治理归档](../archive/architecture-2026-09/README.md)；CLI 字体主题的实施与验收记录保留在[开发专题归档](../archive/developer-work-2026-10/README.md)。
+- 架构治理事项的历史记录保留在[架构治理归档](../archive/architecture-2026-09/README.md)；2026-10 与 2026-12 专题实施与验收记录分别保留在[开发专题归档（2026-10）](../archive/developer-work-2026-10/README.md)和[开发专题归档（2026-12）](../archive/developer-work-2026-12/README.md)。
+- 已归档开发专题的功能验收、多端/目标应用补测与后续候选项统一在[待验证清单](../developer/projects/pending-verification.md)跟踪；本文件聚焦生产部署、镜像、CI 与拓扑运维检查。
 - 事项闭环后在对应段落注明完成日期、证据位置和结论。
 - 新增待验证事项按相同格式追加，不混入已闭环条目。

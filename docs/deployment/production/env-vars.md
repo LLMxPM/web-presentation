@@ -100,6 +100,7 @@ Gateway Nginx 访问日志在平台镜像配置中默认关闭；错误日志仍
 | `S3_PUBLIC_BUCKET` | 可选公开字体 bucket |
 | `S3_REGION` | S3 区域，例如 `us-east-1` |
 | `S3_PUBLIC_BASE_URL` | 公开资源访问地址 |
+| `AWS_CONFIG_FILE` | AWS SDK 在 Backend 容器内读取的配置文件路径。OCI S3 兼容端点使用路径式寻址，见[OCI Object Storage 配置](./README.md#oci-object-storage-路径式寻址) |
 
 ---
 

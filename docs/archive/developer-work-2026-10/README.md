@@ -5,7 +5,7 @@
 | 归档 | 内容 |
 | :--- | :--- |
 | [放映实施](./slideshow/README.md) | M0–M3 计划、模块拆分、33 个工作包、全屏收敛与阶段验收 |
-| [音频实施](./audio/plan.md) | M0–M2 计划、20 个工作包与 CLI 开发环境复核；当前未覆盖场景见[音频验收清单](../../developer/projects/audio/acceptance.md) |
+| [音频实施](./audio/plan.md) | M0–M2 计划、20 个工作包与 CLI 开发环境复核；当前未覆盖场景见[音频验收清单](../developer-work-2026-12/audio/acceptance.md) |
 | [动画前联合验收](./pre-motion-joint-acceptance.md) | 候选分支、真实浏览器、CLI、构建与升级证据 |
 | [文件鉴权审查](./file-storage-auth-cache-review.md) | 指定提交范围的代码审查与复核记录 |
 | [页面校验截图与引导](./page-validation-screenshot-agent-guidance-plan.md) | 已完成实施的方案、工作包和验证记录 |

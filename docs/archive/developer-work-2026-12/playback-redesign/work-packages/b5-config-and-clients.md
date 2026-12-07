@@ -14,7 +14,7 @@
 | AI 与样例 | tool_specs 单一规格、派生目录/手册/披露与页/组件规范统一 Scene、模型 v3、显式媒体、cue v2 和独立静态态；禁止 GSAP 插件，粒子用 DOM/CSS/Canvas。联合样例包含数字、打字机、SVG、粒子、两个真实模型动作、旁白与 cue，按真实索引/签名和 ended 完成。 |
 | CLI | 相邻仓库 CLI 0.4.1 / Skill 1.4.7；严格 schema 4、无音频阶段门禁、删除时间点截图参数。独立静态任务支持 --job/--no-wait/--job-id，区分 ready/pending/unavailable/skipped/failed，固定同源内容端点，保留原因码。 |
 
-主仓实现提交：`080e221` 配置/表单、`ae7f4f6` Presenter、`299708d` AI/样例。CLI 功能提交：`9f13ca5`，版本修正：`d8a4d27`，分支 feature/motion-scene-clients；仅本地提交，未发布。详细过程见[开发记录](../development-record.md)，现行规则见[放映契约](../../slideshow/contract.md)与[Scene 指南](../../../runtime/scene-development.md)。
+主仓实现提交：`080e221` 配置/表单、`ae7f4f6` Presenter、`299708d` AI/样例。CLI 功能提交：`9f13ca5`，版本修正：`d8a4d27`，分支 feature/motion-scene-clients；仅本地提交，未发布。详细过程见[开发记录](../development-record.md)，现行规则见[放映契约](../../../../developer/runtime-integration/slideshow/contract.md)与[Scene 指南](../../../../developer/runtime/scene-development.md)。
 
 联合样例的可选 modelName/narrationName 必须来自真实工作空间资源，模型至少有两个真实已签名片段；不足时失败，不猜测片段。开发回归使用真实 Mixer 和原生媒体事件替身，未取得 WebGL、声音或真实创作通过证据。样例发现并修复了顺序片段之间残留 clamp 权重导致姿态平均的问题。
 

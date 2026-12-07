@@ -26,4 +26,4 @@ node tests/experiments/motion-luna/evaluate.mjs --candidate=gsap-builder --phase
 
 历史阶段源码是各阶段的 `candidate.vue.txt`，只保留在本地证据目录。`candidates/anime-native.vue` 保留失败后的真实版本，其余三个为最终 Luna 修复版本；不要把故意保留的研究失败样例算成生产回归或自动加入 Runtime 构建。历史精确重放应在独立研究副本把对应源码放回相同 candidates 路径，用新的阶段名执行；不要覆盖工作区最终候选。
 
-结论、限制及 Runtime 接口建议见[Luna 创作结果](../../../docs/developer/runtime-integration/motion/luna-authoring-results.md)。没有修改生产依赖、Runtime Kit manifest 或公共能力。
+结论、限制及 Runtime 接口建议见[Luna 创作结果](../../../docs/archive/developer-work-2026-12/motion/luna-authoring-results.md)。没有修改生产依赖、Runtime Kit manifest 或公共能力。

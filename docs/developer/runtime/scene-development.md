@@ -1,6 +1,6 @@
 # Scene 开发调试
 
-`usePageScene.v1` 已进入 Runtime Kit manifest 和 Backend/Agent 能力目录，页面可以使用公开路径导入。正式全屏放映与 Editor 单页预览已使用 Scene，开发控制台复用同一套预览执行逻辑。B3 模型正向动作与 B4 显式媒体/AudioBus 已接入；schema 4 配置、Presenter v5 和 AI/CLI 适配已完成工程回归。旧页内时间轴入口与采样链已随 C2 清零，Scene 是唯一页内编排入口；完整实机验收在合并 `main` 前由 [C3](../runtime-integration/playback-redesign/work-packages/c3-acceptance-release.md) 收口。
+`usePageScene.v1` 已进入 Runtime Kit manifest 和 Backend/Agent 能力目录，页面可以使用公开路径导入。正式全屏放映与 Editor 单页预览已使用 Scene，开发控制台复用同一套预览执行逻辑。B3 模型正向动作与 B4 显式媒体/AudioBus 已接入；schema 4 配置、Presenter v5 和 AI/CLI 适配已完成工程回归。旧页内时间轴入口与采样链已随 C2 清零，Scene 是唯一页内编排入口；完整实机验收在合并 `main` 前由 [C3](../../archive/developer-work-2026-12/playback-redesign/work-packages/c3-acceptance-release.md) 收口。
 
 已运行的 Backend 会缓存 manifest；首次拉取本批改动后需重启 Backend 才能刷新能力目录与导入白名单。页面源码改动继续使用 Vite HMR。启动与重启入口见[本地开发指南](../getting-started.md)。
 
@@ -91,7 +91,7 @@ usePageScene({ root, define(scene) {
 
 ## 合并前收口
 
-完整责任和实机清单见[工作包清单](../runtime-integration/playback-redesign/work-packages/README.md)。合并 main 前必须完成正式宿主切换、旧时间轴/Transport/采样与旧 manifest 清除、各调用端及生成物收敛，并通过 C3 的全量与集中实机验收。开发阶段保持版本化公开路径、最小充分测试、静态截图和导出开发回归；不再用“尚未删除旧入口”阻止新能力调试。
+完整责任和实机清单见[工作包清单](../../archive/developer-work-2026-12/playback-redesign/work-packages/README.md)。合并 main 前必须完成正式宿主切换、旧时间轴/Transport/采样与旧 manifest 清除、各调用端及生成物收敛，并通过 C3 的全量与集中实机验收。开发阶段保持版本化公开路径、最小充分测试、静态截图和导出开发回归；不再用“尚未删除旧入口”阻止新能力调试。
 
 ## Presenter v5
 

@@ -20,4 +20,4 @@ GSAP 只装在忽略的实验目录，生产依赖、根锁文件不变。Three.
 
 第二条 Node 命令复用已构建包，给辅助视频人为注入 400ms 偏差，检查硬校正后恢复，并在实际播放中 dispose。它单独记录源码 hash 和结果，不混入正常稳态漂移预算。
 
-执行结果、样本 hash、设备与浏览器信息、逐次测量和截图写到 `.tmp/motion-wp01`。设置 `WP01_RUN_LABEL=final-1` 会额外保存带标签的结果；`WP01_REUSE_VIDEO=1` 可复用已生成视频。媒体与 GLB 可重新生成，不提交二进制；逐次测量汇总只留本地，不随仓库提交。退出时关闭本次浏览器与测试服务。G0 结果与冻结预算见[验证记录](../../../docs/developer/runtime-integration/motion/wp01-results.md)。
+执行结果、样本 hash、设备与浏览器信息、逐次测量和截图写到 `.tmp/motion-wp01`。设置 `WP01_RUN_LABEL=final-1` 会额外保存带标签的结果；`WP01_REUSE_VIDEO=1` 可复用已生成视频。媒体与 GLB 可重新生成，不提交二进制；逐次测量汇总只留本地，不随仓库提交。退出时关闭本次浏览器与测试服务。G0 结果与冻结预算见[验证记录](../../../docs/archive/developer-work-2026-12/motion/wp01-results.md)。

@@ -79,7 +79,7 @@
 
 按用户要求，开发分支立即公开 `usePageScene.v1`，通过 manifest 向 Backend/Agent 披露并允许页面按公开路径导入；旧入口清零改为合并 main 前的门禁。Vue 生命周期测试移至公开入口，避免只验证私有实现。正式放映宿主仍由后续批次接管，不把开发调试记为 B2 全部完成。
 
-Vite DEV 模式提供 `window.__RUNTIME_SCENE_DEBUG__.play(scope?)/read()/stop()`，复用现有 Scene slot、prepare 和实际完成聚合。导航、卸载、重复播放、HMR 与全屏交接停止旧任务；静态策略与嵌套静态画布零播放。同一画布不能同时启动旧时间轴和新 Scene。生产构建不安装此控制台入口。使用方式见[开发调试指南](../../../runtime/scene-development.md)，实际验证结果见开发记录。
+Vite DEV 模式提供 `window.__RUNTIME_SCENE_DEBUG__.play(scope?)/read()/stop()`，复用现有 Scene slot、prepare 和实际完成聚合。导航、卸载、重复播放、HMR 与全屏交接停止旧任务；静态策略与嵌套静态画布零播放。同一画布不能同时启动旧时间轴和新 Scene。生产构建不安装此控制台入口。使用方式见[开发调试指南](../../../../developer/runtime/scene-development.md)，实际验证结果见开发记录。
 
 ### 第七批：正式 Deck 与宿主（2026-10-30）
 

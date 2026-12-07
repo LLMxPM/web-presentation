@@ -20,7 +20,7 @@
 | 功能 | 入口 |
 | :--- | :--- |
 | 放映配置、媒体和演讲者模式 | [放映接入](./runtime-integration/slideshow/README.md)、[字段契约](./runtime-integration/slideshow/contract.md) |
-| 页内动画与时间轴 | [motion 接入](./runtime-integration/motion/README.md)、[验收计划](./runtime-integration/motion/acceptance.md) |
+| 页内编排与静态呈现 | [页内动画指南](./runtime/page-animation-guide.md)、[Scene 开发调试](./runtime/scene-development.md)、[独立静态呈现](./runtime/static-presentation.md) |
 | 音频资源、旁白与 cue | [音频接入](./runtime-integration/audio/README.md)、[字段契约](./runtime-integration/audio/contract.md) |
 | 页面源码、Runtime Kit 和预览 | [Runtime 接入](./runtime-integration/README.md)、[预览源站与 artifact](./runtime-integration/preview/README.md)、[Runtime Kit 契约](./runtime-integration/runtime-kit-contract.md) |
 | 页面与组件校验 | [组件源码校验](./runtime-integration/component-code-check.md)、[页面可视化编辑契约](./runtime-integration/page-visual-edit.md) |
@@ -28,8 +28,10 @@
 
 ## 专题工作与历史证据
 
-- [进行中的专题工作](./projects/README.md)：尚有实施、验收或发布收尾的计划与工作包。
-- [开发专题过程归档](../archive/developer-work-2026-10/README.md)：已结束的实施计划、审查和联合验收。
+- [进行中的专题工作](./projects/README.md)：尚有实施工作的计划与专题目录。
+- [待验证与后续跟进清单](./projects/pending-verification.md)：从已归档专题中提取的功能验证、多端/目标应用验收与候选事项。
+- [开发专题过程归档（2026-12）](../archive/developer-work-2026-12/README.md)：2026 年 11–12 月收口与归档的专题计划、工作包与实施记录。
+- [开发专题过程归档（2026-10）](../archive/developer-work-2026-10/README.md)：早期已结束的实施计划、审查和联合验收。
 - [架构治理归档](../archive/architecture-2026-09/README.md)：2026 年 9–10 月架构评估与运行证据。
 
 ## 维护规则

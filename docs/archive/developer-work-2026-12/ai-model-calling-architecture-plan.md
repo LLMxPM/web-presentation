@@ -1,6 +1,8 @@
 # AI 模型调用架构简化规划
 
-规划日期为 2026-12-05。方向已确定，业务改造待实施。评估基线为 `dev` 提交 `996282166498f5adf49ca8faac69ccffc0b9dabf`，工作区已将 `pydantic-ai-slim` 从 2.26.0 升至 2.78.0。现行行为见[模型配置与能力目录](../backend/ai-model-configuration.md)和[AI Agent 运行态](../backend/ai-agent.md)。
+> **归档状态（2026-12-06）**：阶段 1–3 已于 2026-12-05 实施并完成门禁验证（提交 `eecc0b2`–`b393d86`），现行规则见[模型配置与能力目录](../../developer/backend/ai-model-configuration.md)与[AI Agent 运行态](../../developer/backend/ai-agent.md)。以下为当时规划原文。
+
+规划日期为 2026-12-05。方向已确定，业务改造待实施。评估基线为 `dev` 提交 `996282166498f5adf49ca8faac69ccffc0b9dabf`，工作区已将 `pydantic-ai-slim` 从 2.26.0 升至 2.78.0。现行行为见[模型配置与能力目录](../../developer/backend/ai-model-configuration.md)和[AI Agent 运行态](../../developer/backend/ai-agent.md)。
 
 ## 1. 设计决定
 

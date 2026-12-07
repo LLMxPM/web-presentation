@@ -20,4 +20,4 @@ node tests/experiments/motion-story/probe-events.mjs
 
 两个服务都只监听回环随机端口，浏览器为本次独立测试实例，退出即关闭。不启动产品服务、不重置开发数据库、不连接 Backend 或 Renderer。跨域素材使用固定夹具票据及 CORS/Range，并不代表生产鉴权验收。实验没有新增 Runtime Kit 公共能力。
 
-临时原始结果、截图及素材清单写入 `.tmp/motion-story/`，确认后的逐次证据写入本地 `evidence/`（不随仓库提交）。素材可重建，不提交 GLB/WAV/WebM。研究结论见[完整故事与创作入口比较](../../../docs/developer/runtime-integration/motion/story-authoring-comparison.md)。
+临时原始结果、截图及素材清单写入 `.tmp/motion-story/`，确认后的逐次证据写入本地 `evidence/`（不随仓库提交）。素材可重建，不提交 GLB/WAV/WebM。研究结论见[完整故事与创作入口比较](../../../docs/archive/developer-work-2026-12/motion/story-authoring-comparison.md)。

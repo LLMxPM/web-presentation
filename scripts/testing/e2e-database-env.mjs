@@ -23,6 +23,7 @@ export function buildE2eBackendEnv(extraEnv = {}) {
     ...buildE2eRenderEnv(),
     ...buildE2eBuildWorkerEnv(),
     BACKEND_PUBLIC_BASE_URL: urls.backend,
+    PAGE_SCREENSHOT_BACKEND_BASE_URL: urls.backend,
     RUNTIME_BASE_URL: urls.runtime,
     RUNTIME_PUBLIC_BASE_URL: urls.runtime,
     DATABASE_URL: databaseUrl,

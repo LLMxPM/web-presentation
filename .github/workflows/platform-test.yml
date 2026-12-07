@@ -95,6 +95,20 @@ jobs:
           tag: ${{ matrix.tag }}
           cache-scope: ${{ matrix.cache_scope }}
 
+  # 在干净的 runner 上验证公开清单与镜像层，保留每次拉取的结果。
+  compose-images:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/contracts/check-compose-images.py --pull --json-output compose-images.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compose-images
+          path: compose-images.json
+
   # CLI 跨仓契约依赖外部仓库，降级为定时/手动，不阻塞 PR 与 main 门禁。
   cli-contract:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

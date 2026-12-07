@@ -72,7 +72,7 @@ node .agents/skills/dev-start-test/scripts/stop.mjs --services backend,editor
 
 ## 2. E2E 准备与执行
 
-E2E 使用独立 `_e2e` 库、默认 Redis DB 15 和 `AI_TEST_MODE=mock`。**准备会重置并播种测试数据。** 包装器在停服/重置前拒绝非 mock、禁用服务自启或 `TESTING_REUSE_BACKEND=true` 等冲突配置：
+E2E 使用独立 `_e2e` 库、Redis DB 15 和 `AI_TEST_MODE=mock`。可为验收单独启动 Redis，`E2E_REDIS_URL` 仍应以 `/15` 结尾，`E2E_REDIS_KEY_PREFIX` 保持 `web_presentation_e2e`，以通过 Backend 就绪指纹。使用非默认 Editor 端口时，在同一测试进程的环境中把实际 Editor origin 加入 `CORS_ORIGINS`，否则浏览器登录会因 `UNTRUSTED_BUSINESS_ORIGIN` 失败。**准备会重置并播种测试数据。** 包装器在停服/重置前拒绝非 mock、禁用服务自启或 `TESTING_REUSE_BACKEND=true` 等冲突配置：
 
 ```bash
 # 只检查；端口占用且未允许停服时会报错

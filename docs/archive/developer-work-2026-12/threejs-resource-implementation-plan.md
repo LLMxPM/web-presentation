@@ -1,10 +1,10 @@
 # 三维资源复用与渲染实施计划
 
-> **历史实现记录（三维资源托管与静态展示全部保留复用）**：模型动作播放的目标方案见[放映动画能力收敛规划](../runtime-integration/playback-redesign-proposal.md)，由[收敛工作包清单](../runtime-integration/playback-redesign/work-packages/README.md)的 A1–C3 接管。旧时间轴模型适配器与指定时刻取帧已永久放弃；`ModelViewer.vue` 拆分与 renderer 所有权由 B3 决策，A04 保留堆的修复或接受结论、WebGL 上下文丢失演练统一由 C3 实机验收。
+> **历史实现记录（三维资源托管与静态展示全部保留复用）**：模型动作播放的目标方案见[放映动画能力收敛规划](playback-redesign-proposal.md)，由[收敛工作包清单](playback-redesign/work-packages/README.md)的 A1–C3 接管。旧时间轴模型适配器与指定时刻取帧已永久放弃；`ModelViewer.vue` 拆分与 renderer 所有权由 B3 决策，A04 保留堆的修复或接受结论、WebGL 上下文丢失演练统一由 C3 实机验收。
 
 计划日期：2026-10-16；实施状态更新：2026-10-17（替换即全局更新修订落在 C04，CLI 外部能力已对接）。W01–W09 已实现并合入 `feature/threejs-model3d`，W10 主体验证完成；包级状态、T01–T12 证据与 G1 退出项见「实施状态与证据」。
 
-方向依据：[三维资源复用与 Three.js 渲染接入分析](../../archive/developer-work-2026-10/threejs-rendering-and-management-analysis.md)。本计划细化交付顺序、接口、数据增量、测试和发布门槛；后续实施状态与实际证据在本计划中维护。
+方向依据：[三维资源复用与 Three.js 渲染接入分析](../developer-work-2026-10/threejs-rendering-and-management-analysis.md)。本计划细化交付顺序、接口、数据增量、测试和发布门槛；后续实施状态与实际证据在本计划中维护。
 
 ## 实施状态与证据（2026-10-17）
 
@@ -35,7 +35,7 @@
 
 - 独立 `web-presentation-mcp` 尚未对接 model3d；MCP 已移出当前交付范围，不能以此阻塞 G1，也不能标注已支持 MCP。CLI 已在 0.3.2 完成对接。
 - 当时未执行的 N-1 旧镜像 `m05-*` 组合属于历史 M05 范围；后续平台内部服务按同版切换，不再要求为新功能补做混版组合。
-- W00 首帧时间/峰值内存实测记录未单独留存。T08 真实 PDF/PPTX 双视角目检与 T10「50 次切换无持续增长」已在[动画前联合验收](../../archive/developer-work-2026-10/pre-motion-joint-acceptance.md)补证；原 2026-10-17 未执行结论保留为当时状态。
+- W00 首帧时间/峰值内存实测记录未单独留存。T08 真实 PDF/PPTX 双视角目检与 T10「50 次切换无持续增长」已在[动画前联合验收](../developer-work-2026-10/pre-motion-joint-acceptance.md)补证；原 2026-10-17 未执行结论保留为当时状态。
 - 渲染诊断导航回归（`page.diagnose` 曾以桥接宿主页为导航目标导致空等硬期限）已修复，演练探测脚本同步适配桥接宿主页（`test(drill)` 提交），两项均随 W10 验证。
 
 ## 交付目标与范围
@@ -327,7 +327,7 @@ flowchart LR
 前置：W01 至 W09；关闭 G1 后交付 M1。
 
 - [x] 补齐本计划测试矩阵中的自动化与人工产物检查；保留 fixture、渲染配置和结果摘要。（自动化证据见「实施状态与证据」；T08/T10 人工产物检查列入 G1 退出项）
-- [x] 在专属数据库、Redis、卷和回环端口执行 lite/分服务镜像演练，遵循 [本地 Docker 架构演练](../testing/docker-architecture-drill.md)，不复用开发数据。（`wp-arch-drill-ab16336a` 与 `wp-arch-drill-d1e9b1a2` 全部阶段通过，证据在 `test-results/docker-architecture/`；三个交付镜像均由本分支代码构建；依赖 N-1 旧镜像的 `m05-*` 见 G1 退出项）
+- [x] 在专属数据库、Redis、卷和回环端口执行 lite/分服务镜像演练，遵循 [本地 Docker 架构演练](../../developer/testing/docker-architecture-drill.md)，不复用开发数据。（`wp-arch-drill-ab16336a` 与 `wp-arch-drill-d1e9b1a2` 全部阶段通过，证据在 `test-results/docker-architecture/`；三个交付镜像均由本分支代码构建；依赖 N-1 旧镜像的 `m05-*` 见 G1 退出项）
 - [x] 验证新增迁移、升级顺序、旧 Runtime 不承接新组件、任务取消/超时、清理和恢复。（`pg-claim` 双库迁移对拍；旧 Runtime 由 manifest 能力位拒绝；取消/超时/清理由 Renderer 与检查持有释放测试覆盖）
 - [x] 更新 Runtime 构建身份及兼容矩阵；只有代码、协议、资源服务与交付镜像均就绪后才开放 manifest 能力与 Editor 入口。（`model3d_engine` 清单块与三端指纹；兼容矩阵声明拒绝语义）
 - [x] 更新用户资源管理、Runtime Kit、页面资源引用、PPTX DOM、部署与 External/CLI 文档；产品正式支持时更新顶层 README。（`resources.md`、`asset-reuse.md`、`runtime-kit-capabilities.md`、`pptx-export-dom-contract.md`、`external-agent-api.md`、`troubleshooting.md`、`compatibility-matrix.md`；CLI 文档与 Skill 已补齐，MCP 文档随其对接补齐）

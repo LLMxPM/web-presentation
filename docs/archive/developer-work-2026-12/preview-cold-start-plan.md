@@ -1,5 +1,7 @@
 # Demo 项目预览冷启动优化规划
 
+> **归档状态（2026-12-06）**：阶段 0–3 代码与双 Dockerfile 预打包预览壳已于 2026-12-01 至 2026-12-04 合入（提交 `70a87ee`–`91d36be`），OCI Demo 上线公网冷启动复测已转入[待验证清单](../../developer/projects/pending-verification.md#1-demo-项目预览冷启动优化)。以下为当时规划原文。
+
 状态为待实施。规划日期为 2026-12-01。首个验收样本为 OCI Demo 的项目预览，入口路由为 `/welcome`。本文中的基线来自已完成的测量，阶段目标为实施建议。
 
 **第一轮交付范围是建立可复测的基线、让 YAML 解析器按需加载，并把导出依赖移到用户实际使用时。** 这三项可以分别验收。随后依据剩余的传输量和串行请求深度，决定是否拆分全局样式、预打包生产预览壳。优化对象是新浏览器首次看到页面内容的等待时间。
@@ -54,7 +56,7 @@
 
 1. **划分打包边界。** 在镜像构建时编译平台共有的 Vue、路由、预览启动逻辑和基础 CSS。由构建清单给出入口和必要的 preload，复用现有版本化 base。Backend 的可信宿主继续提供桥接，Runtime 按请求生成含当前票据和配置的 HTML。用户页面和工作空间组件沿用经校验的动态模块入口。[当前 HTML 入口](../../../runtime/src/core/plugins/runtime-saas-preview.ts) · [视图加载器](../../../runtime/src/core/utils/view-module.ts)
 2. **先验证混合加载。** 用一个真实项目和工作空间组件证明预打包壳与动态 Vue 单文件组件共享同一 Vue 运行时、路由以及 Runtime Kit 模块级单例状态（如主题、执行作用域、AudioBus、静态呈现注册表与 Scene 槽位）。追踪动态组件转换后的导入、样式子请求和 HMR 客户端，并核对只读项目预览 HTML 是否可省略 `/@vite/client`。若仍加载第二份 Vue 或状态副本、依赖开发客户端才能挂载或绕开导入校验，先解决模块解析，再扩大适用范围。
-3. **绑定构建版本和授权。** 镜像携带构建清单和输出文件，清单、资源哈希与 Runtime build ID 一起验证。供所有项目复用的无票据、内容寻址平台文件可长缓存。预览 HTML、项目模块、生成的项目样式和私有素材遵循已有鉴权和缓存契约。开发热更新、Editor 可视编辑和 Renderer 静态捕获各自走真实入口验收。[版本检查](../../../runtime/src/core/plugins/runtime-version-guard.ts) · [预览身份契约](../runtime-integration/preview/README.md)
+3. **绑定构建版本和授权。** 镜像携带构建清单和输出文件，清单、资源哈希与 Runtime build ID 一起验证。供所有项目复用的无票据、内容寻址平台文件可长缓存。预览 HTML、项目模块、生成的项目样式和私有素材遵循已有鉴权和缓存契约。开发热更新、Editor 可视编辑和 Renderer 静态捕获各自走真实入口验收。[版本检查](../../../runtime/src/core/plugins/runtime-version-guard.ts) · [预览身份契约](../../developer/runtime-integration/preview/README.md)
 4. **按交付镜像验收。** 首先通过多容器 Demo 使用的 Runtime 镜像验证构建、裁剪生产依赖后的启动、版本切换和首屏请求。涉及共用构建逻辑时再补 lite 验证。公共壳随发布构建一次，3 核机器处理访客请求时直接提供已有文件。[Runtime 镜像](../../../runtime/Dockerfile) · [构建身份](../../../runtime/scripts/write-runtime-build-id.mjs)
 
 原型产出包含前后瀑布、公共壳分包清单、动态页面挂载证据和真实截图。比较请求总数、下载字节和串行深度。若请求数下降却被单个大包抵消，调整入口分包后重新测量。

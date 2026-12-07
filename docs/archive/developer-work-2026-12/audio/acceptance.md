@@ -1,8 +1,8 @@
 # 音频联调与验收计划
 
-状态（2026-10-31）：资源、旁白和 cue 已默认开放。主仓与 CLI 已实现，动画前联合验收已补充 Chromium 实机、独立构建及 cue 长稳证据；本页 A01–A20 是原阶段验收矩阵，尚未逐项全数关闭。放映收敛（B4/C2）已把执行层改为窗口 AudioBus 与显式 Scene 媒体任务，翻页模式只剩 `manual`/`timer`/`scene_end`，cue 创作入口为 `useAudioCue.v2`；本矩阵中的实机项按当前实现由 [C3](../../runtime-integration/playback-redesign/work-packages/c3-acceptance-release.md) 重新执行，收敛前证据只代表旧媒体实现。真实 M4A/OGG、Firefox/WebKit、部分旁白生命周期与浏览器布局场景仍未覆盖；MCP 已移出当前交付范围。测试命令和环境准备遵循 [`dev-start-test`](../../../../.agents/skills/dev-start-test/SKILL.md)。
+状态（2026-10-31）：资源、旁白和 cue 已默认开放。主仓与 CLI 已实现，动画前联合验收已补充 Chromium 实机、独立构建及 cue 长稳证据；本页 A01–A20 是原阶段验收矩阵，尚未逐项全数关闭。放映收敛（B4/C2）已把执行层改为窗口 AudioBus 与显式 Scene 媒体任务，翻页模式只剩 `manual`/`timer`/`scene_end`，cue 创作入口为 `useAudioCue.v2`；本矩阵中的实机项按当前实现由 [C3](../playback-redesign/work-packages/c3-acceptance-release.md) 重新执行，收敛前证据只代表旧媒体实现。真实 M4A/OGG、Firefox/WebKit、部分旁白生命周期与浏览器布局场景仍未覆盖；MCP 已移出当前交付范围。测试命令和环境准备遵循 [`dev-start-test`](../../../../.agents/skills/dev-start-test/SKILL.md)。
 
-[联合验收记录](../../../archive/developer-work-2026-10/pre-motion-joint-acceptance.md)已确认：CLI 上传/下载/替换 WAV，受保护读取 Range/HEAD/304 与拒绝路径，MP3 手动播放及离页停播，旁白与 cue 用户实听、自动播放受阻重试、双窗口观众唯一发声，静态 PDF/PPTX 禁播，以及独立 ZIP 中 30 分 55 秒的 1000 次 interaction cue、1000 次前进 cue、2000 次导航。后者是 cue 长稳；旁白只承诺已实测的播放、恢复和离页停声，不要求 30 分钟循环。后续播放收敛规划在 `feature/motion` 分支接续尚未覆盖的场景。
+[联合验收记录](../../developer-work-2026-10/pre-motion-joint-acceptance.md)已确认：CLI 上传/下载/替换 WAV，受保护读取 Range/HEAD/304 与拒绝路径，MP3 手动播放及离页停播，旁白与 cue 用户实听、自动播放受阻重试、双窗口观众唯一发声，静态 PDF/PPTX 禁播，以及独立 ZIP 中 30 分 55 秒的 1000 次 interaction cue、1000 次前进 cue、2000 次导航。后者是 cue 长稳；旁白只承诺已实测的播放、恢复和离页停声，不要求 30 分钟循环。后续播放收敛规划在 `feature/motion` 分支接续尚未覆盖的场景。
 
 ## 1. 自动化层级
 
