@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # 文件功能：构建 web-presentation 平台单镜像，镜像内同时包含 Backend 服务与 Editor 静态资源。
 
-FROM node:22-bookworm-slim AS editor-build
+FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS editor-build
 
 ENV PNPM_HOME="/pnpm"
 ENV PATH="${PNPM_HOME}:${PATH}"
