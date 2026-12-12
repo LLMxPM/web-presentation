@@ -21,6 +21,7 @@ from app.ai.page_mutation_executor import AiPageMutationExecutor
 from app.ai.page_mutation_recovery import recover_page_mutation_jobs
 from app.ai.page_mutation_wakeup import page_mutation_job_wakeup
 from app.ai.platform_runtime import PlatformAgentRuntimeStore
+from app.core.background_loop_guard import BackgroundLoopErrorGuard
 from app.core.config import get_settings
 from app.core.exceptions import AppException
 from app.core.time_utils import utc_now
@@ -132,6 +133,10 @@ async def _run_job_worker(
     # L1 循环内恢复：与截图/回填同口径，避免运行中租约过期滞留到进程重启。
     recovery_interval = max(1.0, min(float(getattr(settings, "durable_job_heartbeat_seconds", 30)), 30.0))
     last_recovery_at = 0.0
+    error_guard = BackgroundLoopErrorGuard(
+        loop_name="ai-page-mutation-queue",
+        base_interval=poll_interval,
+    )
     while True:
         if not get_settings().ai_enabled:
             await asyncio.sleep(2)
@@ -166,6 +171,11 @@ async def _run_job_worker(
                 if idle_reconcile_counter >= 4:
                     idle_reconcile_counter = 0
                     await _reconcile_cancelled_and_orphaned_jobs(session_factory)
+                error_guard.record_success(
+                    logger,
+                    event="ai.page_mutation.worker.recovered",
+                    message="AI 页面变更 Worker 循环已恢复。",
+                )
                 await page_mutation_job_wakeup.wait(observed_generation, poll_interval)
                 continue
             idle_reconcile_counter = 0
@@ -175,11 +185,22 @@ async def _run_job_worker(
                 database_id=claimed[0],
                 worker_id=worker_id,
             )
+            error_guard.record_success(
+                logger,
+                event="ai.page_mutation.worker.recovered",
+                message="AI 页面变更 Worker 循环已恢复。",
+            )
         except asyncio.CancelledError:
             raise
-        except Exception:  # noqa: BLE001
-            logger.exception("AI 页面变更 Worker 循环异常。", extra={"event": "ai.page_mutation.worker.failed"})
-            await asyncio.sleep(poll_interval)
+        except Exception as exc:  # noqa: BLE001
+            delay = error_guard.record_failure(
+                logger,
+                exc,
+                event="ai.page_mutation.worker.failed",
+                message="AI 页面变更 Worker 循环异常。",
+                database_url=get_settings().database_url,
+            )
+            await asyncio.sleep(delay)
 
 
 async def _execute_claimed_job(

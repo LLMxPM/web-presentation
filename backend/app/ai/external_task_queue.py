@@ -30,6 +30,7 @@ from app.ai.run_write_fence import (
     ExternalBatchContinuationWriteFence,
 )
 from app.ai.session_facade_pydantic import AgentSessionFacade
+from app.core.background_loop_guard import BackgroundLoopErrorGuard
 from app.core.config import get_settings
 from app.core.exceptions import AppException
 from app.core.time_utils import utc_now
@@ -65,6 +66,10 @@ async def run_ai_external_task_coordinator(
 
     worker_id = f"ai-external-continuation-{uuid4().hex[:12]}"
     poll_interval = max(0.05, float(get_settings().ai_external_task_poll_interval_seconds))
+    error_guard = BackgroundLoopErrorGuard(
+        loop_name="ai-external-task-coordinator",
+        base_interval=poll_interval,
+    )
     cleanup_counter = 0
     while True:
         if not get_settings().ai_enabled:
@@ -83,6 +88,11 @@ async def run_ai_external_task_coordinator(
             claimed = await _claim_ready_batch(session_factory, worker_id=worker_id)
             write_path_metrics.record_poll(empty=claimed is None)
             if claimed is None:
+                error_guard.record_success(
+                    logger,
+                    event="ai.external.coordinator.recovered",
+                    message="统一AI外部任务协调器已恢复。",
+                )
                 await asyncio.sleep(poll_interval)
                 continue
             await _continue_batch(
@@ -92,11 +102,22 @@ async def run_ai_external_task_coordinator(
                 worker_id=worker_id,
                 lease_generation=claimed[1],
             )
+            error_guard.record_success(
+                logger,
+                event="ai.external.coordinator.recovered",
+                message="统一AI外部任务协调器已恢复。",
+            )
         except asyncio.CancelledError:
             raise
-        except Exception:  # noqa: BLE001
-            logger.exception("统一AI外部任务协调器异常。", extra={"event": "ai.external.coordinator.failed"})
-            await asyncio.sleep(poll_interval)
+        except Exception as exc:  # noqa: BLE001
+            delay = error_guard.record_failure(
+                logger,
+                exc,
+                event="ai.external.coordinator.failed",
+                message="统一AI外部任务协调器异常。",
+                database_url=get_settings().database_url,
+            )
+            await asyncio.sleep(delay)
         finally:
             write_path_metrics.record_tick((time.perf_counter() - tick_started) * 1000.0)
             write_path_metrics.reset_loop_name(loop_token)

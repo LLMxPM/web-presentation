@@ -616,4 +616,69 @@ describe('runtime-build-queue-worker', () => {
     expect(body.success).toBe(false)
     expect(body.error_message).toContain('剩余总期限')
   })
+
+  it('连续领取失败时应按指数退避并节流日志，恢复后输出恢复摘要', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {})
+    let shouldFail = true
+    const fetchMock = vi.fn(async (url: string) => {
+      if (String(url).endsWith('/claim')) {
+        if (shouldFail) {
+          throw new Error('fetch failed')
+        }
+        return jsonResponse(emptyClaim())
+      }
+      return new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const runProjectBuild = vi.fn()
+    const stop = startRuntimeBuildQueueWorker({
+      backendApiBaseUrl: 'http://backend',
+      workerCredential: 'cred',
+      workerId: 'w1',
+      pollIntervalMs: 500,
+      maxErrorBackoffMs: 2_000,
+      errorLogRepeatIntervalMs: 3_000,
+      runtimeRoot: '/tmp/runtime',
+      scheduler,
+      runProjectBuild: runProjectBuild as unknown as RunProjectBuildFn,
+      createBuildBackendClient,
+    })
+
+    // t=0: 第 1 次失败 -> 记录首次 WARN，退避 500ms
+    await vi.advanceTimersByTimeAsync(10)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    // t=500: 第 2 次失败 -> 抑制 WARN，退避 1000ms
+    await vi.advanceTimersByTimeAsync(500)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+
+    // t=1500: 第 3 次失败 -> 抑制 WARN，退避 2000ms
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+
+    // t=3500: 第 4 次失败 -> 跨过 3000ms 窗口，输出第 2 条 WARN（含 suppressedFailures=2）
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+
+    const warnPayloads = warnSpy.mock.calls.map(([line]) => JSON.parse(String(line)))
+    const pollWarnings = warnPayloads.filter(item => item.event === 'runtime.build.worker.poll_failed')
+    expect(pollWarnings.length).toBe(2)
+    expect(pollWarnings[0].consecutiveFailures).toBe(1)
+    expect(pollWarnings[1].consecutiveFailures).toBe(4)
+    expect(pollWarnings[1].suppressedFailures).toBe(2)
+
+    // t=5500: 恢复成功 -> 输出 poll_recovered 并恢复为 500ms 轮询
+    shouldFail = false
+    await vi.advanceTimersByTimeAsync(2000)
+    await vi.advanceTimersByTimeAsync(500)
+    stop()
+
+    const infoPayloads = infoSpy.mock.calls.map(([line]) => JSON.parse(String(line)))
+    const recoveredEvents = infoPayloads.filter(item => item.event === 'runtime.build.worker.poll_recovered')
+    expect(recoveredEvents.length).toBe(1)
+    expect(recoveredEvents[0].previousFailures).toBe(4)
+    expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(6)
+  })
 })

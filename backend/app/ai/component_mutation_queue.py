@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.ai.component_mutation_executor import AiComponentMutationExecutor
 from app.ai.platform_tools import is_recoverable_tool_error_result
 from app.ai.validation_result_formatter import compact_mutation_result
+from app.core.background_loop_guard import BackgroundLoopErrorGuard
 from app.core.config import get_settings
 from app.core.time_utils import utc_now
 from app.models.ai_agent_runtime import AiAgentRun
@@ -87,6 +88,10 @@ async def _run_worker(session_factory: async_sessionmaker[AsyncSession], *, work
     # L1 循环内恢复：与页面变更/截图同口径，避免运行中租约过期滞留到进程重启。
     recovery_interval = max(1.0, min(float(settings.durable_job_heartbeat_seconds), 30.0))
     last_recovery_at = 0.0
+    error_guard = BackgroundLoopErrorGuard(
+        loop_name="ai-component-mutation-queue",
+        base_interval=poll_interval,
+    )
     while True:
         if not get_settings().ai_enabled:
             await asyncio.sleep(2)
@@ -119,14 +124,30 @@ async def _run_worker(session_factory: async_sessionmaker[AsyncSession], *, work
                     candidate_query=candidate,
                 )
             if not claimed:
+                error_guard.record_success(
+                    logger,
+                    event="ai.component.worker.recovered",
+                    message="组件外部任务Worker已恢复。",
+                )
                 await asyncio.sleep(poll_interval)
                 continue
             await _execute_claimed(session_factory, task_row_id=claimed[0], worker_id=worker_id)
+            error_guard.record_success(
+                logger,
+                event="ai.component.worker.recovered",
+                message="组件外部任务Worker已恢复。",
+            )
         except asyncio.CancelledError:
             raise
-        except Exception:  # noqa: BLE001
-            logger.exception("组件外部任务Worker异常。", extra={"event": "ai.component.worker.failed"})
-            await asyncio.sleep(poll_interval)
+        except Exception as exc:  # noqa: BLE001
+            delay = error_guard.record_failure(
+                logger,
+                exc,
+                event="ai.component.worker.failed",
+                message="组件外部任务Worker异常。",
+                database_url=get_settings().database_url,
+            )
+            await asyncio.sleep(delay)
 
 
 async def _execute_claimed(

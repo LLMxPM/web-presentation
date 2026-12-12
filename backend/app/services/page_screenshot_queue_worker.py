@@ -9,6 +9,7 @@ from time import monotonic
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.background_loop_guard import BackgroundLoopErrorGuard
 from app.core.config import get_settings
 from app.db.session import get_session_factory
 from app.services.page_screenshot_job_service import PageScreenshotJobService
@@ -78,6 +79,10 @@ async def run_page_screenshot_queue_loop(
     concurrency = max(1, settings.page_screenshot_queue_concurrency)
     recovery_interval = max(1.0, min(float(getattr(settings, "durable_job_heartbeat_seconds", 30)), 30.0))
     last_recovery_at = 0.0
+    error_guard = BackgroundLoopErrorGuard(
+        loop_name="page-screenshot-queue",
+        base_interval=poll_interval,
+    )
     logger.info(
         "页面截图队列后台任务已启动。",
         extra={"event": "page.screenshot.queue.started", "concurrency": concurrency},
@@ -91,6 +96,11 @@ async def run_page_screenshot_queue_loop(
                     last_recovery_at = monotonic()
                 claimed = await service.claim_pending_jobs(limit=concurrency)
             if not claimed:
+                error_guard.record_success(
+                    logger,
+                    event="page.screenshot.queue.recovered",
+                    message="页面截图队列循环已恢复。",
+                )
                 await asyncio.sleep(poll_interval)
                 continue
             job_tasks = [
@@ -115,11 +125,22 @@ async def run_page_screenshot_queue_loop(
                 finally:
                     # 即使某个任务执行失败，也必须把应用关闭信号继续向上传递。
                     raise
+            error_guard.record_success(
+                logger,
+                event="page.screenshot.queue.recovered",
+                message="页面截图队列循环已恢复。",
+            )
         except asyncio.CancelledError:
             raise
-        except Exception:  # noqa: BLE001
-            logger.exception("页面截图队列循环异常。", extra={"event": "page.screenshot.queue.failed"})
-            await asyncio.sleep(poll_interval)
+        except Exception as exc:  # noqa: BLE001
+            delay = error_guard.record_failure(
+                logger,
+                exc,
+                event="page.screenshot.queue.failed",
+                message="页面截图队列循环异常。",
+                database_url=get_settings().database_url,
+            )
+            await asyncio.sleep(delay)
 
 
 async def run_page_screenshot_job(

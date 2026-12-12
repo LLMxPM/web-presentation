@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from wp_renderer.api.routes import router, set_self_check, set_slot
 from wp_renderer.config import get_renderer_settings
 from wp_renderer.control.slot import SlotController
+from wp_renderer.logging_config import configure_renderer_logging
 from wp_renderer.startup_check import run_renderer_self_check
 
 logger = logging.getLogger(__name__)
@@ -48,6 +49,7 @@ def create_app() -> FastAPI:
     """创建 Renderer FastAPI 应用。"""
 
     settings = get_renderer_settings()
+    configure_renderer_logging(settings)
     app = FastAPI(title="web-presentation-renderer", lifespan=lifespan)
     app.include_router(router)
     logger.info("Renderer 协议版本：%s profile=%s", settings.protocol_version, settings.render_profile_digest)

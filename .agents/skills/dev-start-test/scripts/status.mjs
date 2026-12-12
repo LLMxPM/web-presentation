@@ -250,7 +250,7 @@ function printHumanReport(report) {
 
   const hints = []
   if (services.backend.status === 'down') {
-    hints.push('Backend: uv run --project backend uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 --reload --reload-dir backend')
+    hints.push('Backend: uv run --project backend uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 --reload --reload-dir backend/app')
   }
   if (services.editor.status === 'down') {
     hints.push('Editor: pnpm --filter editor dev')
@@ -259,7 +259,7 @@ function printHumanReport(report) {
     hints.push('Runtime: pnpm --filter web-runtime-vue dev')
   }
   if (services.renderer.status === 'down') {
-    hints.push('Renderer: uv run --project renderer uvicorn wp_renderer.main:app --host 127.0.0.1 --port 7400')
+    hints.push('Renderer: uv run --project renderer uvicorn wp_renderer.main:app --host 127.0.0.1 --port 7400 --no-access-log')
   }
   if (dependencies.postgres?.status === 'down' || dependencies.redis?.status === 'down') {
     hints.push('基础依赖: docker compose -f scripts/dev/compose.infra.yml up -d --wait')

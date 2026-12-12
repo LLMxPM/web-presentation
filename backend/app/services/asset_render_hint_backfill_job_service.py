@@ -13,6 +13,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.background_loop_guard import BackgroundLoopErrorGuard
 from app.core.config import get_settings
 from app.core.exceptions import AppException
 from app.core.time_utils import utc_now
@@ -558,6 +559,10 @@ async def run_asset_render_hint_backfill_queue_loop(
     recovery_interval = max(1.0, min(float(settings.durable_job_heartbeat_seconds), 30.0))
     last_recovery_at = 0.0
     worker_id = build_durable_worker_id()
+    error_guard = BackgroundLoopErrorGuard(
+        loop_name="asset-render-hint-backfill-queue",
+        base_interval=poll_interval,
+    )
     logger.info(
         "资源比例回填队列后台任务已启动。",
         extra={"event": "asset.render_hint.backfill.queue.started", "concurrency": concurrency, "worker_id": worker_id},
@@ -571,6 +576,11 @@ async def run_asset_render_hint_backfill_queue_loop(
                     last_recovery_at = monotonic()
                 claimed = await service.claim_pending_jobs(limit=concurrency, worker_id=worker_id)
             if not claimed:
+                error_guard.record_success(
+                    logger,
+                    event="asset.render_hint.backfill.queue.recovered",
+                    message="资源比例回填队列循环已恢复。",
+                )
                 await asyncio.sleep(poll_interval)
                 continue
             await asyncio.gather(
@@ -579,11 +589,22 @@ async def run_asset_render_hint_backfill_queue_loop(
                     for job in claimed
                 ]
             )
+            error_guard.record_success(
+                logger,
+                event="asset.render_hint.backfill.queue.recovered",
+                message="资源比例回填队列循环已恢复。",
+            )
         except asyncio.CancelledError:
             raise
-        except Exception:  # noqa: BLE001
-            logger.exception("资源比例回填队列循环异常。", extra={"event": "asset.render_hint.backfill.queue.failed"})
-            await asyncio.sleep(poll_interval)
+        except Exception as exc:  # noqa: BLE001
+            delay = error_guard.record_failure(
+                logger,
+                exc,
+                event="asset.render_hint.backfill.queue.failed",
+                message="资源比例回填队列循环异常。",
+                database_url=get_settings().database_url,
+            )
+            await asyncio.sleep(delay)
 
 
 async def run_asset_render_hint_backfill_job(

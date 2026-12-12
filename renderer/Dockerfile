@@ -59,4 +59,4 @@ RUN apt-get -o Acquire::Retries=3 update \
 EXPOSE 7400
 
 ENTRYPOINT ["/usr/bin/tini", "--"]
-CMD ["uvicorn", "wp_renderer.main:app", "--host", "0.0.0.0", "--port", "7400"]
+CMD ["uvicorn", "wp_renderer.main:app", "--host", "0.0.0.0", "--port", "7400", "--no-access-log"]

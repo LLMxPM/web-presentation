@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.background_loop_guard import BackgroundLoopErrorGuard
 from app.core.config import get_settings
 from app.core.exceptions import AppException
 from app.core.time_utils import utc_now
@@ -315,6 +316,10 @@ async def run_asset_binding_expiry_loop(session_factory: Callable[..., AsyncSess
     """
 
     interval = max(30.0, float(get_settings().runtime_artifact_sweep_interval_seconds))
+    error_guard = BackgroundLoopErrorGuard(
+        loop_name="asset-binding-expiry",
+        base_interval=5.0,
+    )
     logger.info("资源绑定过期对账循环启动")
     while True:
         try:
@@ -327,9 +332,21 @@ async def run_asset_binding_expiry_loop(session_factory: Callable[..., AsyncSess
                     "资源绑定过期对账完成。",
                     extra={"event": "asset.binding.expired.released", "released": released},
                 )
+            error_guard.record_success(
+                logger,
+                event="asset.binding.expiry.recovered",
+                message="资源绑定过期对账循环已恢复。",
+            )
         except asyncio.CancelledError:
             logger.info("资源绑定过期对账循环已取消")
             break
         except Exception as exc:
-            logger.warning("资源绑定过期对账循环异常: %s", exc, exc_info=True)
-            await asyncio.sleep(5.0)
+            delay = error_guard.record_failure(
+                logger,
+                exc,
+                event="asset.binding.expiry.failed",
+                message="资源绑定过期对账循环异常",
+                database_url=get_settings().database_url,
+                level=logging.WARNING,
+            )
+            await asyncio.sleep(delay)

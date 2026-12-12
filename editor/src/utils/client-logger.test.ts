@@ -3,7 +3,7 @@
  */
 import { describe, expect, it, vi, afterEach } from 'vitest'
 
-import { buildClientErrorPayload, reportClientError } from './client-logger'
+import { buildClientErrorPayload, logClientWarning, reportClientError } from './client-logger'
 
 describe('client-logger', () => {
   afterEach(() => {
@@ -52,5 +52,39 @@ describe('client-logger', () => {
         credentials: 'include',
       }),
     )
+  })
+
+  it('should summarize AxiosError without dumping bulky config or headers to console', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const axiosLikeError = {
+      isAxiosError: true,
+      name: 'AxiosError',
+      message: 'Request failed with status code 502',
+      code: 'ERR_BAD_RESPONSE',
+      response: { status: 502, data: { detail: 'bad gateway' } },
+      config: {
+        method: 'get',
+        url: '/api/demo?token=secret-query-value',
+        transitional: { silentJSONParsing: true },
+        headers: { Authorization: 'Bearer secret-bearer-token-123456' },
+      },
+    }
+
+    logClientWarning('读取业务时区失败，使用前端默认时区。', axiosLikeError)
+
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+    const summary = warnSpy.mock.calls[0][1] as Record<string, unknown>
+    const serialized = JSON.stringify(summary)
+    expect(summary).toEqual({
+      name: 'AxiosError',
+      message: 'Request failed with status code 502',
+      code: 'ERR_BAD_RESPONSE',
+      status: 502,
+      method: 'GET',
+      url: '/api/demo?token=[redacted]',
+    })
+    expect(serialized).not.toContain('transitional')
+    expect(serialized).not.toContain('secret-bearer-token-123456')
+    expect(serialized).not.toContain('secret-query-value')
   })
 })
