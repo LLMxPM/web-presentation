@@ -146,24 +146,31 @@ function handleNavigate(path: string): void {
   min-width: 0;
   flex-direction: column;
   overflow: hidden;
-  border: 2px solid transparent;
-  border-radius: 0.75rem;
-  background: white;
+  border: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
+  border-radius: var(--shell-radius-md, 10px);
+  background: var(--shell-surface, #161b26);
   text-align: left;
-  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.32);
   cursor: pointer;
   height: max-content;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.presenter-console__tile:hover {
+  border-color: var(--shell-border-strong, rgba(255, 255, 255, 0.16));
+  background: var(--shell-surface-elevated, #1c2333);
 }
 
 .presenter-console__tile--active {
-  border-color: #4f46e5;
-  box-shadow: 0 14px 28px rgba(79, 70, 229, 0.2);
+  border-color: var(--shell-accent, #6366f1);
+  box-shadow: 0 0 0 1px var(--shell-accent, #6366f1), 0 14px 28px rgba(99, 102, 241, 0.25);
 }
 
 .presenter-console__tile-preview {
   aspect-ratio: 16 / 9;
   overflow: hidden;
-  background: #f8fafc;
+  background: var(--shell-bg-stage, #11141b);
+  border-bottom: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
 }
 
 .presenter-console__tile-caption {
@@ -172,14 +179,31 @@ function handleNavigate(path: string): void {
   gap: 0.5rem;
   min-width: 0;
   padding: 0.625rem 0.75rem;
-  color: #334155;
+  color: var(--shell-text-secondary, #cbd5e1);
   font-size: 0.75rem;
   line-height: 1.25;
 }
 
 .presenter-console__tile-caption span {
   flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.375rem;
+  border-radius: 0.375rem;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--shell-text-muted, #94a3b8);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   line-height: 1;
+}
+
+.presenter-console__tile--active .presenter-console__tile-caption span {
+  background: var(--shell-accent, #6366f1);
+  color: #ffffff;
 }
 
 .presenter-console__tile-caption strong {
@@ -187,6 +211,8 @@ function handleNavigate(path: string): void {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-weight: 600;
+  color: var(--shell-text-primary, #f1f5f9);
   line-height: 1.25;
 }
 </style>

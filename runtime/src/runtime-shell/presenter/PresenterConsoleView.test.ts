@@ -7,6 +7,7 @@
 import { createApp, nextTick } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { runtimePreferenceKey } from '@/core/utils/runtime-preferences'
 import PresenterConsoleView from './PresenterConsoleView.vue'
 
 const presenterFixture = vi.hoisted(() => ({
@@ -113,6 +114,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  localStorage.clear()
   document.body.innerHTML = ''
 })
 
@@ -180,6 +182,29 @@ describe('PresenterConsoleView', () => {
     expect(host.querySelector('[data-testid="presenter-playback-state"]')?.textContent?.trim())
       .toBe('等待观众窗口全屏')
     expect(host.querySelector('[data-testid="presenter-playback-primary"]')).toBeNull()
+
+    app.unmount()
+  })
+
+  it('应支持调整演讲者备注字号并持久化偏好', async () => {
+    const { app, host } = mountPresenterConsoleView()
+    await nextTick()
+
+    const notesEl = host.querySelector<HTMLElement>('[data-testid="presenter-notes-content"]')
+    const increaseBtn = host.querySelector<HTMLButtonElement>('[data-testid="presenter-notes-font-increase"]')
+    const decreaseBtn = host.querySelector<HTMLButtonElement>('[data-testid="presenter-notes-font-decrease"]')
+    expect(notesEl?.style.fontSize).toBe('18px')
+
+    increaseBtn?.click()
+    await nextTick()
+    expect(notesEl?.style.fontSize).toBe('20px')
+    expect(localStorage.getItem(runtimePreferenceKey('presenter.notesFontSize'))).toBe('20')
+
+    decreaseBtn?.click()
+    decreaseBtn?.click()
+    await nextTick()
+    expect(notesEl?.style.fontSize).toBe('16px')
+    expect(localStorage.getItem(runtimePreferenceKey('presenter.notesFontSize'))).toBe('16')
 
     app.unmount()
   })

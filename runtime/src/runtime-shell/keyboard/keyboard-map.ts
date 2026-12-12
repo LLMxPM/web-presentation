@@ -19,6 +19,7 @@ export type KeyboardAction =
   | 'enter-slideshow'
   | 'open-presenter'
   | 'close-card-mode'
+  | 'toggle-shortcuts'
 
 export interface KeyboardBinding {
   /** 规范化后的键名；空格统一为 space，字母为小写。 */
@@ -65,6 +66,7 @@ export const KEYBOARD_BINDINGS: readonly KeyboardBinding[] = [
   { keys: ['o'], action: 'open-card-mode', contexts: ['preview'] },
   { keys: ['f'], action: 'enter-slideshow', contexts: ['preview'] },
   { keys: ['p'], action: 'open-presenter', contexts: ['preview', 'slideshow'], shift: true },
+  { keys: ['?'], action: 'toggle-shortcuts', contexts: ['preview', 'slideshow'] },
   { keys: ['escape'], action: 'close-card-mode', contexts: ['cards'] },
 ]
 

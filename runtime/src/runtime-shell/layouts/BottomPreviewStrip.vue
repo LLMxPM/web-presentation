@@ -1,43 +1,61 @@
 <!--
-  文件用途：提供独立的底部缩略图导航条，支持整条底栏收起、分组侧边标题和分组折叠。
+  文件用途：提供紧凑的暗色底部缩略图导航条，支持整条底栏收起、横向分组标签和分组折叠。
 -->
 
 <template>
-  <div class="h-full flex flex-col gap-2 min-h-0 relative" :class="{ 'justify-center items-center': collapsed }">
-    <div class="relative h-9 w-full flex items-center justify-center shrink-0 px-14">
+  <div class="bottom-strip" :class="{ 'bottom-strip--collapsed': collapsed }">
+    <div class="bottom-strip__bar" :class="{ 'bottom-strip__bar--collapsed': collapsed }">
       <span
-v-if="!collapsed && appTitle" class="absolute left-2 flex max-w-[calc(50%_-_3.5rem)] items-center gap-1.5 overflow-hidden text-xl font-bold text-slate-700"
-        :title="appTitle">
-        <AppBrandIcon v-if="appIcon" :name="appIcon" :alt="appTitle" :size="28" class="shrink-0" />
+        v-if="!collapsed && appTitle"
+        class="bottom-strip__brand"
+        :title="appTitle"
+      >
+        <AppBrandIcon v-if="appIcon" :name="appIcon" :alt="appTitle" :size="18" class="shrink-0" />
         <span class="min-w-0 truncate">{{ appTitle }}</span>
       </span>
+
       <button
-type="button"
-        class="self-center w-12 h-6 flex items-center justify-center border border-slate-200 rounded-full bg-slate-50 cursor-pointer shadow-sm transition-all duration-200 hover:bg-slate-100 hover:scale-105 hover:shadow-md z-10"
-        :title="collapsed ? '展开底栏' : '收起底栏'" @click="toggleStripCollapsed">
+        type="button"
+        class="bottom-strip__collapse-btn"
+        :title="collapsed ? '展开底栏' : '收起底栏'"
+        :aria-label="collapsed ? '展开底栏' : '收起底栏'"
+        @click="toggleStripCollapsed"
+      >
         <ChevronDown
-:size="16" class="text-slate-500 transition-transform duration-300"
-          :class="{ 'rotate-180': !collapsed }" />
+          :size="15"
+          class="transition-transform duration-200"
+          :class="{ 'rotate-180': !collapsed }"
+        />
+        <span v-if="collapsed" class="text-[11px] font-medium">缩略图</span>
       </button>
 
       <!-- 缩略图栏视图操作：切到侧边缩略图、打开卡片模式 -->
       <div
-v-if="!collapsed && (modeToggleAvailable || cardModeAvailable)"
-        class="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
+        v-if="!collapsed && (modeToggleAvailable || cardModeAvailable)"
+        class="bottom-strip__actions"
+      >
         <button
-v-if="modeToggleAvailable" type="button"
-          class="flex h-9 items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-white/90 px-2 text-xs font-medium text-slate-600 shadow-sm transition-colors hover:bg-slate-100 hover:text-slate-800 sm:px-3"
-          title="切换到侧边缩略图" aria-label="切换到侧边缩略图" data-testid="bottom-preview-switch-mode"
-          @click.stop="requestMenuModeToggle">
-          <PanelLeft :size="16" />
+          v-if="modeToggleAvailable"
+          type="button"
+          class="bottom-strip__action-btn"
+          title="切换到侧边缩略图"
+          aria-label="切换到侧边缩略图"
+          data-testid="bottom-preview-switch-mode"
+          @click.stop="requestMenuModeToggle"
+        >
+          <PanelLeft :size="14" />
           <span class="hidden sm:inline">侧边缩略图</span>
         </button>
         <button
-v-if="cardModeAvailable" type="button"
-          class="flex h-9 items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-white/90 px-2 text-xs font-medium text-slate-600 shadow-sm transition-colors hover:bg-slate-100 hover:text-slate-800 sm:px-3"
-          title="卡片模式" aria-label="卡片模式" data-testid="bottom-preview-card-mode"
-          @click.stop="requestCardMode">
-          <LayoutGrid :size="16" />
+          v-if="cardModeAvailable"
+          type="button"
+          class="bottom-strip__action-btn"
+          title="卡片模式"
+          aria-label="卡片模式"
+          data-testid="bottom-preview-card-mode"
+          @click.stop="requestCardMode"
+        >
+          <LayoutGrid :size="14" />
           <span class="hidden sm:inline">卡片模式</span>
         </button>
       </div>
@@ -46,40 +64,53 @@ v-if="cardModeAvailable" type="button"
     <div v-if="!collapsed" class="flex-1 min-h-0 relative flex items-center w-full">
       <transition name="fade">
         <button
-v-if="canScrollLeft"
+          v-if="canScrollLeft"
           type="button"
-          class="absolute left-0 top-1/2 -translate-y-1/2 z-30 bg-white/90 hover:bg-white backdrop-blur shadow-md rounded-full w-8 h-8 flex items-center justify-center -translate-x-3 transition-opacity"
+          class="bottom-strip__scroll-btn left-0 -translate-x-2 z-30"
           aria-label="向左滚动缩略图"
-          @click.stop.prevent="scrollBy(-300)">
-          <ChevronLeft :size="18" class="text-slate-600" />
+          @click.stop.prevent="scrollBy(-300)"
+        >
+          <ChevronLeft :size="16" />
         </button>
       </transition>
 
       <div
-ref="scrollContainer"
-        class="flex-1 h-full flex items-stretch gap-2.5 overflow-x-auto overflow-y-hidden scrollbar-none p-2"
+        ref="scrollContainer"
+        class="flex-1 h-full flex items-stretch gap-2.5 overflow-x-auto overflow-y-hidden scrollbar-none px-2 py-1"
         :class="hasHorizontalOverflow ? 'justify-start' : 'justify-center'"
-        @scroll="handleScroll">
+        @scroll="handleScroll"
+      >
         <template v-for="section in previewSections" :key="section.id">
           <section
-v-if="section.kind === 'group'"
-            class="flex-none flex items-stretch gap-2 p-1.5 rounded-2xl transition-all duration-300"
-            :class="[section.items.some(isActiveRoute) ? 'bg-blue-300/70' : 'bg-slate-200', isGroupCollapsed(section.id) ? '' : '']">
-            <div
-              class="w-6 py-2 h-full flex flex-col items-center justify-start rounded-xl cursor-pointer transition-colors overflow-hidden"
-              :class="section.items.some(isActiveRoute) ? 'bg-blue-200/60 hover:bg-blue-300/70 text-blue-900' : 'bg-slate-200/80 hover:bg-slate-300 text-slate-800'"
+            v-if="section.kind === 'group'"
+            class="bottom-strip__group"
+            :class="{
+              'bottom-strip__group--active': section.items.some(isActiveRoute),
+              'bottom-strip__group--collapsed': isGroupCollapsed(section.id),
+            }"
+          >
+            <button
+              type="button"
+              class="bottom-strip__group-header"
               :title="isGroupCollapsed(section.id) ? `展开分组 ${section.title}` : `折叠分组 ${section.title}`"
-              @click="toggleGroupCollapse(section.id)">
-              <span class="text-xs font-bold tracking-wider vertical-text break-all">{{ section.title }}</span>
-            </div>
+              @click="toggleGroupCollapse(section.id)"
+            >
+              <span class="truncate">{{ section.title }}</span>
+              <ChevronRight
+                :size="12"
+                class="shrink-0 transition-transform duration-200"
+                :class="isGroupCollapsed(section.id) ? '' : 'rotate-90'"
+              />
+            </button>
 
-            <div v-if="!isGroupCollapsed(section.id)" class="flex items-stretch gap-2">
+            <div v-if="!isGroupCollapsed(section.id)" class="flex-1 min-h-0 flex items-stretch gap-2">
               <PreviewThumbnail
                 v-for="item in section.items"
                 :key="item.path"
                 :item="item"
                 :active="isActiveRoute(item)"
                 :page-config="resolvedPageConfig"
+                :page-number="resolvePageNumber(item)"
                 fill-height
                 class="flex-none h-full"
               />
@@ -91,6 +122,7 @@ v-if="section.kind === 'group'"
             :item="section.item"
             :active="isActiveRoute(section.item)"
             :page-config="resolvedPageConfig"
+            :page-number="resolvePageNumber(section.item)"
             fill-height
             class="flex-none h-full"
           />
@@ -99,12 +131,13 @@ v-if="section.kind === 'group'"
 
       <transition name="fade">
         <button
-v-if="canScrollRight"
+          v-if="canScrollRight"
           type="button"
-          class="absolute right-0 top-1/2 -translate-y-1/2 z-30 bg-white/90 hover:bg-white backdrop-blur shadow-md rounded-full w-8 h-8 flex items-center justify-center translate-x-3 transition-opacity"
+          class="bottom-strip__scroll-btn right-0 translate-x-2 z-30"
           aria-label="向右滚动缩略图"
-          @click.stop.prevent="scrollBy(300)">
-          <ChevronRight :size="18" class="text-slate-600" />
+          @click.stop.prevent="scrollBy(300)"
+        >
+          <ChevronRight :size="16" />
         </button>
       </transition>
     </div>
@@ -138,9 +171,6 @@ interface ItemSection {
 
 type PreviewSection = GroupSection | ItemSection
 
-/**
- * 组件属性。
- */
 interface Props {
   navigationItems: MenuItem[]
   pageConfig?: {
@@ -288,22 +318,38 @@ const previewSections = computed<PreviewSection[]>(() => {
   })
 })
 
-/**
- * 底栏中展示的应用标题。
- * @returns 去除空白后的标题，缺失时不占位
- */
+/** 按展开顺序计算所有页面页码。 */
+const leafPageNumberMap = computed(() => {
+  const map = new Map<string, number>()
+  let counter = 1
+  for (const item of props.navigationItems) {
+    if (item.children && item.children.length > 0) {
+      for (const child of item.children) {
+        const metaNumber = typeof child.meta?.pageNumber === 'number' ? child.meta.pageNumber : counter
+        map.set(child.path, metaNumber)
+        counter += 1
+      }
+    } else {
+      const metaNumber = typeof item.meta?.pageNumber === 'number' ? item.meta.pageNumber : counter
+      map.set(item.path, metaNumber)
+      counter += 1
+    }
+  }
+  return map
+})
+
+/** 解析页面页码。 */
+const resolvePageNumber = (item: MenuItem): number | undefined => {
+  return leafPageNumberMap.value.get(item.path)
+}
+
+/** 底栏中展示的应用标题。 */
 const appTitle = computed(() => props.appConfig?.title?.trim() || '')
 
-/**
- * 底栏标题旁展示的项目图标名称。
- * @returns 去除空白后的图标名，缺失时不渲染图标
- */
+/** 底栏标题旁展示的项目图标名称。 */
 const appIcon = computed(() => props.appConfig?.icon?.trim() || '')
 
-/**
- * 当前缩略图使用的画布尺寸。
- * @returns 合法的宽高配置；缺失时回退到默认页面尺寸
- */
+/** 当前缩略图使用的画布尺寸。 */
 const resolvedPageConfig = computed(() => {
   const width = Number(props.pageConfig?.width)
   const height = Number(props.pageConfig?.height)
@@ -314,40 +360,27 @@ const resolvedPageConfig = computed(() => {
   }
 })
 
-/**
- * 判断指定分组是否已折叠。
- * @param groupId 分组标识
- * @returns 是否处于折叠态
- */
+/** 判断指定分组是否已折叠。 */
 const isGroupCollapsed = (groupId: string): boolean => {
   return collapsedGroupIds.value.has(groupId)
 }
 
-/**
- * 切换整条底栏的展开状态。
- */
+/** 切换整条底栏的展开状态。 */
 const toggleStripCollapsed = (): void => {
   emit('collapsed-change', !props.collapsed)
 }
 
-/**
- * 请求切换到侧边缩略图模式。
- */
+/** 请求切换到侧边缩略图模式。 */
 const requestMenuModeToggle = (): void => {
   emit('toggle-menu-mode')
 }
 
-/**
- * 请求打开卡片模式。
- */
+/** 请求打开卡片模式。 */
 const requestCardMode = (): void => {
   emit('open-card-mode')
 }
 
-/**
- * 切换分组折叠状态。
- * @param groupId 分组标识
- */
+/** 切换分组折叠状态。 */
 const toggleGroupCollapse = (groupId: string): void => {
   if (collapsedGroupIds.value.has(groupId)) {
     collapsedGroupIds.value.delete(groupId)
@@ -357,18 +390,178 @@ const toggleGroupCollapse = (groupId: string): void => {
   syncScrollState('auto')
 }
 
-/**
- * 判断目标项是否与当前路由匹配。
- * @param item 菜单项
- * @returns 是否处于激活态
- */
+/** 判断目标项是否与当前路由匹配。 */
 const isActiveRoute = (item: MenuItem): boolean => {
   return isRouteActive(item.path, route.path)
 }
-
 </script>
 
 <style scoped>
+.bottom-strip {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  position: relative;
+}
+
+.bottom-strip--collapsed {
+  justify-content: center;
+  align-items: center;
+}
+
+.bottom-strip__bar {
+  position: relative;
+  height: 28px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 0 12px;
+}
+
+.bottom-strip__bar--collapsed {
+  padding: 0;
+}
+
+.bottom-strip__brand {
+  position: absolute;
+  left: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(50% - 4.5rem);
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--shell-text-secondary, #cbd5e1);
+}
+
+.bottom-strip__collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 44px;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
+  border-radius: var(--shell-radius-pill, 9999px);
+  background: var(--shell-surface-elevated, #1c2333);
+  color: var(--shell-text-muted, #94a3b8);
+  cursor: pointer;
+  z-index: 10;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.bottom-strip__collapse-btn:hover {
+  background: var(--shell-surface-hover, rgba(255, 255, 255, 0.08));
+  border-color: var(--shell-border-strong, rgba(255, 255, 255, 0.16));
+  color: var(--shell-text-primary, #f1f5f9);
+}
+
+.bottom-strip__actions {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bottom-strip__action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
+  border-radius: var(--shell-radius-pill, 9999px);
+  background: var(--shell-surface-elevated, #1c2333);
+  color: var(--shell-text-secondary, #cbd5e1);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.bottom-strip__action-btn:hover {
+  background: var(--shell-surface-hover, rgba(255, 255, 255, 0.08));
+  border-color: var(--shell-border-strong, rgba(255, 255, 255, 0.16));
+  color: var(--shell-text-primary, #f1f5f9);
+}
+
+.bottom-strip__scroll-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--shell-radius-pill, 9999px);
+  border: 1px solid var(--shell-border-strong, rgba(255, 255, 255, 0.16));
+  background: var(--shell-surface-glass-strong, rgba(16, 20, 29, 0.92));
+  color: var(--shell-text-primary, #f1f5f9);
+  box-shadow: var(--shell-shadow-float, 0 14px 36px rgba(0, 0, 0, 0.45));
+  backdrop-filter: blur(10px);
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.bottom-strip__scroll-btn:hover {
+  background: var(--shell-surface-elevated, #1c2333);
+}
+
+.bottom-strip__group {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 6px 6px;
+  border-radius: var(--shell-radius-md, 10px);
+  border: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.bottom-strip__group--active {
+  border-color: var(--shell-accent-border, rgba(129, 140, 248, 0.5));
+  background: rgba(99, 102, 241, 0.08);
+}
+
+.bottom-strip__group--collapsed {
+  justify-content: center;
+}
+
+.bottom-strip__group-header {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 160px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--shell-text-muted, #94a3b8);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.bottom-strip__group--active .bottom-strip__group-header {
+  color: var(--shell-accent-text, #a5b4fc);
+}
+
+.bottom-strip__group-header:hover {
+  color: var(--shell-text-primary, #f1f5f9);
+}
+
 /* 隐藏原生滚动条 */
 .scrollbar-none::-webkit-scrollbar {
   display: none;
@@ -379,16 +572,10 @@ const isActiveRoute = (item: MenuItem): boolean => {
   scrollbar-width: none;
 }
 
-/* 垂直排版文字 */
-.vertical-text {
-  writing-mode: vertical-rl;
-  text-orientation: mixed;
-}
-
 /* 渐隐动画 */
 .fade-enter-active,
 .fade-leave-active {
-  transition: opacity 0.3s ease;
+  transition: opacity 0.2s ease;
 }
 
 .fade-enter-from,

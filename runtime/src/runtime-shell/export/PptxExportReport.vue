@@ -5,12 +5,12 @@
 <template>
   <div
     v-if="report"
-    class="mt-4 rounded-lg border border-slate-200 bg-white text-left text-xs leading-6 text-slate-600">
-    <div class="border-b border-slate-100 px-4 py-3">
-      <p class="text-sm font-semibold text-slate-900">
+    class="mt-4 rounded-xl border border-[var(--shell-border)] bg-[var(--shell-surface-elevated)] text-left text-xs leading-6 text-[var(--shell-text-secondary)]">
+    <div class="border-b border-[var(--shell-border)] px-4 py-3">
+      <p class="text-sm font-semibold text-[var(--shell-text-primary)]">
         PPTX 导出报告
       </p>
-      <p class="mt-1 text-xs text-slate-500">
+      <p class="mt-0.5 text-xs text-[var(--shell-text-muted)]">
         可编辑对象与降级对象统计
       </p>
     </div>
@@ -18,24 +18,24 @@
       <div
         v-for="item in summaryItems"
         :key="item.label"
-        class="rounded-md bg-slate-50 px-3 py-2">
-        <p class="text-[11px] text-slate-500">
+        class="rounded-lg border border-[var(--shell-border)] bg-[var(--shell-bg-console)] px-3 py-2">
+        <p class="text-[11px] text-[var(--shell-text-muted)]">
           {{ item.label }}
         </p>
-        <p class="mt-1 text-base font-semibold text-slate-900">
+        <p class="mt-0.5 text-base font-semibold text-[var(--shell-text-primary)]">
           {{ item.value }}
         </p>
       </div>
     </div>
-    <div v-if="detailItems.length" class="border-t border-slate-100 px-4 py-3">
-      <p class="mb-2 text-xs font-semibold text-slate-800">
+    <div v-if="detailItems.length" class="border-t border-[var(--shell-border)] px-4 py-3">
+      <p class="mb-2 text-xs font-semibold text-[var(--shell-text-primary)]">
         降级 / 跳过明细
       </p>
       <div class="max-h-40 space-y-2 overflow-y-auto pr-1">
         <p
           v-for="(item, index) in detailItems"
           :key="`${item.pageRoute}-${index}-${item.label}`"
-          class="rounded-md bg-amber-50 px-3 py-2 text-amber-800">
+          class="rounded-md border border-[var(--shell-warning-border)] bg-[var(--shell-warning-soft)] px-3 py-2 text-[var(--shell-warning)]">
           <span class="block w-full truncate" :title="buildDetailText(item)">
             {{ buildDetailText(item) }}
           </span>

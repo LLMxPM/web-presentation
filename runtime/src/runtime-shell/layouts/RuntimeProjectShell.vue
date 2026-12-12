@@ -23,5 +23,20 @@ const channel = computed(() => String(router.currentRoute.value.query.channel ||
 </script>
 
 <style scoped>
-.runtime-navigation-error { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 10000; padding: 12px 20px; background: #fff; color: #b91c1c; border: 1px solid #fecaca; border-radius: 8px; }
+.runtime-navigation-error {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--shell-z-toast, 500);
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 10px 16px;
+  background: var(--shell-surface-glass-strong, rgba(16, 20, 29, 0.92));
+  color: var(--shell-danger, #f87171);
+  border: 1px solid var(--shell-danger-border, rgba(248, 113, 113, 0.42));
+  border-radius: var(--shell-radius-md, 10px);
+  box-shadow: var(--shell-shadow-float, 0 14px 36px rgba(0, 0, 0, 0.45));
+  backdrop-filter: blur(14px);
+  font-size: 13px;
+}
 </style>

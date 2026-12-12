@@ -76,9 +76,32 @@
       </button>
     </section>
 
-    <div v-if="isInFullscreen" class="presenter-display-screen__local-controls">
-      <button type="button" data-testid="presenter-display-play" @click="localPlay">播放 / 重试</button>
-      <button type="button" @click="toggleMute">{{ audioMuted ? '取消静音' : '静音' }}</button>
+    <div
+      v-if="isInFullscreen"
+      ref="localControlsEl"
+      class="presenter-display-screen__local-controls"
+      :class="{ 'presenter-display-screen__local-controls--hidden': !localControlsShown }"
+      @focusin="handleLocalFocusIn"
+      @focusout="handleLocalFocusOut"
+    >
+      <button
+        type="button"
+        class="presenter-display-screen__local-btn"
+        data-testid="presenter-display-play"
+        @click="localPlay"
+      >
+        <Play :size="13" />
+        <span>播放 / 重试</span>
+      </button>
+      <button
+        type="button"
+        class="presenter-display-screen__local-btn"
+        @click="toggleMute"
+      >
+        <VolumeX v-if="audioMuted" :size="13" />
+        <Volume2 v-else :size="13" />
+        <span>{{ audioMuted ? '取消静音' : '静音' }}</span>
+      </button>
     </div>
     <p v-if="playbackErrorMessage" class="presenter-display-screen__playback-warning" role="alert">
       {{ playbackErrorMessage }}
@@ -93,6 +116,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { Play, Volume2, VolumeX } from '@lucide/vue'
 import { executionAttributes, provideRuntimeExecutionScope } from '@/core/execution/execution-scope'
 
 import type { TransitionStartedEvent } from '@/core/types/page-transition'
@@ -207,6 +231,36 @@ function localPlay(): void {
 /** 静音是本窗口音频选择，解除静音时立即在同一手势中尝试受阻媒体。 */
 function toggleMute(): void { runtimeAudioBus.muted.value = !runtimeAudioBus.muted.value; void runtimeAudioBus.retryBlocked() }
 const audioMuted = runtimeAudioBus.muted
+
+const localControlsEl = ref<HTMLElement | null>(null)
+const localControlsHovered = ref(false)
+const localControlsFocused = ref(false)
+const localControlsPinned = computed(() => {
+  const state = playbackSnapshot.value?.state
+  return state === 'blocked' || state === 'failed' || runtimeAudioBus.state.value.blocked > 0
+})
+const localControlsShown = computed(() =>
+  localControlsHovered.value || localControlsFocused.value || localControlsPinned.value)
+
+/** 指针移动到观众窗口右下角时唤出本地应急控件。 */
+function handleLocalPointerMove(event: PointerEvent): void {
+  const inCorner = window.innerWidth - event.clientX <= 260 && window.innerHeight - event.clientY <= 120
+  localControlsHovered.value = inCorner
+}
+
+function handleLocalFocusIn(): void {
+  localControlsFocused.value = true
+}
+
+function handleLocalFocusOut(event: FocusEvent): void {
+  const next = event.relatedTarget as Node | null
+  if (next && localControlsEl.value?.contains(next)) return
+  localControlsFocused.value = false
+}
+
+function hideLocalControls(): void {
+  localControlsHovered.value = false
+}
 
 /**
  * 请求观众窗口授权检测屏幕，并把可选屏幕展示给用户。
@@ -385,12 +439,18 @@ onMounted(() => {
   postPlaybackState()
   document.addEventListener('fullscreenchange', updateFullscreenState)
   window.addEventListener('beforeunload', handleBeforeUnload)
+  window.addEventListener('pointermove', handleLocalPointerMove, { passive: true })
+  document.documentElement.addEventListener('pointerleave', hideLocalControls)
+  window.addEventListener('blur', hideLocalControls)
 })
 
 onUnmounted(() => {
   postDisplayVisibility('closed', false)
   document.removeEventListener('fullscreenchange', updateFullscreenState)
   window.removeEventListener('beforeunload', handleBeforeUnload)
+  window.removeEventListener('pointermove', handleLocalPointerMove)
+  document.documentElement.removeEventListener('pointerleave', hideLocalControls)
+  window.removeEventListener('blur', hideLocalControls)
 })
 
 /**
@@ -402,14 +462,56 @@ function handleBeforeUnload(): void {
 </script>
 
 <style scoped>
-.presenter-display-screen__local-controls { position: fixed; right: 16px; bottom: 16px; z-index: 3; display: flex; gap: 12px; color: white; }
+.presenter-display-screen__local-controls {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: var(--shell-z-playback, 200);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  border-radius: var(--shell-radius-pill, 9999px);
+  border: 1px solid var(--shell-border-strong, rgba(255, 255, 255, 0.16));
+  background: var(--shell-surface-glass, rgba(16, 20, 29, 0.82));
+  box-shadow: var(--shell-shadow-float, 0 14px 36px rgba(0, 0, 0, 0.45));
+  backdrop-filter: blur(14px);
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.presenter-display-screen__local-controls--hidden {
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+}
+
+.presenter-display-screen__local-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: var(--shell-control-sm, 28px);
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--shell-radius-pill, 9999px);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--shell-text-primary, #f1f5f9);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.presenter-display-screen__local-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
 .presenter-display-screen {
   position: fixed;
   inset: 0;
-  z-index: 10000;
+  z-index: var(--shell-z-overlay, 300);
   width: 100vw;
   height: 100vh;
-  background: #050709;
+  background: var(--shell-bg-fullscreen, #050709);
   overflow: hidden;
 }
 
@@ -433,7 +535,7 @@ function handleBeforeUnload(): void {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: rgba(255, 255, 255, 0.75);
+  color: var(--shell-text-muted, #94a3b8);
   font-size: 14px;
 }
 
@@ -441,19 +543,19 @@ function handleBeforeUnload(): void {
   position: fixed;
   top: 50%;
   left: 50%;
-  z-index: 10001;
+  z-index: var(--shell-z-dialog, 400);
   display: flex;
   flex-direction: column;
-  gap: 1rem;
-  border: 1px solid rgba(255, 255, 255, 0.55);
-  border-radius: 8px;
-  width: min(560px, calc(100vw - 3rem));
-  padding: 1rem;
+  gap: 0.875rem;
+  border: 1px solid var(--shell-border-strong, rgba(255, 255, 255, 0.16));
+  border-radius: var(--shell-radius-lg, 14px);
+  width: min(520px, calc(100vw - 3rem));
+  padding: 1.25rem;
   transform: translate(-50%, -50%);
-  color: rgba(255, 255, 255, 0.95);
-  background: rgba(15, 23, 42, 0.82);
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.35);
-  backdrop-filter: blur(12px);
+  color: var(--shell-text-primary, #f1f5f9);
+  background: var(--shell-surface-glass-strong, rgba(16, 20, 29, 0.92));
+  box-shadow: var(--shell-shadow-dialog, 0 28px 64px rgba(0, 0, 0, 0.65));
+  backdrop-filter: blur(18px);
 }
 
 .presenter-display-screen__fullscreen-copy {
@@ -463,10 +565,10 @@ function handleBeforeUnload(): void {
 }
 
 .presenter-display-screen__fullscreen-kicker {
-  color: rgba(226, 232, 240, 0.72);
+  margin: 0;
+  color: var(--shell-accent-text, #a5b4fc);
   font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0;
+  font-weight: 700;
 }
 
 .presenter-display-screen__fullscreen-copy h2 {
@@ -489,15 +591,16 @@ function handleBeforeUnload(): void {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgba(226, 232, 240, 0.36);
-  border-radius: 8px;
-  min-height: 3rem;
-  padding: 0.75rem 1rem;
-  color: rgba(255, 255, 255, 0.95);
-  background: rgba(30, 41, 59, 0.88);
-  font-size: 15px;
-  font-weight: 800;
+  border: 1px solid var(--shell-border-strong, rgba(255, 255, 255, 0.16));
+  border-radius: var(--shell-radius-md, 10px);
+  min-height: 2.75rem;
+  padding: 0.625rem 1rem;
+  color: var(--shell-text-primary, #f1f5f9);
+  background: var(--shell-surface-elevated, #1c2333);
+  font-size: 14px;
+  font-weight: 600;
   cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
 }
 
 .presenter-display-screen__screen-button {
@@ -507,31 +610,32 @@ function handleBeforeUnload(): void {
 
 .presenter-display-screen__screen-button small {
   margin-top: 0.25rem;
-  color: rgba(203, 213, 225, 0.78);
+  color: var(--shell-text-muted, #94a3b8);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .presenter-display-screen__fullscreen-action {
-  background: #4f46e5;
+  border-color: var(--shell-accent-border, rgba(129, 140, 248, 0.5));
+  background: var(--shell-accent, #6366f1);
+  color: #ffffff;
 }
 
 .presenter-display-screen__fallback-action {
   min-height: 2.5rem;
-  color: rgba(226, 232, 240, 0.9);
-  background: rgba(15, 23, 42, 0.72);
+  color: var(--shell-text-secondary, #cbd5e1);
+  background: var(--shell-bg-console, #0d1017);
   font-size: 13px;
 }
 
 .presenter-display-screen__screen-button:hover,
-.presenter-display-screen__fullscreen-action:hover,
 .presenter-display-screen__fallback-action:hover {
-  border-color: rgba(255, 255, 255, 0.72);
-  background: rgba(51, 65, 85, 0.95);
+  border-color: var(--shell-accent-border, rgba(129, 140, 248, 0.5));
+  background: var(--shell-surface-hover, rgba(255, 255, 255, 0.08));
 }
 
 .presenter-display-screen__fullscreen-action:hover {
-  background: #4338ca;
+  background: var(--shell-accent-hover, #4f46e5);
 }
 
 .presenter-display-screen__fullscreen-action:disabled {
@@ -545,7 +649,7 @@ function handleBeforeUnload(): void {
   left: 1rem;
   bottom: 0.875rem;
   text-align: center;
-  color: rgba(255, 255, 255, 0.75);
+  color: var(--shell-text-muted, #94a3b8);
   font-size: 12px;
 }
 
@@ -553,14 +657,16 @@ function handleBeforeUnload(): void {
   position: fixed;
   top: 1rem;
   left: 50%;
-  z-index: 10002;
+  z-index: var(--shell-z-toast, 500);
   max-width: min(640px, calc(100vw - 2rem));
   padding: 0.625rem 1rem;
   transform: translateX(-50%);
-  border: 1px solid rgba(248, 113, 113, 0.55);
-  border-radius: 8px;
-  color: #fecaca;
-  background: rgba(69, 10, 10, 0.88);
+  border: 1px solid var(--shell-danger-border, rgba(248, 113, 113, 0.42));
+  border-radius: var(--shell-radius-md, 10px);
+  color: var(--shell-danger, #f87171);
+  background: var(--shell-surface-glass-strong, rgba(16, 20, 29, 0.92));
+  box-shadow: var(--shell-shadow-float, 0 14px 36px rgba(0, 0, 0, 0.45));
+  backdrop-filter: blur(12px);
   font-size: 13px;
   text-align: center;
 }

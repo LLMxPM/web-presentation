@@ -3,21 +3,23 @@
   主要功能：
   - 使用 Teleport 将轻量提示消息渲染到 body 顶层，避免受到页面布局影响
   - 支持多条消息堆叠与进入/离开过渡动画
-  - 按消息类型展示不同的颜色风格（无渐变、无 !important）
+  - 按消息类型展示暗色电影院磨砂提示风格
 -->
 <template>
-  <!-- Teleport 到 body，固定布局在右上角 -->
   <teleport to="body">
-    <div class="fixed top-4 left-1/2 -translate-x-1/2 z-[var(--z-toast)] w-[420px] space-y-2">
-      <transition-group name="toast-fade" tag="div">
+    <div class="shell-toast-container pointer-events-none">
+      <transition-group name="toast-fade" tag="div" class="shell-toast-list">
         <div
-v-for="t in store.list" :key="t.id" class="flex items-start gap-2 rounded-lg border p-3 shadow-sm"
-          :class="toastClass(t.type)">
-          <div class="flex-1 min-w-0">
-            <p class="text-[12px] truncate" :class="textClass(t.type)">{{ t.message }}</p>
+          v-for="t in store.list"
+          :key="t.id"
+          class="shell-toast pointer-events-auto"
+          :class="toastClass(t.type)"
+        >
+          <div class="shell-toast__content">
+            <p class="shell-toast__message" :class="textClass(t.type)">{{ t.message }}</p>
           </div>
-          <button class="shrink-0 text-gray-500 hover:text-gray-700 transition-colors" @click="removeToast(t.id)">
-            <X :size="16" />
+          <button type="button" class="shell-toast__close" aria-label="关闭提示" @click="removeToast(t.id)">
+            <X :size="14" />
           </button>
         </div>
       </transition-group>
@@ -36,44 +38,138 @@ import { useToast, ToastType } from '@/core/composables/useToast'
 const { store, removeToast } = useToast()
 
 /**
- * 根据消息类型提供不同的容器样式（边框/背景）
+ * 根据消息类型提供对应的暗色容器样式类。
+ * @param type 消息类型
  */
-function toastClass(type: ToastType) {
+function toastClass(type: ToastType): string {
   switch (type) {
     case 'success':
-      return 'border-green-200 bg-green-50'
+      return 'shell-toast--success'
     case 'error':
-      return 'border-red-200 bg-red-50'
+      return 'shell-toast--error'
     case 'warning':
-      return 'border-yellow-200 bg-yellow-50'
+      return 'shell-toast--warning'
     default:
-      return 'border-blue-200 bg-blue-50'
+      return 'shell-toast--info'
   }
 }
 
 /**
- * 根据消息类型提供不同的文本颜色
+ * 根据消息类型提供对应的文字强调样式类。
+ * @param type 消息类型
  */
-function textClass(type: ToastType) {
+function textClass(type: ToastType): string {
   switch (type) {
     case 'success':
-      return 'text-green-800'
+      return 'shell-toast__message--success'
     case 'error':
-      return 'text-red-800'
+      return 'shell-toast__message--error'
     case 'warning':
-      return 'text-yellow-800'
+      return 'shell-toast__message--warning'
     default:
-      return 'text-blue-800'
+      return 'shell-toast__message--info'
   }
 }
 </script>
 
 <style scoped>
-/* 无额外复杂样式，仅控制容器宽度与过渡，由模板内 <style> 提供过渡类 */
-/* 过渡样式：与 <transition-group name="toast-fade"> 对应的类名 */
+.shell-toast-container {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--shell-z-toast, 500);
+  width: min(420px, calc(100vw - 32px));
+}
+
+.shell-toast-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shell-toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--shell-radius-md, 10px);
+  border: 1px solid var(--shell-border-strong, rgba(255, 255, 255, 0.16));
+  background: var(--shell-surface-glass-strong, rgba(16, 20, 29, 0.92));
+  box-shadow: var(--shell-shadow-float, 0 14px 36px rgba(0, 0, 0, 0.45));
+  backdrop-filter: blur(14px);
+}
+
+.shell-toast--success {
+  border-color: var(--shell-success-border, rgba(52, 211, 153, 0.38));
+}
+
+.shell-toast--error {
+  border-color: var(--shell-danger-border, rgba(248, 113, 113, 0.42));
+}
+
+.shell-toast--warning {
+  border-color: var(--shell-warning-border, rgba(251, 191, 36, 0.38));
+}
+
+.shell-toast--info {
+  border-color: var(--shell-info-border, rgba(129, 140, 248, 0.38));
+}
+
+.shell-toast__content {
+  flex: 1;
+  min-width: 0;
+}
+
+.shell-toast__message {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--shell-text-primary, #f1f5f9);
+}
+
+.shell-toast__message--success {
+  color: var(--shell-success, #34d399);
+}
+
+.shell-toast__message--error {
+  color: var(--shell-danger, #f87171);
+}
+
+.shell-toast__message--warning {
+  color: var(--shell-warning, #fbbf24);
+}
+
+.shell-toast__message--info {
+  color: var(--shell-text-primary, #f1f5f9);
+}
+
+.shell-toast__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--shell-radius-sm, 6px);
+  background: transparent;
+  color: var(--shell-text-muted, #94a3b8);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.shell-toast__close:hover {
+  background: var(--shell-surface-hover, rgba(255, 255, 255, 0.08));
+  color: var(--shell-text-primary, #f1f5f9);
+}
+
 .toast-fade-enter-active,
 .toast-fade-leave-active {
-  transition: all 0.2s ease-in-out;
+  transition: opacity 0.2s ease-in-out, transform 0.2s ease-in-out;
 }
 
 .toast-fade-enter-from,

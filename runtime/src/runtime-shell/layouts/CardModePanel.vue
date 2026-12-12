@@ -131,15 +131,15 @@ function clampCardSize(value: number): number {
 .card-mode {
   position: fixed;
   inset: 0;
-  z-index: 10020;
+  z-index: var(--shell-z-overlay, 300);
   display: flex;
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
   background:
-    radial-gradient(circle at 10% 0%, rgba(224, 231, 255, 0.82), transparent 30rem),
-    #f8fafc;
-  color: #0f172a;
+    radial-gradient(circle at 12% 0%, rgba(99, 102, 241, 0.14), transparent 34rem),
+    var(--shell-bg-stage, #11141b);
+  color: var(--shell-text-primary, #f1f5f9);
 }
 
 .card-mode__header {
@@ -148,12 +148,12 @@ function clampCardSize(value: number): number {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 1rem;
-  min-height: 4.5rem;
+  min-height: 4rem;
   padding: 0.75rem 1.5rem;
-  border-bottom: 1px solid #e2e8f0;
-  background: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
-  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
+  background: var(--shell-surface-glass-strong, rgba(16, 20, 29, 0.92));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(16px);
 }
 
 .card-mode__heading,
@@ -174,10 +174,10 @@ function clampCardSize(value: number): number {
 
 .card-mode__eyebrow {
   margin: 0;
-  color: #64748b;
+  color: var(--shell-text-muted, #94a3b8);
   font-size: 0.6875rem;
-  font-weight: 800;
-  letter-spacing: 0.12em;
+  font-weight: 700;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 
@@ -187,79 +187,81 @@ function clampCardSize(value: number): number {
 
 .card-mode__title-row h1 {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 1.125rem;
   line-height: 1.25;
+  color: var(--shell-text-primary, #f1f5f9);
 }
 
 .card-mode__title-row span {
   border-radius: 999px;
-  background: #eef2ff;
-  padding: 0.25rem 0.5rem;
-  color: #4f46e5;
+  border: 1px solid var(--shell-accent-border, rgba(129, 140, 248, 0.5));
+  background: var(--shell-accent-soft, rgba(99, 102, 241, 0.18));
+  padding: 0.1875rem 0.5rem;
+  color: var(--shell-accent-text, #a5b4fc);
   font-size: 0.6875rem;
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .card-mode__actions {
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 0.75rem;
+  gap: 0.625rem;
 }
 
 .card-mode__size-control {
   gap: 0.625rem;
-  border: 1px solid #e2e8f0;
-  border-radius: 0.625rem;
-  background: white;
-  padding: 0.5rem 0.75rem;
-  color: #475569;
+  height: var(--shell-control-lg, 36px);
+  border: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
+  border-radius: var(--shell-radius-md, 10px);
+  background: var(--shell-surface-elevated, #1c2333);
+  padding: 0 0.75rem;
+  color: var(--shell-text-secondary, #cbd5e1);
   font-size: 0.75rem;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .card-mode__size-control input {
   width: clamp(8rem, 16vw, 13rem);
-  accent-color: #4f46e5;
+  accent-color: var(--shell-accent, #6366f1);
 }
 
 .card-mode__size-control output {
   min-width: 3.5rem;
-  color: #1e293b;
+  color: var(--shell-text-primary, #f1f5f9);
+  font-variant-numeric: tabular-nums;
   text-align: right;
 }
 
 .card-mode__close {
   justify-content: center;
   gap: 0.375rem;
-  height: 2.25rem;
-  border: 1px solid #cbd5e1;
-  border-radius: 0.625rem;
-  background: white;
-  padding: 0 0.75rem;
-  color: #334155;
+  height: var(--shell-control-lg, 36px);
+  border: 1px solid var(--shell-border-strong, rgba(255, 255, 255, 0.16));
+  border-radius: var(--shell-radius-md, 10px);
+  background: var(--shell-surface-elevated, #1c2333);
+  padding: 0 0.875rem;
+  color: var(--shell-text-primary, #f1f5f9);
   font-size: 0.75rem;
-  font-weight: 800;
+  font-weight: 600;
   cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
 }
 
 .card-mode__close:hover {
-  border-color: #a5b4fc;
-  background: #eef2ff;
-  color: #4338ca;
+  border-color: var(--shell-accent-border, rgba(129, 140, 248, 0.5));
+  background: var(--shell-accent-soft, rgba(99, 102, 241, 0.18));
+  color: var(--shell-accent-text, #a5b4fc);
 }
 
 .card-mode__empty {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #64748b;
-  font-size: 0.8125rem;
-  text-align: center;
-}
-
-.card-mode__empty {
   flex: 1;
   min-height: 12rem;
+  color: var(--shell-text-muted, #94a3b8);
+  font-size: 0.875rem;
+  text-align: center;
 }
 
 .card-mode__body {

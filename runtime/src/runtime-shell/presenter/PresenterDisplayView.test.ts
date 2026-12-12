@@ -241,6 +241,32 @@ describe('PresenterDisplayView', () => {
 
     app.unmount()
   })
+
+  it('全屏后本地应急控件默认隐藏，指针移到右下角时显露', async () => {
+    const { app, host } = mountPresenterDisplayView()
+    await flushVueUpdates()
+
+    Object.defineProperty(document, 'fullscreenElement', {
+      configurable: true,
+      value: document.documentElement,
+    })
+    document.dispatchEvent(new Event('fullscreenchange'))
+    await flushVueUpdates()
+
+    const localControls = host.querySelector<HTMLElement>('.presenter-display-screen__local-controls')
+    expect(localControls).not.toBeNull()
+    expect(localControls?.classList.contains('presenter-display-screen__local-controls--hidden')).toBe(true)
+
+    const cornerEvent = new Event('pointermove', { bubbles: true }) as PointerEvent
+    Object.defineProperty(cornerEvent, 'clientX', { value: window.innerWidth - 40 })
+    Object.defineProperty(cornerEvent, 'clientY', { value: window.innerHeight - 40 })
+    window.dispatchEvent(cornerEvent)
+    await flushVueUpdates()
+
+    expect(localControls?.classList.contains('presenter-display-screen__local-controls--hidden')).toBe(false)
+
+    app.unmount()
+  })
 })
 
 interface ScreenFixture {

@@ -6,24 +6,24 @@
   <div class="space-y-6 py-2">
     <div class="text-center">
       <div
-        class="mx-auto mb-4 inline-flex h-14 w-14 items-center justify-center rounded-full bg-blue-50 text-blue-600">
-        <Loader2 class="animate-spin" :size="28" />
+        class="mx-auto mb-4 inline-flex h-12 w-12 items-center justify-center rounded-full bg-[var(--shell-accent-soft)] text-[var(--shell-accent-text)]">
+        <Loader2 class="animate-spin" :size="24" />
       </div>
-      <h4 class="text-lg font-semibold text-slate-950">
+      <h4 class="text-base font-semibold text-[var(--shell-text-primary)]">
         {{ exportingTitle }}
       </h4>
-      <p class="mt-2 text-sm text-slate-500">
+      <p class="mt-1.5 text-sm text-[var(--shell-text-muted)]">
         {{ progressText }}
       </p>
     </div>
 
     <div class="space-y-2">
-      <div class="h-2 overflow-hidden rounded-full bg-slate-100">
+      <div class="h-1.5 overflow-hidden rounded-full bg-white/10">
         <div
-          class="h-full rounded-full bg-blue-600 transition-all duration-300"
+          class="h-full rounded-full bg-[var(--shell-accent)] transition-all duration-300"
           :style="{ width: `${progress.percentage}%` }"></div>
       </div>
-      <div v-if="progress.total > 0" class="flex items-center justify-between text-xs text-slate-500">
+      <div v-if="progress.total > 0" class="flex items-center justify-between text-xs text-[var(--shell-text-muted)]">
         <span>{{ progress.current }} / {{ progress.total }}</span>
         <span v-if="progress.currentPageTitle" class="max-w-[320px] truncate">{{ progress.currentPageTitle }}</span>
       </div>
@@ -32,7 +32,7 @@
     <div class="text-center">
       <button
         type="button"
-        class="rounded-md px-4 py-2 text-sm font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800"
+        class="rounded-lg border border-[var(--shell-border-strong)] bg-[var(--shell-surface-elevated)] px-4 py-1.5 text-xs font-semibold text-[var(--shell-text-secondary)] transition-colors hover:bg-[var(--shell-surface-hover)] hover:text-[var(--shell-text-primary)]"
         @click="emit('cancel')">
         取消导出
       </button>
