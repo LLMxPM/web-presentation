@@ -26,6 +26,9 @@ class PageCreateRequest(BaseModel):
 class PageUpdateRequest(BaseModel):
     """更新页面资源入参，支持元数据级别的局部变更（code 不可修改）。"""
 
+    base_version_no: int | None = Field(default=None, ge=1)
+    metadata_revision: int | None = Field(default=None, ge=1)
+
     page_content: str | None = Field(default=None, min_length=1)
     file_type: PageFileType | None = None
     change_note: str | None = Field(default=None, max_length=255)
@@ -52,6 +55,8 @@ class PageCopyToProjectRequest(BaseModel):
 
 class PageItem(SchemaBase):
     """页面资源响应模型，返回全局资源库所需字段。"""
+
+    metadata_revision: int = 1
 
     id: int
     code: str
@@ -134,6 +139,9 @@ class PageSnapshotCreateRequest(BaseModel):
 
 class PageVersionRestoreRequest(BaseModel):
     """恢复历史版本时允许附带的备注信息。"""
+
+    base_version_no: int | None = Field(default=None, ge=1)
+    metadata_revision: int | None = Field(default=None, ge=1)
 
     change_note: str | None = Field(default=None, max_length=255)
 

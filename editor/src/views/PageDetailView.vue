@@ -156,6 +156,11 @@
         </div>
       </div>
 
+      <PageConflictDialog
+        v-if="editBase && conflictLatest"
+        v-model:open="conflictOpen" :base="editBase" :latest="conflictLatest" :local="editorCode"
+        @reviewed="acceptReviewedBase"
+      />
       <PageEditDialog
         :model-value="isPageEditDialogOpen"
         ref="pageEditDialogRef"
@@ -265,7 +270,8 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vu
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { ArrowLeft, Camera, ChevronLeft, ChevronRight, Code2, Frown, History, Layers, Play, SquarePen } from '@lucide/vue'
 
-import { getErrorMessage } from '@/api/http'
+import { getErrorCode, getErrorMessage } from '@/api/http'
+import PageConflictDialog from '@/components/page/PageConflictDialog.vue'
 import {
   createPageSnapshot,
   getPage,
@@ -348,7 +354,21 @@ const projectId = computed(() => parseInt(route.params.projectId as string, 10))
 const pageId = computed(() => parseInt(route.params.pageId as string, 10))
 
 const autoSaveDelay = ref<number>(0)
+const editBase = ref<PageItem>()
+const conflictLatest = ref<PageItem>()
+const conflictOpen = ref(false)
+const notesRevision = ref<number>()
+const identityRevision = ref<number>()
+const historyBase = ref<PageItem>()
 const editorCode = ref('')
+
+/** 保持本地输入与暂停状态，下次手动保存才使用已核对的服务器基线。 */
+function acceptReviewedBase(latest: PageItem) {
+  editBase.value = latest
+  conflictLatest.value = undefined
+  conflictOpen.value = false
+  autoSaveDelay.value = 0
+}
 const fileType = ref<PageFileType>('vue')
 const saveStatus = ref<SaveStatus>('idle')
 const isSpeakerNotesPanelOpen = ref(false)
@@ -681,7 +701,7 @@ async function handlePageIdentityUpdate(payload: { title: string; summary: strin
 
   isPageIdentitySaving.value = true
   try {
-    const updatedPage = await updatePage(pageId.value, payload)
+    const updatedPage = await updatePage(pageId.value, { ...payload, metadata_revision: identityRevision.value })
     queryClient.setQueryData(['page', pageId.value], updatedPage)
     await queryClient.invalidateQueries({ queryKey: ['pages-by-project', projectId.value] })
     isPageIdentityDialogOpen.value = false
@@ -712,9 +732,11 @@ async function handleSpeakerNotesSave(): Promise<boolean> {
   isSpeakerNotesSaving.value = true
   try {
     const updatedPage = await updatePage(pageId.value, {
+      metadata_revision: notesRevision.value,
       speaker_notes: normalizeSpeakerNotesPayload(speakerNotesDraft.value),
       change_note: '更新演讲者备注',
     })
+    notesRevision.value = updatedPage.metadata_revision
     speakerNotesDraft.value = updatedPage.speaker_notes ?? ''
     queryClient.setQueryData(['page', pageId.value], updatedPage)
     await Promise.all([
@@ -742,6 +764,7 @@ function normalizeSpeakerNotesPayload(value: string): string | null {
 
 const saveMutation = useMutation({
   mutationFn: (payload: { pageCode: string; fileType: PageFileType }) => updatePage(pageId.value, {
+    base_version_no: editBase.value?.current_version_no,
     page_content: payload.pageCode,
     file_type: payload.fileType,
   }),
@@ -755,6 +778,8 @@ const snapshotMutation = useMutation({
 
 const restoreMutation = useMutation({
   mutationFn: (payload: { versionNo: number; changeNote?: string | null }) => restorePageVersion(pageId.value, payload.versionNo, {
+    base_version_no: historyBase.value?.current_version_no,
+    metadata_revision: historyBase.value?.metadata_revision,
     change_note: payload.changeNote,
   }),
 })
@@ -774,7 +799,10 @@ watch(pageDetails, (page) => {
   if (!page) return
 
   const isNewPage = lastLoadedPageId.value !== page.id
-    if (isNewPage || (!isEditorDirty.value && !isFileTypeDirty.value)) {
+  if (isNewPage || (!isEditorDirty.value && !isFileTypeDirty.value && !conflictLatest.value)) {
+    editBase.value = page
+    conflictLatest.value = undefined
+    conflictOpen.value = false
     editorCode.value = page.page_content
     fileType.value = page.file_type
     lastLoadedPageId.value = page.id
@@ -801,6 +829,7 @@ watch(pageDetails, (page) => {
 
   const isNewPage = lastLoadedSpeakerNotesPageId.value !== page.id
   if (isNewPage || !isSpeakerNotesDirty.value) {
+    notesRevision.value = page.metadata_revision
     speakerNotesDraft.value = page.speaker_notes ?? ''
     lastLoadedSpeakerNotesPageId.value = page.id
   }
@@ -824,7 +853,12 @@ watch(
   { immediate: true },
 )
 
+watch(isPageIdentityDialogOpen, (opened) => {
+  if (opened) identityRevision.value = pageDetails.value?.metadata_revision
+})
+
 watch(isHistoryModalOpen, (opened) => {
+  if (opened) historyBase.value = pageDetails.value
   if (!opened) {
     closeHistoryPanel()
   }
@@ -1290,6 +1324,10 @@ async function requestSave(
   const currentPage = pageDetails.value
   if (!currentPage) return false
 
+  if (conflictLatest.value) {
+    if (reason === 'manual') conflictOpen.value = true
+    return false
+  }
   const targetValue = explicitValue ?? editorCode.value
   const targetFileType = fileType.value
   const latestSavedValue = pageQuery.data.value?.page_content ?? currentPage.page_content
@@ -1332,6 +1370,7 @@ async function executeSave(
 
   try {
     const savedPage = await saveMutation.mutateAsync({ pageCode: submittedValue, fileType: submittedFileType })
+    editBase.value = savedPage
     queryClient.setQueryData(['page', pageId.value], savedPage)
     await queryClient.invalidateQueries({ queryKey: ['pages-by-project', projectId.value] })
     await queryClient.invalidateQueries({ queryKey: ['page-versions', pageId.value] })
@@ -1356,6 +1395,16 @@ async function executeSave(
     }
   } catch (error) {
     saveStatus.value = 'error'
+    if (getErrorCode(error) === 'EDIT_CONFLICT') {
+      pendingSaveRequest.value = null
+      autoSaveDelay.value = 0
+      const latest = await getPage(pageId.value).catch(() => undefined)
+      if (latest && latest.id === pageId.value) {
+        conflictLatest.value = latest
+        conflictOpen.value = true
+        return false
+      }
+    }
     Message.error(getErrorMessage(error, '页面代码保存失败。'))
   } finally {
     if (pendingSaveRequest.value) {

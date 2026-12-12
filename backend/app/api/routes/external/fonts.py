@@ -110,6 +110,7 @@ async def update_font(
 ) -> WorkspaceFontConfigResponse:
     """更新字体 face 配置或移动所属族（支持 Idempotency-Key 幂等保护）。"""
     internal_payload = WorkspaceFontConfigUpdateRequest(
+        expected_revision=payload.expected_revision,
         family_name=payload.family_name,
         font_format=payload.font_format,
         font_weight=payload.font_weight,

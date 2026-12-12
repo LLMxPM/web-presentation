@@ -125,9 +125,10 @@ def test_write_retry_loop_has_single_definition() -> None:
 
 
 def test_write_retry_consumers_use_shared_helper() -> None:
-    """防漂移（CP1b）：三个写重试调用点必须走 run_with_write_retry，不得各自手写循环。"""
+    """防漂移（CP1b）：登记的写重试调用点必须走 run_with_write_retry，不得各自手写循环。"""
 
     expected = {
+        "app/api/routes/membership.py",
         "app/ai/page_mutation_executor.py",
         "app/ai/platform_runtime.py",
         "app/ai/process_reaper.py",

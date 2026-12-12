@@ -429,6 +429,7 @@ def build_apply_component_edits_tool(
         base_draft_hash: str,
         base_published_version_no: int,
         change_note: str | None = None,
+        draft_revision: int | None = None,
     ) -> dict[str, Any]:
         """对指定组件源码应用结构化 edits 并保存为草稿。"""
 
@@ -467,6 +468,7 @@ def build_apply_component_edits_tool(
                         "edits": [
                             edit.model_dump(mode="json") for edit in normalized_edits
                         ],
+                        "draft_revision": draft_revision,
                         "base_draft_hash": base_draft_hash,
                         "base_published_version_no": base_published_version_no,
                         "change_note": change_note,
@@ -516,6 +518,7 @@ def build_apply_component_edits_tool(
             updated = await service.update(
                 component.id,
                 WorkspaceComponentUpdateRequest(
+                    draft_revision=draft_revision,
                     content=edit_result.next_content,
                     change_note=change_note or "AI 助手组件源码更新",
                 ),
@@ -599,6 +602,7 @@ def build_update_component_metadata_tool(
         summary: str | None = None,
         preview_schema: str | dict[str, Any] | None = None,
         change_note: str | None = None,
+        draft_revision: int | None = None,
     ) -> dict[str, Any]:
         """更新组件名称、源码引用名、分类、描述或 preview_schema。"""
 
@@ -631,6 +635,7 @@ def build_update_component_metadata_tool(
                     component_id=int(component_id),
                     arguments={
                         "component_id": component_id,
+                        "draft_revision": draft_revision,
                         "name": name,
                         "import_name": import_name,
                         "component_type": component_type.value
@@ -700,7 +705,7 @@ def build_update_component_metadata_tool(
                 update_payload["summary"] = summary
             updated = await service.update(
                 component.id,
-                WorkspaceComponentUpdateRequest(**update_payload),
+                WorkspaceComponentUpdateRequest(**update_payload, draft_revision=draft_revision),
                 operator_id,
             )
             return {
@@ -726,6 +731,7 @@ def build_publish_component_tool(
         component_id: int,
         release_name: str | None = None,
         change_note: str | None = None,
+        draft_revision: int | None = None,
     ) -> dict[str, Any]:
         """发布组件当前草稿，生成可被页面和其他组件引用的正式版本。"""
 
@@ -745,6 +751,7 @@ def build_publish_component_tool(
             published = await service.publish(
                 component.id,
                 WorkspaceComponentPublishRequest(
+                    draft_revision=draft_revision,
                     release_name=release_name,
                     change_note=change_note or "AI 助手发布组件",
                 ),

@@ -324,6 +324,7 @@ def build_apply_resource_content_diff_tool(session_factory: async_sessionmaker[A
         asset_id: int,
         content: str,
         change_note: str | None = None,
+        expected_revision: int | None = None,
     ) -> dict[str, Any]:
         """写入资源新内容；写入前自动创建 archived 历史副本，不走 HITL 确认。"""
 
@@ -337,6 +338,7 @@ def build_apply_resource_content_diff_tool(session_factory: async_sessionmaker[A
                 int(dependencies["workspace_id"]),
                 int(asset_id),
                 content,
+                expected_revision=expected_revision,
                 change_note=change_note or "AI 资源助手写入内容",
             )
             return {"success": True, "message": "资源内容已写入，写入前副本已自动归档。", "asset": _dump_asset(asset)}
@@ -357,6 +359,7 @@ def build_update_resource_asset_metadata_tool(session_factory: async_sessionmake
         tags: list[str] | str | None = None,
         approx_aspect_ratio: str | None = None,
         clear_approx_aspect_ratio: bool = False,
+        expected_revision: int | None = None,
     ) -> dict[str, Any]:
         """更新资源 name、展示文件名、描述、标签或近似比例；不修改内容。"""
 
@@ -369,6 +372,7 @@ def build_update_resource_asset_metadata_tool(session_factory: async_sessionmake
             asset = await AssetService(session).update_asset_metadata(
                 int(dependencies["workspace_id"]),
                 int(asset_id),
+                expected_revision=expected_revision,
                 name=name,
                 original_name=original_name,
                 description=description,

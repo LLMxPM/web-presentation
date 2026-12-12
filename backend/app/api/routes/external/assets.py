@@ -164,6 +164,7 @@ async def upload_asset(
     name: str | None = Form(None),
     description: str | None = Form(None),
     tags: str | None = Form(None),
+    expected_revision: int | None = Form(None, ge=1),
     overwrite: bool = Form(False),
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> AssetResponse:
@@ -184,7 +185,8 @@ async def upload_asset(
         "name": name,
         "description": description,
         "tags": parsed_tags,
-        "overwrite": overwrite,
+        "expected_revision": expected_revision,
+            "overwrite": overwrite,
     }
     fingerprint = IdempotencyService.calculate_request_fingerprint(
         http_method="POST",
@@ -200,6 +202,7 @@ async def upload_asset(
             name=name,
             description=description,
             tags=parsed_tags,
+            expected_revision=expected_revision,
             overwrite=overwrite,
             commit=False,
         )
@@ -295,6 +298,7 @@ async def update_asset_content(
 
     async def _operation(record_id: int | None) -> tuple[int, AssetResponse]:
         updated = await AssetService(session).update_asset_content(
+            expected_revision=payload.expected_revision,
             workspace_id=x_workspace_id,
             asset_id=asset_id,
             content=payload.content,
@@ -389,6 +393,7 @@ async def update_asset_metadata(
 
     async def _operation(record_id: int | None) -> tuple[int, AssetResponse]:
         updated = await AssetService(session).update_asset_metadata(
+            expected_revision=payload.expected_revision,
             workspace_id=x_workspace_id,
             asset_id=asset_id,
             name=payload.name,

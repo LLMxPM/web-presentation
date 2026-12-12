@@ -27,6 +27,7 @@ def build_component_detail_prompt(component: WorkspaceComponentItem) -> str:
             f"文件类型：{component.file_type.value}",
             f"current_version_no（当前发布版本号）：{component.current_version_no}",
             f"base_published_version_no（草稿基线版本号）：{component.draft_base_version_no}",
+            f"draft_revision（编辑版本）：{component.draft_revision}",
             f"draft_hash（草稿内容指纹）：{draft_hash}",
             f"存在未发布修改：{_format_bool(component.has_unpublished_changes)}",
             *preview_schema_lines,

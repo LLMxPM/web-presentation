@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.edit_revision import advance_routes, check_edit
 from app.core.code_generator import (
     CODE_PREFIX_PAGE,
     create_with_generated_code,
@@ -274,6 +275,19 @@ class PageService:
         # 部分字段未传时会继承当前页面值，必须在锁内刷新后再派生，避免并发更新被旧基线覆盖。
         await self.version_service.lock_page_version_chain(page_model)
 
+        changed = payload.model_fields_set - {"base_version_no", "metadata_revision", "change_note"}
+        if changed and changed <= {"title", "summary", "speaker_notes"} and payload.metadata_revision is not None:
+            return await self.update_metadata(
+                page_id, title=payload.title, summary=payload.summary, summary_is_set="summary" in changed,
+                speaker_notes=payload.speaker_notes, speaker_notes_is_set="speaker_notes" in changed,
+                operator_id=operator_id, metadata_revision=payload.metadata_revision, commit=commit,
+            )
+        if changed - {"status", "title", "summary", "speaker_notes"}:
+            await check_edit(self.session, page_model, "current_version_no", payload.base_version_no,
+                             advance=False, locked=True)
+        if changed & {"title", "summary", "speaker_notes", "project_id", "workspace_id"}:
+            await check_edit(self.session, page_model, "metadata_revision", payload.metadata_revision, locked=True)
+
         next_page_content = (
             normalize_text_to_lf(payload.page_content)
             if payload.page_content is not None
@@ -285,6 +299,7 @@ class PageService:
             if "speaker_notes" in payload.model_fields_set
             else page_model.speaker_notes
         )
+        await self.session.flush()
         await self.version_service.save_new_version(
             page=page_model,
             page_content=next_page_content,
@@ -337,12 +352,14 @@ class PageService:
         speaker_notes: str | None,
         speaker_notes_is_set: bool,
         operator_id: int,
+        metadata_revision: int | None = None,
         commit: bool = True,
     ) -> PageItem:
         """仅更新页面轻量元数据，不创建源码版本或触发内容校验。"""
 
         page_model = await self._get_page_or_raise(page_id)
         await self._ensure_page_access(page_model, user_id=operator_id)
+        await check_edit(self.session, page_model, "metadata_revision", metadata_revision)
         if title is not None:
             page_model.title = title
         if summary_is_set:
@@ -404,6 +421,11 @@ class PageService:
 
         page_model = await self._get_page_or_raise(page_id)
         await self._ensure_page_access(page_model, user_id=operator_id)
+        await self.version_service.lock_page_version_chain(page_model)
+        await check_edit(self.session, page_model, "current_version_no", payload.base_version_no,
+                         advance=False, locked=True)
+        await check_edit(self.session, page_model, "metadata_revision", payload.metadata_revision, locked=True)
+        await self.session.flush()
         await self.version_service.restore_version(page_model, version_no, operator_id, payload.change_note)
         page_model.updated_by = operator_id
         if commit:
@@ -567,6 +589,7 @@ class PageService:
                 detail=f"页面 {page_model.id}（{page_model.code}）不是 Vue 页面，不能作为项目路由页面。",
             )
 
+        await advance_routes(self.session, target_project)
         routes = await self.route_repository.list_by_project(target_project.id)
         parent_id: int | None = None
         if payload.route_placement == "group":

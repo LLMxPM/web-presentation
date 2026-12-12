@@ -9,6 +9,7 @@ import yaml
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.edit_revision import check_edit
 from app.core.exceptions import AppException
 from app.core.time_utils import utc_now
 from app.core.platform_fonts import (
@@ -201,6 +202,7 @@ class WorkspaceThemeService:
         """更新工作空间主题，并在 key 变更时同步引用方。"""
 
         theme = await self._get_theme_or_raise(workspace_id, theme_id)
+        await check_edit(self.session, theme, "revision", payload.expected_revision)
         original_key = theme.key
 
         next_key = payload.key or theme.key
@@ -564,6 +566,7 @@ class WorkspaceThemeService:
         return WorkspaceThemeItem.model_validate(
             {
                 "id": theme.id,
+                "revision": theme.revision,
                 "workspace_id": theme.workspace_id,
                 "key": theme.key,
                 "name": theme.name,

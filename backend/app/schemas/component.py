@@ -46,6 +46,8 @@ class WorkspaceComponentCreateRequest(BaseModel):
 class WorkspaceComponentUpdateRequest(BaseModel):
     """更新工作空间组件入参，支持元数据和源码局部更新。"""
 
+    draft_revision: int | None = Field(default=None, ge=1)
+
     workspace_id: int | None = None
     content: str | None = Field(default=None, min_length=1)
     file_type: PageFileType | None = None
@@ -115,6 +117,8 @@ class WorkspaceComponentDependencyItem(SchemaBase):
 
 class WorkspaceComponentItem(SchemaBase):
     """工作空间组件响应模型，当前源码字段表示可编辑草稿。"""
+
+    draft_revision: int = 1
 
     id: int
     workspace_id: int
@@ -333,12 +337,16 @@ class WorkspaceComponentReferenceUpgradeResponse(SchemaBase):
 class WorkspaceComponentPublishRequest(BaseModel):
     """组件草稿发布入参，发布后生成可被外部引用的不可变版本。"""
 
+    draft_revision: int | None = Field(default=None, ge=1)
+
     release_name: str | None = Field(default=None, max_length=128)
     change_note: str | None = Field(default=None, max_length=255)
 
 
 class WorkspaceComponentRestoreDraftRequest(BaseModel):
     """将指定发布版本恢复为草稿时的入参。"""
+
+    draft_revision: int | None = Field(default=None, ge=1)
 
     change_note: str | None = Field(default=None, max_length=255)
     allow_missing_assets: bool = False

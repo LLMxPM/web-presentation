@@ -457,6 +457,7 @@ async function submitReleaseDialog(): Promise<void> {
     const latestComponent = currentComponent.value
     if (!latestComponent) return
     const published = await publishComponent(latestComponent.id, {
+      draft_revision: latestComponent.draft_revision,
       release_name: releaseDraftName.value.trim() || null,
       change_note: releaseDraftNote.value.trim() || null,
     })
@@ -703,6 +704,7 @@ async function restoreVersionToDraft(versionNo: number): Promise<void> {
   restoringVersionNo.value = versionNo
   try {
     const restored = await restoreComponentVersionToDraft(currentComponent.value.id, versionNo, {
+      draft_revision: currentComponent.value.draft_revision,
       change_note: `恢复 ${displayName} 到草稿`,
     })
     applyRestoredDraft(restored, '已恢复到草稿，请确认后再发布新版本。', false)
@@ -726,6 +728,7 @@ async function restoreVersionToDraft(versionNo: number): Promise<void> {
       if (!forceConfirmed) return
       try {
         const restored = await restoreComponentVersionToDraft(currentComponent.value.id, versionNo, {
+      draft_revision: currentComponent.value.draft_revision,
           change_note: `恢复 ${displayName} 到草稿`,
           allow_missing_assets: true,
         })

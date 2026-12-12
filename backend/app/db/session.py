@@ -39,6 +39,10 @@ class AgentWriteGuardedAsyncSession(AsyncSession):
             try:
                 for key in sorted(grants):
                     await verify_grant(self, grants[key], lock=True)
+                for wid in self.info.get("unversioned_workspaces", ()):
+                    from app.services.edit_revision import require_baseline
+
+                    await require_baseline(self, wid, None, "revision")
             except Exception:
                 await self.rollback()
                 raise

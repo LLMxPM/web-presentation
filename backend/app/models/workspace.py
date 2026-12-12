@@ -73,6 +73,8 @@ class Project(TimestampMixin, AuditMixin, SoftDeleteMixin, Base):
     """项目实体，归属于某个工作空间，但与页面资源库解耦。"""
 
     __tablename__ = "projects"
+    config_revision: Mapped[int] = mapped_column(default=1, server_default="1", nullable=False)
+    routes_revision: Mapped[int] = mapped_column(default=1, server_default="1", nullable=False)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id"), nullable=False, index=True)

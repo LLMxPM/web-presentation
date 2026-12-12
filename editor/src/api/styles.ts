@@ -105,11 +105,11 @@ export async function createWorkspaceStyle(workspaceId: number, payload: Workspa
 export async function updateWorkspaceStyle(
   workspaceId: number,
   styleId: number,
-  payload: Partial<WorkspaceStylePayload>,
+  payload: Partial<WorkspaceStylePayload> & { expected_revision?: number },
 ) {
   const { data } = await http.patch<WorkspaceStyleItem>(
     `/workspaces/${workspaceId}/styles/${styleId}`,
-    buildStyleWritePayload(payload, false),
+    { ...buildStyleWritePayload(payload, false), expected_revision: payload.expected_revision },
   )
   return data
 }

@@ -55,6 +55,7 @@ def build_update_project_route_tree_tool(session_factory: async_sessionmaker[Asy
         run_context: AgentToolContext,
         routes: list[ProjectRouteItemWrite],
         change_note: str | None = None,
+        routes_revision: int | None = None,
     ) -> dict[str, Any]:
         """以整树覆盖方式更新当前项目路由树。"""
 
@@ -64,7 +65,7 @@ def build_update_project_route_tree_tool(session_factory: async_sessionmaker[Asy
             required_dependency_fields=("project_id",),
         )
         operator_id = extract_user_id(str(claims.get("sub")))
-        payload = ProjectRouteTreeWriteRequest(routes=routes)
+        payload = ProjectRouteTreeWriteRequest(routes=routes, routes_revision=routes_revision)
         async with session_factory() as session:
             project_id = int(dependencies["project_id"])
             route_service = ProjectRouteService(session)

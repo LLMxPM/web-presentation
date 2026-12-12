@@ -112,6 +112,7 @@ def build_apply_page_edits_tool(
             updated_page = await page_service.update(
                 target_page_id,
                 PageUpdateRequest(
+                    base_version_no=base_version_no,
                     page_content=edit_result.next_content,
                     change_note=change_note or "AI 助手页面更新",
                 ),

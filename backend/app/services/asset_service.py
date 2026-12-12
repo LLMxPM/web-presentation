@@ -17,6 +17,7 @@ from sqlalchemy import String, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.edit_revision import check_edit, require_baseline
 from app.core.exceptions import AppException
 from app.core.time_utils import format_in_app_timezone, utc_now
 from app.db.tx import acquire_row_write_lock, commit_end_read
@@ -207,6 +208,7 @@ class AssetService:
         name: str | None = None,
         description: str | None = None,
         overwrite: bool = False,
+        expected_revision: int | None = None,
         commit: bool = True,
     ) -> WorkspaceAsset:
         """保存上传资源；覆盖写入时自动生成历史归档副本。"""
@@ -246,6 +248,7 @@ class AssetService:
         ext = "".join(Path(original_name).suffixes)
         save_name = await self.driver.upload(workspace_id, file_hash, ext, content, content_type)
         if overwrite_target is not None:
+            await check_edit(self.session, overwrite_target, "revision", expected_revision)
             return await self._overwrite_asset(
                 overwrite_target,
                 original_name=original_name,
@@ -382,6 +385,7 @@ class AssetService:
         asset_id: int,
         content: str,
         *,
+        expected_revision: int | None = None,
         change_note: str | None = None,
         commit: bool = True,
     ) -> WorkspaceAsset:
@@ -395,6 +399,7 @@ class AssetService:
         file_hash = hashlib.sha256(content_bytes).hexdigest()
         ext = "".join(Path(asset.original_name).suffixes)
         save_name = await self.driver.upload(workspace_id, file_hash, ext, content_bytes, content_type or asset.content_type)
+        await check_edit(self.session, asset, "revision", expected_revision)
         return await self._overwrite_asset(
             asset,
             original_name=asset.original_name,
@@ -458,6 +463,7 @@ class AssetService:
         ext = "".join(Path(original_name).suffixes)
         file_name = await self.driver.upload(workspace_id, file_hash, ext, content, content_type)
 
+        await require_baseline(self.session, workspace_id, normalized_expected, "expected_file_hash")
         if normalized_expected is not None:
             return await self._replace_asset_file_with_cas(
                 asset,
@@ -530,6 +536,7 @@ class AssetService:
             .where(WorkspaceAsset.source_asset_id.is_(None))
             .where(func.lower(WorkspaceAsset.file_hash) == expected_file_hash.lower())
             .values(
+                revision=WorkspaceAsset.revision + 1,
                 file_name=file_name,
                 original_name=original_name,
                 file_size=file_size,
@@ -827,12 +834,14 @@ class AssetService:
         description: str | None = None,
         approx_aspect_ratio: str | None = None,
         approx_aspect_ratio_provided: bool = False,
+        expected_revision: int | None = None,
         aspect_ratio_source: AspectRatioSource = "manual",
         commit: bool = True,
     ) -> WorkspaceAsset:
         """更新资源元数据；不改变物理文件指针，也不生成历史副本。"""
 
         asset = await self.get_asset_or_raise(workspace_id, asset_id)
+        await check_edit(self.session, asset, "revision", expected_revision)
         normalized_name = self._normalize_asset_name(name) if name is not None else asset.name
         normalized_original_name = self._normalize_original_name(original_name) if original_name is not None else asset.original_name
         normalized_description = self._normalize_description(description) if description is not None else asset.description

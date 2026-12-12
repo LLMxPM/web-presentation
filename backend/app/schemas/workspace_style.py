@@ -45,6 +45,8 @@ class WorkspaceStyleCreateRequest(WorkspaceStyleBaseRequest):
 class WorkspaceStyleUpdateRequest(BaseModel):
     """更新样式请求，key 创建后不可修改。"""
 
+    expected_revision: int | None = Field(default=None, ge=1)
+
     model_config = ConfigDict(extra="forbid")
 
     name: str | None = Field(default=None, min_length=1, max_length=128)
@@ -194,6 +196,8 @@ class WorkspaceStyleImportResult(SchemaBase):
 
 class WorkspaceStyleItem(SchemaBase):
     """工作空间样式响应模型。"""
+
+    revision: int = 1
 
     id: int
     workspace_id: int

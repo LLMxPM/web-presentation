@@ -656,6 +656,7 @@ class MutationJobService:
                     )
 
                 page_update_req = PageUpdateRequest(
+                    base_version_no=base_version,
                     page_content=plan_result.prepared_content,
                 )
                 updated_page = await page_service.update(
@@ -724,6 +725,7 @@ class MutationJobService:
                     )
 
                 comp_update_req = WorkspaceComponentUpdateRequest(
+                    draft_revision=job.payload_json.get("draft_revision"),
                     content=plan_result.prepared_content,
                 )
                 updated_comp = await comp_service.update(
@@ -767,6 +769,7 @@ class MutationJobService:
                 updated_comp = await comp_service.update(
                     component_id=target_comp_id,
                     payload=WorkspaceComponentUpdateRequest(
+                    draft_revision=job.payload_json.get("draft_revision"),
                         name=plan_result.name,
                         import_name=plan_result.import_name,
                         component_type=plan_result.component_type,

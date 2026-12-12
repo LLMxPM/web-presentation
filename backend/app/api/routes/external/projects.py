@@ -72,7 +72,7 @@ def _build_external_project_update_payload(
 
     try:
         # 只在请求显式携带 slideshow / audio_settings 时透传，避免“省略”被内部 DTO 误判为显式 null。
-        extra_kwargs: dict[str, object] = {}
+        extra_kwargs: dict[str, object] = {"config_revision": payload.config_revision}
         if "slideshow" in payload.model_fields_set:
             extra_kwargs["slideshow"] = payload.slideshow
         if "audio_settings" in payload.model_fields_set:
@@ -277,6 +277,7 @@ async def get_project_configuration(
         project.audio_settings,
     )
     return ExternalProjectConfigurationResponse(
+        config_revision=project.config_revision,
         project_id=project.id,
         workspace_id=project.workspace_id,
         presentation={
@@ -432,7 +433,7 @@ async def apply_project_style(
 
     project = await ProjectService(session).get(project_id, user_id=auth.user.id)
     await auth.ensure_workspace_access(project.workspace_id, session)
-    update_payload = ProjectUpdateRequest(configuration={"mode": "style", "style_id": payload.style_id})
+    update_payload = ProjectUpdateRequest(config_revision=payload.config_revision, configuration={"mode": "style", "style_id": payload.style_id})
     fingerprint = IdempotencyService.calculate_request_fingerprint(
         http_method="POST", path=request.url.path, json_data=payload.model_dump(mode="json")
     )
@@ -465,7 +466,7 @@ async def update_project_build_assets(
 
     project = await ProjectService(session).get(project_id, user_id=auth.user.id)
     await auth.ensure_workspace_access(project.workspace_id, session)
-    update_payload = ProjectUpdateRequest(build_extra_assets_json=payload.build_extra_assets_json)
+    update_payload = ProjectUpdateRequest(config_revision=payload.config_revision, build_extra_assets_json=payload.build_extra_assets_json)
     fingerprint = IdempotencyService.calculate_request_fingerprint(
         http_method="PUT", path=request.url.path, json_data=payload.model_dump(mode="json")
     )

@@ -166,6 +166,7 @@ export async function createProject(payload: {
 export async function updateProject(
   id: number,
   payload: Partial<{
+    config_revision: number
     workspace_id: number
     name: string
     description: string | null
@@ -248,7 +249,7 @@ export async function getProjectRoutes(projectId: number) {
 }
 
 /** 覆盖保存项目结构化路由树。 */
-export async function replaceProjectRoutes(projectId: number, payload: { routes: ProjectRouteItemWrite[] }) {
+export async function replaceProjectRoutes(projectId: number, payload: { routes_revision?: number; routes: ProjectRouteItemWrite[] }) {
   const { data } = await http.put<ProjectRouteTreeResponse>(`/projects/${projectId}/routes`, payload)
   return data
 }
@@ -336,6 +337,7 @@ export async function createComponent(payload: {
 export async function updateComponent(
   id: number,
   payload: Partial<{
+    draft_revision: number
     workspace_id: number
     content: string
     preview_schema: string
@@ -356,6 +358,7 @@ export async function updateComponent(
 export async function publishComponent(
   id: number,
   payload: {
+    draft_revision?: number
     release_name?: string | null
     change_note?: string | null
   },
@@ -498,7 +501,7 @@ function resolveDownloadFilename(contentDisposition: unknown): string | null {
 export async function restoreComponentVersionToDraft(
   id: number,
   versionNo: number,
-  payload: { change_note?: string | null; allow_missing_assets?: boolean },
+  payload: { draft_revision?: number; change_note?: string | null; allow_missing_assets?: boolean },
 ) {
   const { data } = await http.post<WorkspaceComponentItem>(`/components/${id}/versions/${versionNo}/restore-to-draft`, payload)
   return data
@@ -535,6 +538,8 @@ export async function createPage(payload: {
 export async function updatePage(
   id: number,
   payload: Partial<{
+    base_version_no: number
+    metadata_revision: number
     page_content: string
     file_type: string
     change_note: string | null
@@ -575,7 +580,7 @@ export async function createPageSnapshot(id: number, versionNo: number, payload:
 }
 
 /** 恢复指定页面版本为当前最新版本。 */
-export async function restorePageVersion(id: number, versionNo: number, payload: { change_note?: string | null }) {
+export async function restorePageVersion(id: number, versionNo: number, payload: { base_version_no?: number; metadata_revision?: number; change_note?: string | null }) {
   const { data } = await http.post<PageItem>(`/pages/${id}/versions/${versionNo}/restore`, payload)
   return data
 }

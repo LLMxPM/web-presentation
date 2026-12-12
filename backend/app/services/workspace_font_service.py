@@ -8,6 +8,7 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.edit_revision import check_edit
 from app.core.config import get_settings
 from app.core.exceptions import AppException
 from app.db.tx import acquire_row_write_lock
@@ -137,6 +138,7 @@ class WorkspaceFontService:
 
         await acquire_row_write_lock(self.session, Workspace, workspace_id)
         font_config = await self._get_font_config_or_raise(workspace_id, font_id)
+        await check_edit(self.session, font_config, "revision", payload.expected_revision)
         previous_family = font_config.family
         target_family = previous_family
         if payload.family_name is not None:
@@ -246,6 +248,7 @@ class WorkspaceFontService:
 
         await acquire_row_write_lock(self.session, Workspace, workspace_id)
         family = await self._get_family_or_raise(workspace_id, family_id)
+        await check_edit(self.session, family, "revision", payload.expected_revision)
         next_name = payload.name.strip()
         await self._ensure_family_name_available(workspace_id, next_name, exclude_family_id=family.id)
         family.name = next_name
@@ -774,6 +777,7 @@ class WorkspaceFontService:
             responses.append(
                 WorkspaceFontFamilyResponse(
                     id=family.id,
+                    revision=family.revision,
                     workspace_id=family.workspace_id,
                     name=family.name,
                     faces=face_responses,

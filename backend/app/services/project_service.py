@@ -4,6 +4,7 @@ from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.edit_revision import check_edit
 from app.core.code_generator import CODE_PREFIX_PROJECT, create_with_generated_code
 from app.core.config import get_settings
 from app.core.exceptions import AppException
@@ -66,6 +67,8 @@ class ProjectService:
             {
                 "id": project.id,
                 "workspace_id": project.workspace_id,
+                "config_revision": project.config_revision,
+                "routes_revision": project.routes_revision,
                 "workspace_name": project.workspace.name,
                 "code": project.code,
                 "name": project.name,
@@ -257,6 +260,8 @@ class ProjectService:
             raise AppException(status_code=404, code="PROJECT_NOT_FOUND", detail="项目不存在。")
         await self.workspace_service.ensure_access(project.workspace_id, user_id=operator_id)
 
+        if payload.model_fields_set - {"status", "config_revision"}:
+            await check_edit(self.session, project, "config_revision", payload.config_revision)
         target_workspace_id = (
             payload.workspace_id
             if payload.workspace_id is not None and payload.workspace_id != project.workspace_id

@@ -1090,7 +1090,7 @@ _COORDINATOR_OPERATION_GUIDES = (
         risk_level="write",
     ),
     _operation_guide("component", "update", "通过统一后台任务对组件草稿应用结构化 edits，并在写入前自动执行 Runtime 编译检查。", _write_parameters("component", "update", ComponentContentPayload, action="content", target_mode="single"), action="content",
-                     prerequisites=("先读取组件 detail，取得源码、draft_hash 和 base_published_version_no。",),
+                     prerequisites=("先读取组件 detail，取得源码、draft_hash、draft_revision 和 base_published_version_no。",),
                      constraints=("自动执行契约和 Runtime 编译检查，无需提前重复调用 validate_entity。", "新增 Tailwind 类必须是完整静态字符串；动态样式使用顶层枚举映射，禁止拼接 text-${tone}、from-${color} 等类名。", "组件颜色、字体和 Logo 应使用 Runtime 主题语义类或版本化 Runtime Kit，不要绑定当前项目的具体主题值。"),
                      side_effects=("结果只返回组件摘要和 edits 计数，不回显完整源码或源码 diff。",), error_recovery=("编辑锁冲突时重新读取组件 detail。", "根据 validation 短文本中的 code、message 和 profile 修复 edits；需要诊断 facts 时调用 validate_entity(detail=true)；unavailable/retryable=true 时稍后原样重试。"),
                      response_example={
@@ -1162,7 +1162,7 @@ _COORDINATOR_TOOL_SPECS = (
     _tool("archive_entity", "归档业务对象", "generic_business", "通用业务", "归档 1～100 个同类型对象；单项免确认，批量动态确认并整批原子执行。",
           default_instructions="只能归档真实查询得到的 ID；不得把归档解释成永久删除。", risk_level="write", sequential=True),
     _tool("validate_entity", "检查代码与预览差异", "generic_business", "通用业务", "检查当前页面或组件代码，也可检查完整候选源码、结构化 edits，或预览资源内容差异；不写入业务数据。",
-          default_instructions="页面和组件创建、源码更新会自动校验，不要在 create_entity 或 update_entity 前后重复调用；仅在需要单独检查当前代码、预先诊断候选代码或预览资源差异时使用。按操作手册选择 current、content、edits 或 preview。"),
+          default_instructions="页面和组件创建、源码更新会自动校验，不要在 create_entity 或 update_entity 前后重复调用；仅在需要单独检查当前代码、预先诊断候选代码或预览资源差异时使用。共享空间保存必须从当前详情携带相应的 metadata_revision、draft_revision、config_revision、routes_revision 或 expected_revision。遇到版本冲突应先比较变化并由用户确认，不得自动换基线重试。按操作手册选择 current、content、edits 或 preview。"),
     _tool("execute_action", "执行生命周期命令", "generic_business", "通用业务", "执行不能表达为字段 Patch 的对象生命周期命令；当前只开放组件发布。",
           default_instructions="当前仅使用 component.action.publish；检查、复制、上传和差异预览不属于生命周期命令。", risk_level="write", sequential=True),
     _tool('ask_user', '向用户单选提问', 'user_feedback', '用户交互', '向用户提出一个或多个结构化单选问题。',

@@ -98,6 +98,8 @@ class ProjectRouteItemWrite(BaseModel):
 class ProjectRouteTreeWriteRequest(BaseModel):
     """项目路由整树覆盖写入请求。"""
 
+    routes_revision: int | None = Field(default=None, ge=1)
+
     model_config = ConfigDict(extra="forbid")
 
     routes: list[ProjectRouteItemWrite] = Field(default_factory=list)
@@ -144,5 +146,7 @@ class ProjectRouteTreeItem(SchemaBase):
 
 class ProjectRouteTreeResponse(SchemaBase):
     """项目路由树查询响应。"""
+
+    routes_revision: int = 1
 
     routes: list[ProjectRouteTreeItem] = Field(default_factory=list)

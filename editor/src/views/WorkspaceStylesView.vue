@@ -1019,7 +1019,7 @@ async function saveStyle(payload: WorkspaceStyleEditorSavePayload): Promise<void
   saving.value = true
   try {
     if (editingStyle.value) {
-      await updateWorkspaceStyle(workspaceId.value, editingStyle.value.id, payload)
+      await updateWorkspaceStyle(workspaceId.value, editingStyle.value.id, { ...payload, expected_revision: editingStyle.value.revision })
     } else {
       await createWorkspaceStyle(workspaceId.value, payload)
     }

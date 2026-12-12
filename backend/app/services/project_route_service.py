@@ -7,6 +7,7 @@ from collections import defaultdict
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.edit_revision import advance_routes, check_edit
 from app.core.exceptions import AppException
 from app.models.enums import PageFileType, ProjectRouteType, RecordStatus
 from app.models.page import Page
@@ -69,6 +70,7 @@ class ProjectRouteService:
         """按整树覆盖方式保存项目路由配置与逐页放映覆盖。"""
 
         project = await self._get_project_or_raise(project_id)
+        await check_edit(self.session, project, "routes_revision", payload.routes_revision)
         page_map = await self._validate_write_payload(project, payload)
         # 重建前按“完整路径＋页面绑定”快照旧覆盖，不能依赖会被删除的旧路由 ID。
         legacy_overrides = await self._load_legacy_override_map(project.id)
@@ -132,6 +134,7 @@ class ProjectRouteService:
         """移除页面在项目路由中的所有绑定，并由调用方统一提交事务。"""
 
         project = await self._get_project_or_raise(project_id)
+        await advance_routes(self.session, project)
         await self.route_repository.delete_page_bindings(project.id, page_id)
         routes = await self.route_repository.list_by_project(project.id)
         children_by_parent = self._group_children(routes)
@@ -258,7 +261,7 @@ class ProjectRouteService:
                 )
             )
 
-        return ProjectRouteTreeResponse(routes=response_items)
+        return ProjectRouteTreeResponse(routes=response_items, routes_revision=project.routes_revision)
 
     async def _create_page_route_node(
         self,

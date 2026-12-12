@@ -15,6 +15,7 @@ class WorkspaceComponent(TimestampMixin, AuditMixin, SoftDeleteMixin, Base):
     """工作空间共享组件实体，当前行保存可编辑草稿，正式发布版另存版本表。"""
 
     __tablename__ = "workspace_components"
+    draft_revision: Mapped[int] = mapped_column(default=1, server_default="1", nullable=False)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id"), nullable=False, index=True)

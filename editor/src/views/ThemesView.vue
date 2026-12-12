@@ -639,7 +639,7 @@ async function processFontFilesSelection(target: HTMLInputElement, targetFamily:
         // 覆盖了已注册字体：指定目标族且不在该族时，把 face 移动到目标族。
         if (targetFamily && !targetFamily.faces.some(face => face.id === uploaded.font_config?.id)) {
           try {
-            await updateWorkspaceFont(workspaceId.value, uploaded.font_config.id, { family_name: targetFamily.name })
+            await updateWorkspaceFont(workspaceId.value, uploaded.font_config.id, { expected_revision: uploaded.font_config.revision, family_name: targetFamily.name })
             registeredCount += 1
           } catch (error) {
             failures.push(`${file.name}：${getErrorMessage(error, '移入字体族失败。')}`)
@@ -753,7 +753,7 @@ async function saveTheme(payload: WorkspaceThemePayload): Promise<void> {
   savingTheme.value = true
   try {
     if (editingTheme.value) {
-      await updateWorkspaceTheme(workspaceId.value, editingTheme.value.id, payload as never)
+      await updateWorkspaceTheme(workspaceId.value, editingTheme.value.id, { ...payload, expected_revision: editingTheme.value.revision } as never)
       Message.success('主题已更新。')
     } else {
       await createWorkspaceTheme(workspaceId.value, payload as never)
@@ -857,6 +857,7 @@ async function saveFont(payload: FontEditorSavePayload): Promise<void> {
   try {
     if (face) {
       await updateWorkspaceFont(workspaceId.value, face.id, {
+        expected_revision: face.revision,
         ...payload,
         status: 'active',
       })
@@ -949,7 +950,7 @@ async function confirmRenameFamily(family: WorkspaceFontFamilyItem): Promise<voi
   }
   savingFamily.value = true
   try {
-    await renameWorkspaceFontFamily(workspaceId.value, family.id, nextName)
+    await renameWorkspaceFontFamily(workspaceId.value, family.id, nextName, family.revision)
     Message.success('字体族已重命名。')
     cancelRenameFamily()
     await Promise.all([loadFonts(), loadThemes()])
@@ -990,10 +991,10 @@ async function handleFontReplaceFileChange(event: Event): Promise<void> {
     return
   }
   try {
-    await replaceWorkspaceAssetFile(workspaceId.value, face.asset_id, file)
+    await replaceWorkspaceAssetFile(workspaceId.value, face.asset_id, file, face.asset_url?.split("/by-hash/").pop())
     const nextFormat = inferFontFormat(file.name)
     if (face.font_format !== nextFormat) {
-      await updateWorkspaceFont(workspaceId.value, face.id, { font_format: nextFormat })
+      await updateWorkspaceFont(workspaceId.value, face.id, { expected_revision: face.revision, font_format: nextFormat })
     }
     Message.success('字体文件已替换。')
     await Promise.all([loadFonts(), loadThemes()])

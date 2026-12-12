@@ -15,6 +15,7 @@ class WorkspaceTheme(TimestampMixin, AuditMixin, SoftDeleteMixin, Base):
     """工作空间主题实体，维护主题主数据并通过资源 ID 关联 logo 与字体。"""
 
     __tablename__ = "workspace_themes"
+    revision: Mapped[int] = mapped_column(default=1, server_default="1", nullable=False)
     __table_args__ = (
         UniqueConstraint("workspace_id", "key", name="uq_workspace_themes_workspace_key"),
     )

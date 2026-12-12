@@ -169,6 +169,9 @@ async def edit_component(
     await auth.ensure_workspace_access(component.workspace_id, session)
     if payload.component_id != component_id:
         raise AppException(status_code=400, code="COMPONENT_ID_MISMATCH", detail="请求体 component_id 必须与路径参数一致。")
+    from app.services.edit_revision import require_baseline
+    await require_baseline(session, component.workspace_id, payload.base_draft_hash, "base_draft_hash")
+    await require_baseline(session, component.workspace_id, payload.draft_revision, "draft_revision")
     if payload.base_draft_hash is None:
         payload = payload.model_copy(update={"base_draft_hash": component.draft_hash})
     fingerprint = IdempotencyService.calculate_request_fingerprint(
@@ -218,6 +221,7 @@ async def update_component_metadata(
     async def _operation(record_id: int | None) -> tuple[int, WorkspaceComponentItem]:
         updated = await WorkspaceComponentService(session).update_metadata(
             component_id,
+            draft_revision=payload.draft_revision,
             name=payload.name,
             summary=payload.summary,
             summary_is_set="summary" in payload.model_fields_set,

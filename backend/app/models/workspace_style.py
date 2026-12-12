@@ -13,6 +13,7 @@ class WorkspaceStyle(TimestampMixin, AuditMixin, SoftDeleteMixin, Base):
     """工作空间样式实体，仅作为复制填充模板，不与项目建立持久关联。"""
 
     __tablename__ = "workspace_styles"
+    revision: Mapped[int] = mapped_column(default=1, server_default="1", nullable=False)
     __table_args__ = (
         UniqueConstraint("workspace_id", "key", name="uq_workspace_styles_workspace_key"),
     )

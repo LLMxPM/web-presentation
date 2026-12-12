@@ -180,6 +180,8 @@ class ExternalFontRegisterRequest(BaseModel):
 class ExternalFontUpdateRequest(BaseModel):
     """External API 更新字体配置请求。"""
 
+    expected_revision: int | None = Field(default=None, ge=1)
+
     model_config = ConfigDict(extra="forbid")
 
     family_name: str | SkipJsonSchema[None] = Field(default=None, min_length=1, max_length=255, description="移动到的目标字体族名；可省略，不允许 null")
@@ -252,6 +254,8 @@ class ExternalBatchArchiveResponse(BaseModel):
 
 class ExternalPageMetadataUpdateRequest(BaseModel):
     """External API 页面轻量元数据更新请求，禁止绕过 Mutation 写入源码。"""
+
+    metadata_revision: int | None = Field(default=None, ge=1)
 
     model_config = ConfigDict(extra="forbid")
 
@@ -336,6 +340,8 @@ class ExternalProjectAudioSettings(BaseModel):
 class ExternalProjectConfigurationUpdateRequest(BaseModel):
     """External API 项目配置整体更新请求。"""
 
+    config_revision: int | None = Field(default=None, ge=1)
+
     model_config = ConfigDict(extra="forbid")
 
     configuration: dict[str, Any] = Field(default_factory=dict, description="项目展示与运行时配置")
@@ -367,6 +373,7 @@ class ExternalProjectConfigurationUpdateRequest(BaseModel):
 
 
 class ExternalProjectApplyStyleRequest(BaseModel):
+    config_revision: int | None = Field(default=None, ge=1)
     """External API 将样式方案应用到项目的请求。"""
 
     model_config = ConfigDict(extra="forbid")
@@ -375,6 +382,7 @@ class ExternalProjectApplyStyleRequest(BaseModel):
 
 
 class ExternalProjectBuildAssetsRequest(BaseModel):
+    config_revision: int | None = Field(default=None, ge=1)
     """External API 项目额外资源配置更新请求。"""
 
     model_config = ConfigDict(extra="forbid")
@@ -383,6 +391,7 @@ class ExternalProjectBuildAssetsRequest(BaseModel):
 
 
 class ExternalProjectConfigurationResponse(BaseModel):
+    config_revision: int | None = Field(default=None, ge=1)
     """External API 项目配置读取响应。"""
 
     model_config = ConfigDict(extra="forbid")
@@ -459,6 +468,8 @@ class ExternalAssetContentCreateRequest(BaseModel):
 class ExternalAssetContentUpdateRequest(BaseModel):
     """External API 文本资源内容更新请求。"""
 
+    expected_revision: int | None = Field(default=None, ge=1)
+
     model_config = ConfigDict(extra="forbid")
 
     content: str = Field(..., min_length=1)
@@ -487,6 +498,8 @@ class ExternalAssetCopyRequest(BaseModel):
 class ExternalComponentComplexUpdateRequest(BaseModel):
     """External API 组件结构字段更新请求，进入 Mutation Job。"""
 
+    draft_revision: int | None = Field(default=None, ge=1)
+
     model_config = ConfigDict(extra="forbid")
 
     component_id: int = Field(..., ge=1)
@@ -498,6 +511,8 @@ class ExternalComponentComplexUpdateRequest(BaseModel):
 
 class ExternalComponentMetadataMutationRequest(BaseModel):
     """External API 组件重校验元数据 Mutation 请求。"""
+
+    draft_revision: int | None = Field(default=None, ge=1)
 
     model_config = ConfigDict(extra="forbid")
 
@@ -525,6 +540,8 @@ class ExternalComponentMetadataMutationRequest(BaseModel):
 
 class ExternalComponentMetadataUpdateRequest(BaseModel):
     """External API 组件轻量元数据更新请求，结构与源码字段继续走 Mutation。"""
+
+    draft_revision: int | None = Field(default=None, ge=1)
 
     model_config = ConfigDict(extra="forbid")
 
@@ -579,6 +596,8 @@ class ExternalComponentCreateMutationRequest(BaseModel):
 
 class ExternalComponentApplyEditsMutationRequest(BaseModel):
     """组件结构化编辑异步 Mutation 任务请求。"""
+
+    draft_revision: int | None = Field(default=None, ge=1)
 
     model_config = ConfigDict(extra="forbid")
 
@@ -691,6 +710,8 @@ class ExternalThemeCreateRequest(BaseModel):
 
 class ExternalThemeUpdateRequest(BaseModel):
     """External API 主题更新请求。"""
+
+    expected_revision: int | None = Field(default=None, ge=1)
 
     model_config = ConfigDict(extra="forbid")
 

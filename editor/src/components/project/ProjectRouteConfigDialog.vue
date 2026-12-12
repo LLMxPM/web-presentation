@@ -110,12 +110,13 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
-  save: [payload: { routes: ProjectRouteItemWrite[]; entryRoute?: string | null }]
+  save: [payload: { routes_revision?: number; routes: ProjectRouteItemWrite[]; entryRoute?: string | null }]
   'open-project-settings': []
 }>()
 
 const routePages = ref<PageItem[]>([])
 const pageMeta = ref<Map<number, RoutePageMeta>>(new Map())
+const routesRevision = ref<number>()
 const draftRoutes = ref<ProjectRouteItemWrite[]>([])
 const routeEditorLoading = ref(false)
 const routeLoadToken = ref(0)
@@ -184,6 +185,7 @@ function handleSave(entryRoute?: string | null): void {
     return
   }
   emit('save', {
+    routes_revision: routesRevision.value,
     routes: draftRoutes.value,
     entryRoute: entryRoute ?? null,
   })
@@ -223,6 +225,7 @@ async function loadRouteEditorData(project: ProjectItem): Promise<void> {
 
     routePages.value = pagesResponse.items
     pageMeta.value = buildPageMeta(pagesResponse.items, routesResponse.routes)
+    routesRevision.value = routesResponse.routes_revision
     draftRoutes.value = mapRouteTreeToWriteItems(routesResponse.routes)
     initialSnapshot.value = serializeRoutes(draftRoutes.value)
     selectedKey.value = null

@@ -272,6 +272,7 @@ class PageVisualEditService:
             updated_page = await self.page_service.update(
                 page_id,
                 PageUpdateRequest(
+                    base_version_no=payload.base_version_no,
                     page_content=candidate_source,
                     change_note=payload.change_note or "可视化编辑",
                 ),

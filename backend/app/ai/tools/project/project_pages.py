@@ -173,6 +173,7 @@ def build_update_page_metadata_tool(
         summary: str | None = None,
         speaker_notes: str | None = None,
         change_note: str | None = None,
+        metadata_revision: int | None = None,
     ) -> dict[str, Any]:
         """修改当前项目内页面的名称、说明或演讲者备注，不修改页面源码。"""
 
@@ -219,7 +220,7 @@ def build_update_page_metadata_tool(
                 update_payload["speaker_notes"] = speaker_notes
             updated = await page_service.update(
                 int(page_id),
-                PageUpdateRequest(**update_payload),
+                PageUpdateRequest(**update_payload, metadata_revision=metadata_revision),
                 operator_id,
             )
             return {

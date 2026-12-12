@@ -173,6 +173,7 @@ async def update_page_metadata(
     async def _operation(record_id: int | None) -> tuple[int, PageItem]:
         updated = await PageService(session).update_metadata(
             page_id,
+            metadata_revision=payload.metadata_revision,
             title=payload.title,
             summary=payload.summary,
             summary_is_set="summary" in payload.model_fields_set,

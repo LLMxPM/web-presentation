@@ -184,3 +184,40 @@ async def test_ticket_cannot_survive_removal(team):
     assert (await team.owner.delete(team.url + f"/members/{uid}?expected_revision=1")).status_code == 204
     denied = await team.editor.post(path, json={"preview_token": token})
     assert denied.status_code == 403 and denied.headers["cache-control"] == "no-store"
+
+async def test_conflicts_are_independent_for_source_notes_and_routes(team):
+    """共同基线只允许保存一次，备注独立于源码，归档也使旧路由树失效。"""
+    from app.db.session import get_session_factory
+    from app.core.time_utils import utc_now
+    from app.models.workspace import Workspace
+
+    page = await create_shared_page(team)
+    async with get_session_factory()() as session:
+        (await session.get(Workspace, team.a)).collaboration_started_at = utc_now()
+        await session.commit()
+    page_url = f"/api/pages/{page['id']}"
+    project_url = f"/api/projects/{page['project_id']}"
+    routes = project_url + "/routes"
+    edit = {"page_content": "<template><div>甲</div></template>"}
+    assert (await team.editor.patch(page_url, json=edit)).status_code == 409
+    edit["base_version_no"] = page["current_version_no"]
+    saved = await team.owner.patch(page_url, json=edit)
+    assert saved.status_code == 200, saved.text
+    edit["page_content"] = "<template><div>乙</div></template>"
+    assert (await team.editor.patch(page_url, json=edit)).status_code == 409
+    note = {"metadata_revision": page["metadata_revision"], "speaker_notes": "讲稿"}
+    annotated = (await team.editor.patch(page_url, json=note)).json()
+    assert annotated["current_version_no"] == saved.json()["current_version_no"]
+    assert (await team.owner.patch(page_url, json=note)).status_code == 409
+    assert (await team.owner.get(page_url)).json()["page_content"] == saved.json()["page_content"]
+    project = (await team.owner.get(project_url)).json()
+    config = {"config_revision": project["config_revision"], "name": "更名"}
+    assert (await team.owner.patch(project_url, json=config)).status_code == 200
+    assert (await team.editor.patch(project_url, json=config)).status_code == 409
+    tree = {"routes_revision": project["routes_revision"], "routes": []}
+    first = await team.editor.put(routes, json=tree)
+    assert first.status_code == 200, first.text
+    assert (await team.owner.put(routes, json=tree)).status_code == 409
+    tree["routes_revision"] = first.json()["routes_revision"]
+    assert (await team.editor.patch(page_url, json={"status": "archived"})).status_code == 200
+    assert (await team.owner.put(routes, json=tree)).status_code == 409

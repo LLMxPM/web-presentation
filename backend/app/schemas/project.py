@@ -108,6 +108,8 @@ class ProjectCreateRequest(BaseModel):
 class ProjectUpdateRequest(BaseModel):
     """更新项目入参，项目专属字段与共享样式配置明确分层。"""
 
+    config_revision: int | None = Field(default=None, ge=1)
+
     model_config = ConfigDict(extra="forbid")
 
     workspace_id: int | None = None
@@ -152,6 +154,9 @@ class ProjectUpdateRequest(BaseModel):
 
 class ProjectItem(SchemaBase):
     """项目响应模型，同时返回所属工作空间信息。"""
+
+    config_revision: int = 1
+    routes_revision: int = 1
 
     id: int
     workspace_id: int

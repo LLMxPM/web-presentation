@@ -111,6 +111,8 @@ class WorkspaceThemeCreateRequest(WorkspaceThemeBaseRequest):
 class WorkspaceThemeUpdateRequest(BaseModel):
     """更新主题请求。"""
 
+    expected_revision: int | None = Field(default=None, ge=1)
+
     key: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^[a-z0-9_-]+$")
     name: str | None = Field(default=None, min_length=1, max_length=128)
     description: str | None = Field(default=None, max_length=2000)
@@ -178,6 +180,8 @@ class WorkspaceThemeFontFamilySummary(BaseModel):
 
 class WorkspaceThemeItem(BaseModel):
     """工作空间主题响应模型。"""
+
+    revision: int = 1
 
     model_config = ConfigDict(from_attributes=True)
 

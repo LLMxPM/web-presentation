@@ -529,6 +529,7 @@ const presentationConfigDialogVisible = ref(false)
 const presentationConfigInitialTab = ref<'presentation' | 'slideshow'>('presentation')
 const suggestedReferenceAssetsDialogVisible = ref(false)
 const suggestedComponentsDialogVisible = ref(false)
+const configRevision = ref<number>()
 const routeConfigDialogVisible = ref(false)
 const archivedPagesDialogVisible = ref(false)
 const pageCopyDialogVisible = ref(false)
@@ -926,7 +927,7 @@ async function handleBatchAddToRoute(): Promise<void> {
     selectedUnroutedPages.value.forEach((page) => {
       nextRoutes = appendRootPageRoute(nextRoutes, page)
     })
-    await replaceProjectRoutes(projectDetails.value.id, { routes: nextRoutes })
+    await replaceProjectRoutes(projectDetails.value.id, { routes_revision: routeTree.routes_revision, routes: nextRoutes })
     await refreshPageListCaches()
     Message.success(`已将 ${selectedUnroutedPages.value.length} 个页面加入项目路由。`)
     clearUnroutedSelection()
@@ -958,7 +959,7 @@ async function handleBatchRemoveFromRoute(): Promise<void> {
     const selectedPageIds = new Set(selectedRoutedPages.value.map(page => page.id))
     const routeTree = await getProjectRoutes(projectDetails.value.id)
     const nextRoutes = removePagesFromProjectRoutes(mapRouteTreeToWriteItems(routeTree.routes), selectedPageIds)
-    await replaceProjectRoutes(projectDetails.value.id, { routes: nextRoutes })
+    await replaceProjectRoutes(projectDetails.value.id, { routes_revision: routeTree.routes_revision, routes: nextRoutes })
     await refreshPageListCaches()
     Message.success(`已将 ${selectedPageIds.size} 个页面移出项目路由。`)
     clearRoutedSelection()
@@ -1173,16 +1174,19 @@ async function handleSavePageScreenshot(page: PageItem): Promise<void> {
 function openBuildDialog(): void {
   projectBuildResourceIssueCode.value = null
   projectBuildResourceIssue.value = null
+  configRevision.value = projectDetails.value?.config_revision
   projectBuildDialogVisible.value = true
   void projectBuildAssetSummaryQuery.refetch()
 }
 
 function openProjectIdentityDialog(): void {
+  configRevision.value = projectDetails.value?.config_revision
   projectIdentityDialogVisible.value = true
 }
 
 function openPresentationConfigDialog(): void {
   presentationConfigInitialTab.value = 'presentation'
+  configRevision.value = projectDetails.value?.config_revision
   presentationConfigDialogVisible.value = true
 }
 
@@ -1191,6 +1195,7 @@ function openPresentationConfigDialog(): void {
  */
 function handleRouteOpenProjectSettings(): void {
   presentationConfigInitialTab.value = 'slideshow'
+  configRevision.value = projectDetails.value?.config_revision
   presentationConfigDialogVisible.value = true
 }
 
@@ -1244,7 +1249,7 @@ async function handleAddPageToRoute(page: PageItem): Promise<void> {
   try {
     const routeTree = await getProjectRoutes(projectDetails.value.id)
     const nextRoutes = appendRootPageRoute(mapRouteTreeToWriteItems(routeTree.routes), page)
-    await replaceProjectRoutes(projectDetails.value.id, { routes: nextRoutes })
+    await replaceProjectRoutes(projectDetails.value.id, { routes_revision: routeTree.routes_revision, routes: nextRoutes })
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['pages-by-project', projectId.value] }),
       queryClient.invalidateQueries({ queryKey: ['project', projectId.value] }),
@@ -1268,7 +1273,7 @@ async function handleProjectIdentityUpdate(payload: { name: string; description:
 
   projectIdentitySaving.value = true
   try {
-    await updateProject(projectDetails.value.id, payload)
+    await updateProject(projectDetails.value.id, { ...payload, config_revision: configRevision.value })
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['project', projectId.value] }),
       queryClient.invalidateQueries({ queryKey: ['projects-by-ws', workspaceId.value] }),
@@ -1305,7 +1310,7 @@ async function handlePresentationConfigSave(payload: {
 
   presentationConfigSaving.value = true
   try {
-    await updateProject(projectDetails.value.id, payload)
+    await updateProject(projectDetails.value.id, { ...payload, config_revision: configRevision.value })
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['project', projectId.value] }),
       queryClient.invalidateQueries({ queryKey: ['projects-by-ws', workspaceId.value] }),
@@ -1325,6 +1330,7 @@ async function handlePresentationConfigSave(payload: {
  * @param payload 最新路由树与可选放映入口
  */
 async function handleRouteSave(payload: {
+  routes_revision?: number
   routes: ProjectRouteItemWrite[]
   entryRoute?: string | null
 }): Promise<void> {
@@ -1336,7 +1342,7 @@ async function handleRouteSave(payload: {
   const presentationWindow = payload.entryRoute ? preopenProjectPresentationWindow() : null
   routeSaving.value = true
   try {
-    await replaceProjectRoutes(projectIdValue, { routes: payload.routes })
+    await replaceProjectRoutes(projectIdValue, { routes_revision: payload.routes_revision, routes: payload.routes })
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['pages-by-project', projectId.value] }),
       queryClient.invalidateQueries({ queryKey: ['project', projectId.value] }),
@@ -1562,10 +1568,12 @@ async function saveProjectBuildExtraAssetsConfig(assetNames: string[]): Promise<
   projectBuildExtraAssetsSaving.value = true
   try {
     const updatedProject = await updateProject(projectDetails.value.id, {
+      config_revision: configRevision.value,
       build_extra_assets_json: {
         asset_names: assetNames,
       },
     })
+    configRevision.value = updatedProject.config_revision
     queryClient.setQueryData(['project', projectId.value], updatedProject)
     await queryClient.invalidateQueries({ queryKey: ['projects-by-ws', workspaceId.value] })
     await queryClient.invalidateQueries({ queryKey: ['project-build-assets', projectId.value] })

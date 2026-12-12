@@ -130,6 +130,7 @@ class ProjectCreatePayload(OperationArgumentsModel):
 
 class ProjectMetadataPayload(NonEmptyPatchModel):
     """修改项目名称与说明。"""
+    config_revision: int | None = Field(default=None, ge=1, description="从目标详情读取，协作空间覆盖写入必填。")
 
     name: str | None = Field(default=None, min_length=1, max_length=128, description="新的项目名称。")
     description: str | None = Field(default=None, max_length=2000, description="新的项目说明。")
@@ -137,20 +138,24 @@ class ProjectMetadataPayload(NonEmptyPatchModel):
 
 class ProjectConfigurationPayload(StyleConfigurationPatch):
     """部分更新项目展示配置和建议组件快照。"""
+    config_revision: int | None = Field(default=None, ge=1, description="从目标详情读取，协作空间覆盖写入必填。")
 
 
 class ProjectApplyStylePayload(OperationArgumentsModel):
     """从工作空间样式完整覆盖项目样式快照。"""
+    config_revision: int | None = Field(default=None, ge=1, description="从目标详情读取，协作空间覆盖写入必填。")
 
     style_id: int = Field(gt=0, description="当前工作空间内 active 样式 ID。")
 
 
 class ProjectBuildAssetsPayload(ProjectBuildExtraAssetsConfig):
     """修改项目构建时额外打包的资源名。"""
+    config_revision: int | None = Field(default=None, ge=1, description="从目标详情读取，协作空间覆盖写入必填。")
 
 
 class ProjectSlideshowPayload(OperationArgumentsModel):
     """完整替换项目默认放映配置；不做字段级补全。"""
+    config_revision: int | None = Field(default=None, ge=1, description="从目标详情读取，协作空间覆盖写入必填。")
 
     slideshow: SlideshowSettings = Field(description="完整放映配置：transition、advance、loop。")
 
@@ -184,6 +189,7 @@ class PageCreatePayload(OperationArgumentsModel):
 
 class PageMetadataPayload(NonEmptyPatchModel):
     """页面元数据修改参数。"""
+    metadata_revision: int | None = Field(default=None, ge=1, description="从目标详情读取，协作空间覆盖写入必填。")
 
     title: str | None = Field(default=None, min_length=1, max_length=128, description="新的页面标题。")
     summary: str | None = Field(default=None, max_length=500, description="新的页面摘要；空字符串表示清空。")
@@ -234,6 +240,7 @@ class ComponentCreatePayload(OperationArgumentsModel):
 
 class ComponentMetadataPayload(NonEmptyPatchModel):
     """组件元数据修改参数。"""
+    draft_revision: int | None = Field(default=None, ge=1, description="从目标详情读取，协作空间覆盖写入必填。")
 
     name: str | None = Field(default=None, min_length=1, max_length=128, description="新的组件展示名称。")
     import_name: str | None = Field(default=None, min_length=1, max_length=128, description="新的 PascalCase 引用名。")
@@ -259,6 +266,7 @@ class ComponentMetadataPayload(NonEmptyPatchModel):
 
 class ComponentContentPayload(OperationArgumentsModel):
     """组件源码结构化修改参数。"""
+    draft_revision: int | None = Field(default=None, ge=1, description="从目标详情读取，协作空间覆盖写入必填。")
 
     edits: list[SourceEditInput] = Field(min_length=1, description="按顺序应用的结构化源码编辑。")
     base_draft_hash: str = Field(min_length=1, description="读取组件详情时得到的当前草稿 SHA-256 指纹。")
@@ -308,6 +316,7 @@ class AssetCreatePayload(OperationArgumentsModel):
 
 class AssetMetadataPayload(NonEmptyPatchModel):
     """资源元数据修改参数。"""
+    expected_revision: int | None = Field(default=None, ge=1, description="从目标详情读取，协作空间覆盖写入必填。")
 
     name: str | None = Field(default=None, min_length=1, description="新的稳定资源名。")
     original_name: str | None = Field(default=None, min_length=1, description="新的展示文件名。")
@@ -329,6 +338,7 @@ class AssetMetadataPayload(NonEmptyPatchModel):
 
 class AssetContentPayload(OperationArgumentsModel):
     """资源内容写入参数。"""
+    expected_revision: int | None = Field(default=None, ge=1, description="从目标详情读取，协作空间覆盖写入必填。")
 
     content: str = Field(description="要写入的完整资源文本内容。")
     change_note: str | None = Field(default=None, description="本次内容修改说明。")
@@ -345,6 +355,7 @@ class ThemeCreatePayload(OperationArgumentsModel):
 
 class ThemeUpdatePayload(NonEmptyPatchModel):
     """限制内容助手修改主题时不能接触 Logo 和字体字段。"""
+    expected_revision: int | None = Field(default=None, ge=1, description="从目标详情读取，协作空间覆盖写入必填。")
 
     name: str | None = Field(default=None, min_length=1, max_length=128, description="新的主题名称。")
     description: str | None = Field(default=None, max_length=2000, description="新的主题说明。")
@@ -362,6 +373,7 @@ class StyleCreatePayload(OperationArgumentsModel):
 
 class StyleMetadataPayload(NonEmptyPatchModel):
     """修改工作空间样式名称与说明。"""
+    expected_revision: int | None = Field(default=None, ge=1, description="从目标详情读取，协作空间覆盖写入必填。")
 
     name: str | None = Field(default=None, min_length=1, max_length=128, description="新的样式名称。")
     description: str | None = Field(default=None, max_length=2000, description="新的样式说明。")
@@ -369,10 +381,12 @@ class StyleMetadataPayload(NonEmptyPatchModel):
 
 class StyleConfigurationPayload(StyleConfigurationPatch):
     """部分更新工作空间样式配置与建议组件。"""
+    expected_revision: int | None = Field(default=None, ge=1, description="从目标详情读取，协作空间覆盖写入必填。")
 
 
 class ComponentPublishPayload(OperationArgumentsModel):
     """发布组件草稿参数。"""
+    draft_revision: int | None = Field(default=None, ge=1, description="从目标详情读取，协作空间覆盖写入必填。")
 
     release_name: str | None = Field(default=None, description="可选发布版本名称。")
     change_note: str | None = Field(default=None, description="发布说明。")
@@ -466,6 +480,7 @@ class NamedCopyPayload(OperationArgumentsModel):
 
 class ReplaceRoutesPayload(OperationArgumentsModel):
     """项目路由树全量替换参数。"""
+    routes_revision: int | None = Field(default=None, ge=1, description="从目标详情读取，协作空间覆盖写入必填。")
 
     routes: list[ProjectRouteItemWrite] = Field(description="完整的新路由树；未包含的现有节点会被移除。")
     change_note: str | None = Field(default=None, description="本次路由调整说明。")

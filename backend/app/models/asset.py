@@ -15,6 +15,7 @@ class WorkspaceAsset(TimestampMixin, Base):
     """工作空间内的静态资源，可供组装发布与预览。"""
 
     __tablename__ = "workspace_assets"
+    revision: Mapped[int] = mapped_column(default=1, server_default="1", nullable=False)
     __table_args__ = (
         UniqueConstraint("workspace_id", "name", name="uq_workspace_assets_workspace_name"),
     )

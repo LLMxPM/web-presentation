@@ -321,10 +321,10 @@ def test_project_configuration_guides_should_replace_dangerous_actions() -> None
     apply_style = get_operation_guide_spec("project.update.apply_style")
 
     assert routes is not None and configuration is not None and apply_style is not None
-    assert set(routes.parameters["properties"]["payload"]["properties"]) == {"routes", "change_note"}
+    assert set(routes.parameters["properties"]["payload"]["properties"]) == {"routes", "change_note", "routes_revision"}
     assert "全量覆盖" in "".join(routes.constraints)
-    assert set(configuration.parameters["properties"]["payload"]["properties"]) == {"presentation", "suggested_components"}
-    assert set(apply_style.parameters["properties"]["payload"]["properties"]) == {"style_id"}
+    assert set(configuration.parameters["properties"]["payload"]["properties"]) == {"presentation", "suggested_components", "config_revision"}
+    assert set(apply_style.parameters["properties"]["payload"]["properties"]) == {"style_id", "config_revision"}
     assert not any("rename_key" in guide.operation_key for guide in list_operation_guide_specs())
 
 

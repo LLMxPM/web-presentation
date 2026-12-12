@@ -664,6 +664,7 @@ async def _update_entity(
         if action == "route_tree":
             context = await _with_project_scope(session_factory, run_context, target_id)
             return await _call_internal(tools["update_project_route_tree"], context, payload)
+        config_revision = payload.pop("config_revision", None)
         if action == "metadata":
             request_payload = payload
         elif action == "configuration":
@@ -678,6 +679,7 @@ async def _update_entity(
             request_payload = {"slideshow": payload["slideshow"]}
         else:
             raise AppException(status_code=400, code="AI_ENTITY_UPDATE_UNSUPPORTED", detail="项目不支持指定更新 action。")
+        request_payload["config_revision"] = config_revision
         async with session_factory() as session:
             current = await ProjectService(session).get(target_id, user_id=operator_id)
             _ensure_workspace(current.workspace_id, workspace_id)
@@ -695,7 +697,9 @@ async def _update_entity(
             )
             return _theme_payload(updated)
     if resource_type == "style":
+        expected_revision = payload.pop("expected_revision", None)
         request_payload = payload if action == "metadata" else {"configuration": payload}
+        request_payload["expected_revision"] = expected_revision
         async with session_factory() as session:
             updated = await WorkspaceStyleService(session).update(
                 workspace_id,
@@ -1262,6 +1266,7 @@ def _theme_payload(item: Any) -> dict[str, Any]:
     return {
         "id": item.id,
         "workspace_id": item.workspace_id,
+        "revision": item.revision,
         "key": item.key,
         "name": item.name,
         "description": item.description,

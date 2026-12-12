@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.edit_revision import check_edit
 from app.core.component_preview_schema import (
     validate_component_preview_schema_text,
     validate_content_component_size_controls,
@@ -147,6 +148,8 @@ class WorkspaceComponentService:
 
         component = await self._get_component_or_raise(component_id)
         await self.workspace_service.ensure_access(component.workspace_id, user_id=operator_id)
+        if payload.model_fields_set - {"status", "draft_revision"}:
+            await check_edit(self.session, component, "draft_revision", payload.draft_revision)
         next_workspace_id = payload.workspace_id if payload.workspace_id is not None else component.workspace_id
         next_import_name = payload.import_name if payload.import_name is not None else component.import_name
         next_status = payload.status if payload.status is not None else RecordStatus(component.status)
@@ -212,12 +215,14 @@ class WorkspaceComponentService:
         summary: str | None,
         summary_is_set: bool,
         operator_id: int,
+        draft_revision: int | None = None,
         commit: bool = True,
     ) -> WorkspaceComponentItem:
         """仅更新轻量元数据，不触发源码、previewSchema 或依赖校验。"""
 
         component = await self._get_component_or_raise(component_id)
         await self.workspace_service.ensure_access(component.workspace_id, user_id=operator_id)
+        await check_edit(self.session, component, "draft_revision", draft_revision)
         if name is not None:
             component.name = name
         if summary_is_set:
@@ -242,6 +247,7 @@ class WorkspaceComponentService:
 
         component = await self._get_component_or_raise(component_id)
         await self.workspace_service.ensure_access(component.workspace_id, user_id=operator_id)
+        await check_edit(self.session, component, "draft_revision", payload.draft_revision)
         await self.version_service.publish_draft(
             component=component,
             operator_id=operator_id,
@@ -296,6 +302,7 @@ class WorkspaceComponentService:
 
         component = await self._get_component_or_raise(component_id)
         await self.workspace_service.ensure_access(component.workspace_id, user_id=operator_id)
+        await check_edit(self.session, component, "draft_revision", payload.draft_revision)
         await self.version_service.restore_version_to_draft(
             component=component,
             version_no=version_no,
@@ -448,6 +455,7 @@ class WorkspaceComponentService:
                 "workspace_name": getattr(component, "workspace_name", None),
                 "code": component.code,
                 "content": component.content,
+                "draft_revision": component.draft_revision,
                 "draft_hash": calculate_source_hash(component.content),
                 "preview_schema": component.preview_schema,
                 "current_version_no": component.current_version_no,

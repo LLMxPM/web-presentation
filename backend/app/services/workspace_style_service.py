@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.edit_revision import check_edit
 from app.core.exceptions import AppException
 from app.core.time_utils import utc_now
 from app.models.workspace import Workspace
@@ -167,6 +168,7 @@ class WorkspaceStyleService:
         """更新工作空间样式；不会影响已经复制到项目中的配置。"""
 
         style = await self._get_style_or_raise(workspace_id, style_id)
+        await check_edit(self.session, style, "revision", payload.expected_revision)
         payload_fields = payload.model_fields_set
         if "name" in payload_fields and payload.name is not None:
             style.name = payload.name
@@ -296,6 +298,7 @@ class WorkspaceStyleService:
         return WorkspaceStyleItem.model_validate(
             {
                 "id": style.id,
+                "revision": style.revision,
                 "workspace_id": style.workspace_id,
                 "key": style.key,
                 "name": style.name,

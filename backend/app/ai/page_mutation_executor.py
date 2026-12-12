@@ -442,6 +442,7 @@ class AiPageMutationExecutor:
             updated_page = await PageService(session).update(
                 context.page_id,
                 PageUpdateRequest(
+                    base_version_no=context.base_version_no,
                     page_content=current_edit_result.next_content,
                     change_note=_optional_string(context.arguments.get("change_note")) or "AI 助手页面更新",
                 ),

@@ -521,6 +521,7 @@ export type AssetContentResponse = {
 }
 
 export type AssetContentUpdateRequest = {
+  "expected_revision"?: (number) | (null)
   "content": string
   "change_note"?: (string) | (null)
 }
@@ -542,6 +543,7 @@ export type AssetDeleteBlockingReason = {
 }
 
 export type AssetFontConfigSummary = {
+  "revision"?: number
   "id": number
   "asset_id": number
   "asset_name": string
@@ -692,6 +694,7 @@ export type AssetRenderHintBackfillJobResponse = {
 }
 
 export type AssetResponse = {
+  "revision"?: number
   "id": number
   "workspace_id": number
   "name": string
@@ -735,6 +738,7 @@ export type AssetRole = "foundation" | "content"
 export type AssetType = "icon" | "font" | "image" | "video" | "audio" | "drawio" | "mermaid" | "chart" | "formula" | "model3d"
 
 export type AssetUpdateRequest = {
+  "expected_revision"?: (number) | (null)
   "name"?: (string) | (null)
   "original_name"?: (string) | (null)
   "description"?: (string) | (null)
@@ -868,6 +872,7 @@ export type Body_upload_asset_api_v1_assets_post = {
   "name"?: (string) | (null)
   "description"?: (string) | (null)
   "tags"?: (string) | (null)
+  "expected_revision"?: (number) | (null)
   "overwrite"?: boolean
 }
 
@@ -877,6 +882,7 @@ export type Body_upload_asset_file_api_workspaces__workspace_id__assets_upload_p
   "tags"?: string
   "name"?: (string) | (null)
   "description"?: (string) | (null)
+  "expected_revision"?: (number) | (null)
   "overwrite"?: boolean
 }
 
@@ -1229,6 +1235,7 @@ export type ExternalAssetContentPreviewRequest = {
 }
 
 export type ExternalAssetContentUpdateRequest = {
+  "expected_revision"?: (number) | (null)
   "content": string
   "change_note"?: (string) | (null)
 }
@@ -1278,6 +1285,7 @@ export type ExternalCapabilitiesResponse = {
 }
 
 export type ExternalComponentApplyEditsMutationRequest = {
+  "draft_revision"?: (number) | (null)
   "component_id": number
   "base_version_no": number
   "base_draft_hash"?: (string) | (null)
@@ -1295,6 +1303,7 @@ export type ExternalComponentCreateMutationRequest = {
 }
 
 export type ExternalComponentMetadataMutationRequest = {
+  "draft_revision"?: (number) | (null)
   "component_id": number
   "base_version_no"?: (number) | (null)
   "base_draft_hash"?: (string) | (null)
@@ -1307,6 +1316,7 @@ export type ExternalComponentMetadataMutationRequest = {
 }
 
 export type ExternalComponentMetadataUpdateRequest = {
+  "draft_revision"?: (number) | (null)
   "name"?: (string) | (null)
   "summary"?: (string) | (null)
 }
@@ -1358,6 +1368,7 @@ export type ExternalFontRegisterRequest = {
 }
 
 export type ExternalFontUpdateRequest = {
+  "expected_revision"?: (number) | (null)
   "family_name"?: string
   "font_format"?: string
   "font_weight"?: string
@@ -1416,6 +1427,7 @@ export type ExternalPageCreateMutationRequest = {
 }
 
 export type ExternalPageMetadataUpdateRequest = {
+  "metadata_revision"?: (number) | (null)
   "title"?: (string) | (null)
   "summary"?: (string) | (null)
   "speaker_notes"?: (string) | (null)
@@ -1453,6 +1465,7 @@ export type ExternalPreviewArtifactCreateRequest = {
 }
 
 export type ExternalProjectApplyStyleRequest = {
+  "config_revision"?: (number) | (null)
   "style_id": number
 }
 
@@ -1464,10 +1477,12 @@ export type ExternalProjectAudioSettings = {
 }
 
 export type ExternalProjectBuildAssetsRequest = {
+  "config_revision"?: (number) | (null)
   "build_extra_assets_json"?: Record<string, unknown>
 }
 
 export type ExternalProjectConfigurationResponse = {
+  "config_revision"?: (number) | (null)
   "project_id": number
   "workspace_id": number
   "presentation": Record<string, unknown>
@@ -1478,6 +1493,7 @@ export type ExternalProjectConfigurationResponse = {
 }
 
 export type ExternalProjectConfigurationUpdateRequest = {
+  "config_revision"?: (number) | (null)
   "configuration"?: Record<string, unknown>
   "build_extra_assets_json"?: (Record<string, unknown>) | (null)
   "slideshow"?: (SlideshowSettings) | (null)
@@ -1568,6 +1584,7 @@ export type ExternalThemeCreateRequest = {
 }
 
 export type ExternalThemeUpdateRequest = {
+  "expected_revision"?: (number) | (null)
   "key"?: (string) | (null)
   "name"?: (string) | (null)
   "description"?: (string) | (null)
@@ -1797,6 +1814,7 @@ export type PageCurrentModuleDependencies = {
 export type PageFileType = "vue" | "ts" | "js" | "json" | "md" | "txt" | "yaml"
 
 export type PageItem = {
+  "metadata_revision"?: number
   "id": number
   "code": string
   "page_content": string
@@ -1913,6 +1931,8 @@ export type PageSnapshotCreateRequest = {
 }
 
 export type PageUpdateRequest = {
+  "base_version_no"?: (number) | (null)
+  "metadata_revision"?: (number) | (null)
   "page_content"?: (string) | (null)
   "file_type"?: (PageFileType) | (null)
   "change_note"?: (string) | (null)
@@ -1958,6 +1978,8 @@ export type PageVersionListItem = {
 }
 
 export type PageVersionRestoreRequest = {
+  "base_version_no"?: (number) | (null)
+  "metadata_revision"?: (number) | (null)
   "change_note"?: (string) | (null)
 }
 
@@ -2506,6 +2528,8 @@ export type ProjectDefaultConfiguration = {
 }
 
 export type ProjectItem = {
+  "config_revision"?: number
+  "routes_revision"?: number
   "id": number
   "workspace_id": number
   "workspace_name": string
@@ -2605,10 +2629,12 @@ export type ProjectRouteTreeItem = {
 }
 
 export type ProjectRouteTreeResponse = {
+  "routes_revision"?: number
   "routes"?: (ProjectRouteTreeItem)[]
 }
 
 export type ProjectRouteTreeWriteRequest = {
+  "routes_revision"?: (number) | (null)
   "routes"?: (ProjectRouteItemWrite)[]
 }
 
@@ -2736,6 +2762,7 @@ export type ProjectTemplateScreenshotSummary = {
 }
 
 export type ProjectUpdateRequest = {
+  "config_revision"?: (number) | (null)
   "workspace_id"?: (number) | (null)
   "name"?: (string) | (null)
   "description"?: (string) | (null)
@@ -3052,6 +3079,7 @@ export type WorkspaceComponentExportPackageRequest = {
 }
 
 export type WorkspaceComponentItem = {
+  "draft_revision"?: number
   "id": number
   "workspace_id": number
   "workspace_name"?: (string) | (null)
@@ -3091,6 +3119,7 @@ export type WorkspaceComponentPageReferenceItem = {
 }
 
 export type WorkspaceComponentPublishRequest = {
+  "draft_revision"?: (number) | (null)
   "release_name"?: (string) | (null)
   "change_note"?: (string) | (null)
 }
@@ -3139,6 +3168,7 @@ export type WorkspaceComponentReferences = {
 }
 
 export type WorkspaceComponentRestoreDraftRequest = {
+  "draft_revision"?: (number) | (null)
   "change_note"?: (string) | (null)
   "allow_missing_assets"?: boolean
 }
@@ -3156,6 +3186,7 @@ export type WorkspaceComponentSourcePreviewRequest = {
 export type WorkspaceComponentType = "页面组件" | "内容组件" | "原子组件"
 
 export type WorkspaceComponentUpdateRequest = {
+  "draft_revision"?: (number) | (null)
   "workspace_id"?: (number) | (null)
   "content"?: (string) | (null)
   "file_type"?: (PageFileType) | (null)
@@ -3216,6 +3247,7 @@ export type WorkspaceFontConfigCreateRequest = {
 }
 
 export type WorkspaceFontConfigResponse = {
+  "revision"?: number
   "id": number
   "workspace_id": number
   "family_id": number
@@ -3233,6 +3265,7 @@ export type WorkspaceFontConfigResponse = {
 }
 
 export type WorkspaceFontConfigUpdateRequest = {
+  "expected_revision"?: (number) | (null)
   "family_name"?: (string) | (null)
   "font_format"?: (string) | (null)
   "font_weight"?: (string) | (null)
@@ -3242,6 +3275,7 @@ export type WorkspaceFontConfigUpdateRequest = {
 }
 
 export type WorkspaceFontFamilyResponse = {
+  "revision"?: number
   "id": number
   "workspace_id": number
   "name": string
@@ -3251,6 +3285,7 @@ export type WorkspaceFontFamilyResponse = {
 }
 
 export type WorkspaceFontFamilyUpdateRequest = {
+  "expected_revision"?: (number) | (null)
   "name": string
 }
 
@@ -3333,6 +3368,7 @@ export type WorkspaceStyleImportValidationResult = {
 }
 
 export type WorkspaceStyleItem = {
+  "revision"?: number
   "id": number
   "workspace_id": number
   "key": string
@@ -3406,6 +3442,7 @@ export type WorkspaceStylePackageThemeSummary = {
 }
 
 export type WorkspaceStyleUpdateRequest = {
+  "expected_revision"?: (number) | (null)
   "name"?: (string) | (null)
   "description"?: (string) | (null)
   "configuration"?: (StyleConfigurationPatch) | (null)
@@ -3447,6 +3484,7 @@ export type WorkspaceThemeFontFamilySummary = {
 }
 
 export type WorkspaceThemeItem = {
+  "revision"?: number
   "id": number
   "workspace_id": number
   "key": string
@@ -3480,6 +3518,7 @@ export type WorkspaceThemeItem = {
 }
 
 export type WorkspaceThemeUpdateRequest = {
+  "expected_revision"?: (number) | (null)
   "key"?: (string) | (null)
   "name"?: (string) | (null)
   "description"?: (string) | (null)

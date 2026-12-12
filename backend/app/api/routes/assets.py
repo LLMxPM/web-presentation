@@ -84,6 +84,7 @@ async def upload_asset_file(
     tags: Annotated[str, Form()] = "[]",
     name: Annotated[str | None, Form()] = None,
     description: Annotated[str | None, Form()] = None,
+    expected_revision: int | None = Form(None, ge=1),
     overwrite: Annotated[bool, Form()] = False,
 ) -> AssetResponse:
     """上传资源到工作空间；覆盖已有资源时自动生成历史归档副本。"""
@@ -101,6 +102,7 @@ async def upload_asset_file(
         tag_list,
         name,
         description,
+        expected_revision=expected_revision,
         overwrite=overwrite,
     )
     return await build_asset_response(session, workspace_id, asset)
@@ -377,6 +379,7 @@ async def update_workspace_asset_content(
         asset_id,
         request.content,
         change_note=request.change_note,
+        expected_revision=request.expected_revision,
     )
     return await build_asset_response(session, workspace_id, asset)
 
@@ -399,6 +402,7 @@ async def update_workspace_asset(
         request.tags,
         request.description,
         approx_aspect_ratio=request.approx_aspect_ratio,
+        expected_revision=request.expected_revision,
         approx_aspect_ratio_provided="approx_aspect_ratio" in request.model_fields_set,
         aspect_ratio_source="manual",
     )

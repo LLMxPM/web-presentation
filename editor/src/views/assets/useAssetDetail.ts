@@ -308,6 +308,7 @@ export function useAssetDetail(options: AssetDetailOptions) {
         normalizeTags(editTagsText.value),
         editForm.description.trim() || null,
         approxAspectRatio,
+        detailAsset.value.revision,
       )
       Message.success('资源信息已保存')
       detailAsset.value = updated
@@ -326,6 +327,7 @@ export function useAssetDetail(options: AssetDetailOptions) {
     saving.value = true
     try {
       const updated = await updateWorkspaceAssetContent(options.workspaceId.value, detailAsset.value.id, {
+        expected_revision: detailAsset.value.revision,
         content: contentDraft.value,
         change_note: '资源库页面写入内容',
       })
@@ -442,7 +444,7 @@ export function useAssetDetail(options: AssetDetailOptions) {
     }
     // 三维资源必须携带版本基线：以当前详情快照的 hash 提交，冲突时后端拒绝而不是静默覆盖。
     // 快照异常缺失 hash 时前置拦截，避免发出不带基线的请求被后端 422 后陷入刷新重试循环。
-    const expectedFileHash = asset.asset_type === 'model3d' ? asset.file_hash : undefined
+    const expectedFileHash = asset.file_hash || undefined
     if (asset.asset_type === 'model3d' && !expectedFileHash) {
       Message.error('三维资源缺少版本基线（file_hash），请刷新资源列表后重试；若仍缺失请联系管理员。')
       target.value = ''

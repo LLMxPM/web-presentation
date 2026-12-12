@@ -321,6 +321,7 @@ export interface ProjectRouteTreeItem {
 }
 
 export interface ProjectRouteTreeResponse {
+  routes_revision?: number
   routes: ProjectRouteTreeItem[]
 }
 
@@ -1165,6 +1166,7 @@ export interface ComponentPreviewOptions {
 }
 
 export interface WorkspaceFontConfigSummary {
+  revision?: number
   id: number
   family_id: number
   asset_id: number
@@ -1185,6 +1187,7 @@ export interface WorkspaceFontConfigItem extends WorkspaceFontConfigSummary {
 }
 
 export interface WorkspaceFontFamilyItem {
+  revision?: number
   id: number
   workspace_id: number
   name: string

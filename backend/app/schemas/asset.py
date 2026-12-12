@@ -21,6 +21,7 @@ def resolve_asset_role(asset_type: AssetType | str) -> AssetRole:
 
 
 class AssetFontConfigSummary(BaseModel):
+    revision: int = 1
     """资产列表中携带的字体配置摘要。"""
 
     model_config = ConfigDict(from_attributes=True)
@@ -119,6 +120,8 @@ class AssetAnalysisMetadata(BaseModel):
 class AssetResponse(BaseModel):
     """公开静态资源返回模型。"""
 
+    revision: int = 1
+
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -175,6 +178,8 @@ class AssetResponse(BaseModel):
 class AssetUpdateRequest(BaseModel):
     """更新静态资源（如改名或修改标签）。"""
 
+    expected_revision: int | None = Field(default=None, ge=1)
+
     name: Optional[str] = None
     original_name: Optional[str] = None
     description: Optional[str] = None
@@ -213,6 +218,8 @@ class AssetContentCreateRequest(BaseModel):
 
 class AssetContentUpdateRequest(BaseModel):
     """替换可编辑资源内容的请求体。"""
+
+    expected_revision: int | None = Field(default=None, ge=1)
 
     content: str = Field(min_length=1)
     change_note: str | None = Field(default=None, max_length=255)

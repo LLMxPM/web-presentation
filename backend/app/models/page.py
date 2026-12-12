@@ -15,6 +15,7 @@ class Page(TimestampMixin, AuditMixin, SoftDeleteMixin, Base):
     """页面资源实体，仅管理元数据，不与工作空间或项目直接绑定。"""
 
     __tablename__ = "pages"
+    metadata_revision: Mapped[int] = mapped_column(default=1, server_default="1", nullable=False)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     code: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)

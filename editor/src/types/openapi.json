@@ -31906,6 +31906,18 @@
       },
       "AssetContentUpdateRequest": {
         "properties": {
+          "expected_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision"
+          },
           "content": {
             "type": "string",
             "minLength": 1,
@@ -32034,6 +32046,11 @@
       },
       "AssetFontConfigSummary": {
         "properties": {
+          "revision": {
+            "type": "integer",
+            "title": "Revision",
+            "default": 1
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -32082,8 +32099,7 @@
           "font_display",
           "status"
         ],
-        "title": "AssetFontConfigSummary",
-        "description": "资产列表中携带的字体配置摘要。"
+        "title": "AssetFontConfigSummary"
       },
       "AssetIconAnalysisPayload": {
         "properties": {
@@ -32926,6 +32942,11 @@
       },
       "AssetResponse": {
         "properties": {
+          "revision": {
+            "type": "integer",
+            "title": "Revision",
+            "default": 1
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -33238,6 +33259,18 @@
       },
       "AssetUpdateRequest": {
         "properties": {
+          "expected_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision"
+          },
           "name": {
             "anyOf": [
               {
@@ -33934,6 +33967,18 @@
             ],
             "title": "Tags"
           },
+          "expected_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision"
+          },
           "overwrite": {
             "type": "boolean",
             "title": "Overwrite",
@@ -33984,6 +34029,18 @@
               }
             ],
             "title": "Description"
+          },
+          "expected_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision"
           },
           "overwrite": {
             "type": "boolean",
@@ -36171,6 +36228,18 @@
       },
       "ExternalAssetContentUpdateRequest": {
         "properties": {
+          "expected_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision"
+          },
           "content": {
             "type": "string",
             "minLength": 1,
@@ -36462,6 +36531,18 @@
       },
       "ExternalComponentApplyEditsMutationRequest": {
         "properties": {
+          "draft_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Revision"
+          },
           "component_id": {
             "type": "integer",
             "title": "Component Id",
@@ -36579,6 +36660,18 @@
       },
       "ExternalComponentMetadataMutationRequest": {
         "properties": {
+          "draft_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Revision"
+          },
           "component_id": {
             "type": "integer",
             "minimum": 1,
@@ -36691,6 +36784,18 @@
       },
       "ExternalComponentMetadataUpdateRequest": {
         "properties": {
+          "draft_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Revision"
+          },
           "name": {
             "anyOf": [
               {
@@ -37047,6 +37152,18 @@
       },
       "ExternalFontUpdateRequest": {
         "properties": {
+          "expected_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision"
+          },
           "family_name": {
             "type": "string",
             "maxLength": 255,
@@ -37436,6 +37553,18 @@
       },
       "ExternalPageMetadataUpdateRequest": {
         "properties": {
+          "metadata_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata Revision"
+          },
           "title": {
             "anyOf": [
               {
@@ -37695,6 +37824,18 @@
       },
       "ExternalProjectApplyStyleRequest": {
         "properties": {
+          "config_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config Revision"
+          },
           "style_id": {
             "type": "integer",
             "minimum": 1,
@@ -37707,8 +37848,7 @@
         "required": [
           "style_id"
         ],
-        "title": "ExternalProjectApplyStyleRequest",
-        "description": "External API 将样式方案应用到项目的请求。"
+        "title": "ExternalProjectApplyStyleRequest"
       },
       "ExternalProjectAudioSettings": {
         "properties": {
@@ -37744,6 +37884,18 @@
       },
       "ExternalProjectBuildAssetsRequest": {
         "properties": {
+          "config_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config Revision"
+          },
           "build_extra_assets_json": {
             "additionalProperties": true,
             "type": "object",
@@ -37752,11 +37904,22 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "ExternalProjectBuildAssetsRequest",
-        "description": "External API 项目额外资源配置更新请求。"
+        "title": "ExternalProjectBuildAssetsRequest"
       },
       "ExternalProjectConfigurationResponse": {
         "properties": {
+          "config_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config Revision"
+          },
           "project_id": {
             "type": "integer",
             "title": "Project Id"
@@ -37801,11 +37964,22 @@
           "slideshow",
           "audio_settings"
         ],
-        "title": "ExternalProjectConfigurationResponse",
-        "description": "External API 项目配置读取响应。"
+        "title": "ExternalProjectConfigurationResponse"
       },
       "ExternalProjectConfigurationUpdateRequest": {
         "properties": {
+          "config_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config Revision"
+          },
           "configuration": {
             "additionalProperties": true,
             "type": "object",
@@ -38456,6 +38630,18 @@
       },
       "ExternalThemeUpdateRequest": {
         "properties": {
+          "expected_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision"
+          },
           "key": {
             "anyOf": [
               {
@@ -39888,6 +40074,11 @@
       },
       "PageItem": {
         "properties": {
+          "metadata_revision": {
+            "type": "integer",
+            "title": "Metadata Revision",
+            "default": 1
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -40689,6 +40880,30 @@
       },
       "PageUpdateRequest": {
         "properties": {
+          "base_version_no": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Version No"
+          },
+          "metadata_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata Revision"
+          },
           "page_content": {
             "anyOf": [
               {
@@ -41002,6 +41217,30 @@
       },
       "PageVersionRestoreRequest": {
         "properties": {
+          "base_version_no": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Version No"
+          },
+          "metadata_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata Revision"
+          },
           "change_note": {
             "anyOf": [
               {
@@ -44485,6 +44724,16 @@
       },
       "ProjectItem": {
         "properties": {
+          "config_revision": {
+            "type": "integer",
+            "title": "Config Revision",
+            "default": 1
+          },
+          "routes_revision": {
+            "type": "integer",
+            "title": "Routes Revision",
+            "default": 1
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -45134,6 +45383,11 @@
       },
       "ProjectRouteTreeResponse": {
         "properties": {
+          "routes_revision": {
+            "type": "integer",
+            "title": "Routes Revision",
+            "default": 1
+          },
           "routes": {
             "items": {
               "$ref": "#/components/schemas/ProjectRouteTreeItem"
@@ -45148,6 +45402,18 @@
       },
       "ProjectRouteTreeWriteRequest": {
         "properties": {
+          "routes_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Routes Revision"
+          },
           "routes": {
             "items": {
               "$ref": "#/components/schemas/ProjectRouteItemWrite"
@@ -45876,6 +46142,18 @@
       },
       "ProjectUpdateRequest": {
         "properties": {
+          "config_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config Revision"
+          },
           "workspace_id": {
             "anyOf": [
               {
@@ -47666,6 +47944,11 @@
       },
       "WorkspaceComponentItem": {
         "properties": {
+          "draft_revision": {
+            "type": "integer",
+            "title": "Draft Revision",
+            "default": 1
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -47920,6 +48203,18 @@
       },
       "WorkspaceComponentPublishRequest": {
         "properties": {
+          "draft_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Revision"
+          },
           "release_name": {
             "anyOf": [
               {
@@ -48144,6 +48439,18 @@
       },
       "WorkspaceComponentRestoreDraftRequest": {
         "properties": {
+          "draft_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Revision"
+          },
           "change_note": {
             "anyOf": [
               {
@@ -48246,6 +48553,18 @@
       },
       "WorkspaceComponentUpdateRequest": {
         "properties": {
+          "draft_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Revision"
+          },
           "workspace_id": {
             "anyOf": [
               {
@@ -48662,6 +48981,11 @@
       },
       "WorkspaceFontConfigResponse": {
         "properties": {
+          "revision": {
+            "type": "integer",
+            "title": "Revision",
+            "default": 1
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -48748,6 +49072,18 @@
       },
       "WorkspaceFontConfigUpdateRequest": {
         "properties": {
+          "expected_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision"
+          },
           "family_name": {
             "anyOf": [
               {
@@ -48830,6 +49166,11 @@
       },
       "WorkspaceFontFamilyResponse": {
         "properties": {
+          "revision": {
+            "type": "integer",
+            "title": "Revision",
+            "default": 1
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -48873,6 +49214,18 @@
       },
       "WorkspaceFontFamilyUpdateRequest": {
         "properties": {
+          "expected_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision"
+          },
           "name": {
             "type": "string",
             "maxLength": 255,
@@ -49369,6 +49722,11 @@
       },
       "WorkspaceStyleItem": {
         "properties": {
+          "revision": {
+            "type": "integer",
+            "title": "Revision",
+            "default": 1
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -49770,6 +50128,18 @@
       },
       "WorkspaceStyleUpdateRequest": {
         "properties": {
+          "expected_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision"
+          },
           "name": {
             "anyOf": [
               {
@@ -50055,6 +50425,11 @@
       },
       "WorkspaceThemeItem": {
         "properties": {
+          "revision": {
+            "type": "integer",
+            "title": "Revision",
+            "default": 1
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -50351,6 +50726,18 @@
       },
       "WorkspaceThemeUpdateRequest": {
         "properties": {
+          "expected_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision"
+          },
           "key": {
             "anyOf": [
               {

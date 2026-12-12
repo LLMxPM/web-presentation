@@ -143,6 +143,7 @@ class AiComponentMutationExecutor:
         updated = await service.update(
             component_id,
             WorkspaceComponentUpdateRequest(
+                draft_revision=args.get("draft_revision"),
                 content=edits.next_content,
                 change_note=args.get("change_note") or "AI 助手组件源码更新",
             ),
@@ -210,7 +211,7 @@ class AiComponentMutationExecutor:
                 payload[key] = args[key]
         updated = await service.update(
             component_id,
-            WorkspaceComponentUpdateRequest(**payload),
+            WorkspaceComponentUpdateRequest(**payload, draft_revision=args.get("draft_revision")),
             operator_id,
             commit=False,
         )

@@ -22,6 +22,8 @@ class WorkspaceFontConfigCreateRequest(BaseModel):
 class WorkspaceFontConfigUpdateRequest(BaseModel):
     """更新字体文件配置的请求模型；修改 family_name 即把 face 移动到目标字体族。"""
 
+    expected_revision: int | None = Field(default=None, ge=1)
+
     family_name: str | None = Field(default=None, min_length=1, max_length=255)
     font_format: str | None = Field(default=None, min_length=1, max_length=32)
     font_weight: str | None = Field(default=None, min_length=1, max_length=32)
@@ -32,6 +34,8 @@ class WorkspaceFontConfigUpdateRequest(BaseModel):
 
 class WorkspaceFontConfigResponse(BaseModel):
     """字体文件配置响应模型，font_family 由所属字体族名派生。"""
+
+    revision: int = 1
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -54,11 +58,15 @@ class WorkspaceFontConfigResponse(BaseModel):
 class WorkspaceFontFamilyUpdateRequest(BaseModel):
     """重命名字体族的请求模型。"""
 
+    expected_revision: int | None = Field(default=None, ge=1)
+
     name: str = Field(min_length=1, max_length=255)
 
 
 class WorkspaceFontFamilyResponse(BaseModel):
     """字体族响应模型，内嵌该族全部字体文件（face）。"""
+
+    revision: int = 1
 
     id: int
     workspace_id: int

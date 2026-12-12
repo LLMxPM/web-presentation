@@ -148,6 +148,7 @@ export function useWorkspaceComponentDraft(options: DraftOptions) {
     let savedComponent: WorkspaceComponentItem
     if (component) {
       savedComponent = await updateComponent(component.id, {
+        draft_revision: component.draft_revision,
         name: form.name,
         import_name: form.import_name.trim(),
         component_type: form.component_type,

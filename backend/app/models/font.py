@@ -11,6 +11,7 @@ class WorkspaceFontFamily(TimestampMixin, Base):
     """工作空间字体族，作为字体管理与主题绑定的单元，名称在工作空间内唯一。"""
 
     __tablename__ = "workspace_font_families"
+    revision: Mapped[int] = mapped_column(default=1, server_default="1", nullable=False)
     __table_args__ = (
         UniqueConstraint("workspace_id", "name", name="uq_workspace_font_families_workspace_name"),
     )
@@ -29,6 +30,7 @@ class WorkspaceFontConfig(TimestampMixin, Base):
     """工作空间字体文件（face）注册表，一条记录对应字体族下一个字体资产及其 @font-face 声明。"""
 
     __tablename__ = "workspace_font_configs"
+    revision: Mapped[int] = mapped_column(default=1, server_default="1", nullable=False)
     __table_args__ = (
         UniqueConstraint("workspace_id", "asset_id", name="uq_workspace_font_configs_workspace_asset"),
         UniqueConstraint("workspace_id", "asset_name", name="uq_workspace_font_configs_workspace_asset_name"),

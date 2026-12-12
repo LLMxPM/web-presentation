@@ -209,6 +209,7 @@ export async function updateWorkspaceAssetContent(
   workspaceId: number,
   assetId: number,
   payload: {
+    expected_revision?: number
     content: string
     change_note?: string | null
   },
@@ -225,8 +226,9 @@ export async function updateWorkspaceAsset(
   tags?: string[],
   description?: string | null,
   approxAspectRatio?: string | null,
+  expectedRevision?: number,
 ): Promise<AssetResponse> {
-  const payload: any = {}
+  const payload: any = { expected_revision: expectedRevision }
   if (name !== undefined) payload.name = name
   if (originalName !== undefined) payload.original_name = originalName
   if (tags !== undefined) payload.tags = tags
@@ -458,6 +460,7 @@ export async function updateWorkspaceFont(
   workspaceId: number,
   fontId: number,
   payload: Partial<{
+    expected_revision?: number
     family_name: string
     font_format: string
     font_weight: string
@@ -485,10 +488,11 @@ export async function renameWorkspaceFontFamily(
   workspaceId: number,
   familyId: number,
   name: string,
+  expectedRevision?: number,
 ): Promise<WorkspaceFontFamilyItem> {
   const { data } = await http.patch<WorkspaceFontFamilyItem>(
     `/workspaces/${workspaceId}/font-families/${familyId}`,
-    { name },
+    { name, expected_revision: expectedRevision },
   )
   return data
 }
