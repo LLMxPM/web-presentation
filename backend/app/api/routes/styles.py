@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, UploadFile
+from fastapi import APIRouter, Depends, File, Form, UploadFile
+from pydantic import Json
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -101,11 +102,13 @@ async def import_workspace_style_package(
     archive: Annotated[UploadFile, File(...)],
     current: Annotated[AuthContext, Depends(get_current_user)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
+    baselines: Annotated[Json[dict[str, tuple[int, int]]] | None, Form()] = None,
 ) -> WorkspaceStyleImportResult:
     """正式导入样式离线包。"""
 
     archive_content = await archive.read()
     return await WorkspaceStylePackageService(session).import_package(
+        baselines=baselines,
         workspace_id=workspace_id,
         archive_content=archive_content,
         operator_id=current.user.id,

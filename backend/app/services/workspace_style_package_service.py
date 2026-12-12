@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.edit_revision import check_edit
 from app.core.code_generator import DEFAULT_CODE_RETRY_LIMIT, is_code_unique_integrity_error
 from app.core.exceptions import AppException
 from app.core.runtime_module_policy import load_runtime_kit_manifest
@@ -189,7 +190,7 @@ class WorkspaceStylePackageService:
         package_components = WorkspaceStylePackageComponentService(self.session).parse_package_components(archive_content)
         return await self._validate_parsed_package(workspace_id, parsed, package_components)
 
-    async def import_package(self, *, workspace_id: int, archive_content: bytes, operator_id: int) -> WorkspaceStyleImportResult:
+    async def import_package(self, *, workspace_id: int, archive_content: bytes, operator_id: int, baselines: dict[str, tuple[int, int]] | None = None) -> WorkspaceStyleImportResult:
         """正式导入样式离线包，按资源、字体、主题、组件、样式顺序写入。"""
 
         parsed = WorkspaceStylePackageFormat.parse_package(archive_content)
@@ -216,7 +217,7 @@ class WorkspaceStylePackageService:
                     parsed.font_configs,
                     operator_id,
                 )
-                await self._import_styles(workspace_id, parsed.styles, operator_id, component_mapping)
+                await self._import_styles(workspace_id, parsed.styles, operator_id, component_mapping, baselines)
                 await self.session.commit()
                 return WorkspaceStyleImportResult(
                     styles=validation.styles,
@@ -736,6 +737,8 @@ class WorkspaceStylePackageService:
                 action = "overwrite"
             summaries.append(
                 WorkspaceStylePackageStyleSummary(
+                    target_id=existing.id if existing else None,
+                    revision=existing.revision if existing else None,
                     key=key,
                     name=str(payload["name"]),
                     theme_key=payload.get("theme_key"),
@@ -888,12 +891,16 @@ class WorkspaceStylePackageService:
         package_styles: list[PackageStyle],
         operator_id: int,
         component_mapping: dict[tuple[str, int], WorkspaceComponent],
+        baselines: dict[str, tuple[int, int]] | None,
     ) -> None:
         """导入或覆盖包内样式，并按包内声明重建样式建议组件关联。"""
 
         for package_style in package_styles:
             payload = WorkspaceStylePackagePayloads.normalize_style_payload(package_style.payload)
             style = await self.style_repository.get_by_key(workspace_id, str(payload["key"]))
+            expected = (baselines or {}).get(str(payload["key"]))
+            if expected and (style is None or style.id != expected[0]):
+                raise AppException(409, "EDIT_CONFLICT", "样式导入目标已变化，请重新预检。")
             if style is None:
                 style = WorkspaceStyle(
                     workspace_id=workspace_id,
@@ -914,6 +921,7 @@ class WorkspaceStylePackageService:
                 self.session.add(style)
                 await self.session.flush()
             else:
+                await check_edit(self.session, style, "revision", expected[1] if expected else None)
                 style.name = str(payload["name"])
                 style.description = payload.get("description")
                 style.page_width = int(payload["page_width"])

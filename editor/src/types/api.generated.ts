@@ -850,6 +850,7 @@ export type Body_import_workspace_asset_package_api_workspaces__workspace_id__as
 
 export type Body_import_workspace_style_package_api_workspaces__workspace_id__styles_import_package_post = {
   "archive": string
+  "baselines"?: (string) | (null)
 }
 
 export type Body_replace_asset_file_api_v1_assets__asset_id__replace_post = {
@@ -3028,6 +3029,7 @@ export type ValidationError = {
 }
 
 export type WorkspaceComponentComponentReferenceItem = {
+  "draft_revision"?: (number) | (null)
   "component_id": number
   "component_code": string
   "component_name": string
@@ -3148,6 +3150,9 @@ export type WorkspaceComponentReferenceUpgradePageItem = {
 }
 
 export type WorkspaceComponentReferenceUpgradeRequest = {
+  "target_version"?: (number) | (null)
+  "page_versions"?: Record<string, number>
+  "draft_revisions"?: Record<string, number>
   "page_ids"?: (number)[]
   "component_ids"?: (number)[]
 }
@@ -3422,6 +3427,8 @@ export type WorkspaceStylePackageFontSummary = {
 }
 
 export type WorkspaceStylePackageStyleSummary = {
+  "target_id"?: (number) | (null)
+  "revision"?: (number) | (null)
   "key": string
   "name": string
   "theme_key"?: (string) | (null)

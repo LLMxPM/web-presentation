@@ -107,6 +107,8 @@ class WorkspaceStyleExportValidationResult(SchemaBase):
 
 
 class WorkspaceStylePackageStyleSummary(SchemaBase):
+    target_id: int | None = None
+    revision: int | None = None
     """样式离线包中的样式摘要。"""
 
     key: str

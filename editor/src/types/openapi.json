@@ -33858,6 +33858,34 @@
             "type": "string",
             "contentMediaType": "application/octet-stream",
             "title": "Archive"
+          },
+          "baselines": {
+            "anyOf": [
+              {
+                "type": "string",
+                "contentMediaType": "application/json",
+                "contentSchema": {
+                  "additionalProperties": {
+                    "prefixItems": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ],
+                    "type": "array",
+                    "maxItems": 2,
+                    "minItems": 2
+                  },
+                  "type": "object"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baselines"
           }
         },
         "type": "object",
@@ -47632,6 +47660,17 @@
       },
       "WorkspaceComponentComponentReferenceItem": {
         "properties": {
+          "draft_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Revision"
+          },
           "component_id": {
             "type": "integer",
             "title": "Component Id"
@@ -47697,8 +47736,7 @@
           "is_current_version",
           "can_upgrade"
         ],
-        "title": "WorkspaceComponentComponentReferenceItem",
-        "description": "组件当前发布版本对另一个工作空间组件的直接引用项。"
+        "title": "WorkspaceComponentComponentReferenceItem"
       },
       "WorkspaceComponentCreateRequest": {
         "properties": {
@@ -48343,6 +48381,31 @@
       },
       "WorkspaceComponentReferenceUpgradeRequest": {
         "properties": {
+          "target_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Version"
+          },
+          "page_versions": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Page Versions"
+          },
+          "draft_revisions": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Draft Revisions"
+          },
           "page_ids": {
             "items": {
               "type": "integer"
@@ -48359,8 +48422,7 @@
           }
         },
         "type": "object",
-        "title": "WorkspaceComponentReferenceUpgradeRequest",
-        "description": "批量升级组件引用到目标组件当前发布版本的入参。"
+        "title": "WorkspaceComponentReferenceUpgradeRequest"
       },
       "WorkspaceComponentReferenceUpgradeResponse": {
         "properties": {
@@ -50029,6 +50091,28 @@
       },
       "WorkspaceStylePackageStyleSummary": {
         "properties": {
+          "target_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Id"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
           "key": {
             "type": "string",
             "title": "Key"
@@ -50099,8 +50183,7 @@
           "show_pdf_export_button",
           "menu_mode"
         ],
-        "title": "WorkspaceStylePackageStyleSummary",
-        "description": "样式离线包中的样式摘要。"
+        "title": "WorkspaceStylePackageStyleSummary"
       },
       "WorkspaceStylePackageThemeSummary": {
         "properties": {

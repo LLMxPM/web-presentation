@@ -167,8 +167,11 @@ export async function validateWorkspaceStylePackageImport(workspaceId: number, f
 }
 
 /** 正式导入样式离线包。 */
-export async function importWorkspaceStylePackage(workspaceId: number, file: File) {
+export async function importWorkspaceStylePackage(workspaceId: number, file: File, review?: WorkspaceStyleImportValidationResult) {
   const formData = new FormData()
+  if (review) formData.append('baselines', JSON.stringify(Object.fromEntries(
+    review.styles.filter(item => item.target_id).map(item => [item.key, [item.target_id, item.revision]]),
+  )))
   formData.append('archive', file)
   const { data } = await http.post<WorkspaceStyleImportResult>(
     `/workspaces/${workspaceId}/styles/import-package`,

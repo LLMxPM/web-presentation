@@ -892,7 +892,7 @@ async function handleConfirmImportPackage(): Promise<void> {
   }
   importPackagePending.value = true
   try {
-    const result = await importWorkspaceStylePackage(workspaceId.value, importFile.value)
+    const result = await importWorkspaceStylePackage(workspaceId.value, importFile.value, importValidation.value ?? undefined)
     Message.success(`已导入 ${result.styles.length} 个样式。`)
     closeImportDialog()
     keyword.value = ''

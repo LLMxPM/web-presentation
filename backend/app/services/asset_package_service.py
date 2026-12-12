@@ -226,6 +226,14 @@ class AssetPackageService:
         if existing.asset_type != asset_type.value:
             raise AppException(status_code=409, code="ASSET_PACKAGE_TYPE_CONFLICT", detail=f"资源 {existing.name} 已存在但类型不同。")
 
+        # 资源包没有覆盖预检；共享空间的同哈希资源只复用，保留成员维护的元数据。
+        from app.models.workspace import Workspace
+        from app.services.edit_revision import check_edit
+
+        if (await self.session.get(Workspace, existing.workspace_id)).collaboration_started_at:
+            return AssetPackageImportItem(name=existing.name, original_name=existing.original_name,
+                asset_type=AssetType(existing.asset_type), file_hash=existing.file_hash, action="reuse", asset_id=existing.id)
+        await check_edit(self.session, existing, "revision", None)
         changed = False
         next_description = AssetService._normalize_description(metadata.get("description"))
         next_tags = self._normalize_tags(metadata.get("tags"))

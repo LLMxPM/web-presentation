@@ -88,6 +88,8 @@ export type ProjectBuildStatus = 'pending' | 'running' | 'succeeded' | 'failed'
 export type WorkspaceStyleItem = GeneratedApi.WorkspaceStyleItem
 
 export interface WorkspaceStylePackageStyleSummary {
+  target_id?: number | null
+  revision?: number | null
   key: string
   name: string
   theme_key: string | null
@@ -425,6 +427,7 @@ export interface WorkspaceComponentPageReferenceItem {
 }
 
 export interface WorkspaceComponentComponentReferenceItem {
+  draft_revision?: number | null
   component_id: number
   component_code: string
   component_name: string
@@ -447,6 +450,9 @@ export interface WorkspaceComponentReferences {
 }
 
 export interface WorkspaceComponentReferenceUpgradePayload {
+  target_version?: number
+  page_versions?: Record<number, number>
+  draft_revisions?: Record<number, number>
   page_ids: number[]
   component_ids: number[]
 }

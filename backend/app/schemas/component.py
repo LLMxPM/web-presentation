@@ -264,6 +264,7 @@ class WorkspaceComponentPageReferenceItem(SchemaBase):
 
 
 class WorkspaceComponentComponentReferenceItem(SchemaBase):
+    draft_revision: int | None = None
     """组件当前发布版本对另一个工作空间组件的直接引用项。"""
 
     component_id: int
@@ -290,6 +291,9 @@ class WorkspaceComponentReferences(SchemaBase):
 
 
 class WorkspaceComponentReferenceUpgradeRequest(BaseModel):
+    target_version: int | None = None
+    page_versions: dict[int, int] = Field(default_factory=dict)
+    draft_revisions: dict[int, int] = Field(default_factory=dict)
     """批量升级组件引用到目标组件当前发布版本的入参。"""
 
     page_ids: list[int] = Field(default_factory=list)

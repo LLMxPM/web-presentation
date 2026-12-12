@@ -6,6 +6,7 @@ import re
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.edit_revision import check_edit
 from app.core.exceptions import AppException
 from app.core.text_normalizer import normalize_text_to_lf
 from app.models.enums import PageFileType
@@ -86,6 +87,7 @@ class ComponentReferenceService:
                 code="COMPONENT_NOT_PUBLISHED",
                 detail="组件尚未发布正式版本，不能升级引用页面或组件。",
             )
+        await check_edit(self.session, component, "current_version_no", payload.target_version, advance=False)
         target_component_id = component.id
         target_component_code = component.code
         target_version_no = component.current_version_no
@@ -98,6 +100,21 @@ class ComponentReferenceService:
             await self.dependency_repository.list_current_component_references_to_component(target_component_id),
             target_version_no,
         )
+        self._atomic_upgrade = payload.target_version is not None
+        # 任何目标失效都必须在首次写入之前退出，不能把旧版本引用重新写回。
+        for kind, keys, rows, versions, repository, field in (
+            ("page", payload.page_ids, page_rows, payload.page_versions, self.page_repository, "current_version_no"),
+            ("component", payload.component_ids, component_rows, payload.draft_revisions, self.component_repository, "draft_revision"),
+        ):
+            for key in sorted(set(keys)):
+                if key not in rows:
+                    if payload.target_version is not None:
+                        raise AppException(409, "EDIT_CONFLICT", "引用关系已发生变化。")
+                    continue
+                target = await repository.get_by_id(key)
+                if not target or target.workspace_id != component.workspace_id:
+                    raise AppException(409, "EDIT_CONFLICT", "引用目标已变更。")
+                await check_edit(self.session, target, field, versions.get(key), advance=False)
         response = WorkspaceComponentReferenceUpgradeResponse()
 
         for page_id in self._unique_positive_ids(payload.page_ids):
@@ -120,6 +137,7 @@ class ComponentReferenceService:
                 response=response,
             )
 
+        await self.session.commit()
         return response
 
     async def _upgrade_page_reference(
@@ -167,7 +185,10 @@ class ComponentReferenceService:
                 change_note=f"升级组件 {target_component_code} 到 v{target_version_no}",
             )
             page.updated_by = operator_id
-            await self.session.commit()
+            if self._atomic_upgrade:
+                await self.session.flush()
+            else:
+                await self.session.commit()
             response.updated_pages.append(
                 WorkspaceComponentReferenceUpgradePageItem(
                     page_id=page.id,
@@ -178,9 +199,13 @@ class ComponentReferenceService:
                 )
             )
         except AppException as error:
+            if self._atomic_upgrade:
+                raise
             await self.session.rollback()
             response.failures.append(self._build_issue("page", page_id, error.code, error.detail))
         except Exception as error:
+            if self._atomic_upgrade:
+                raise
             await self.session.rollback()
             response.failures.append(self._build_issue("page", page_id, "PAGE_REFERENCE_UPGRADE_FAILED", str(error)))
 
@@ -232,9 +257,13 @@ class ComponentReferenceService:
                 content=updated_content,
                 file_type=component.file_type,
             )
+            component.draft_revision += 1
             component.content = normalize_text_to_lf(updated_content)
             component.updated_by = operator_id
-            await self.session.commit()
+            if self._atomic_upgrade:
+                await self.session.flush()
+            else:
+                await self.session.commit()
             response.updated_components.append(
                 WorkspaceComponentReferenceUpgradeComponentItem(
                     component_id=component.id,
@@ -245,9 +274,13 @@ class ComponentReferenceService:
                 )
             )
         except AppException as error:
+            if self._atomic_upgrade:
+                raise
             await self.session.rollback()
             response.failures.append(self._build_issue("component", referencing_component_id, error.code, error.detail))
         except Exception as error:
+            if self._atomic_upgrade:
+                raise
             await self.session.rollback()
             response.failures.append(
                 self._build_issue("component", referencing_component_id, "COMPONENT_REFERENCE_UPGRADE_FAILED", str(error))
@@ -271,6 +304,7 @@ class ComponentReferenceService:
         is_current_version = row.referenced_component_version_no == target_version_no
         draft_is_current_version = draft_version_no == target_version_no
         return WorkspaceComponentComponentReferenceItem(
+            draft_revision=component.draft_revision if component else None,
             component_id=row.component_id,
             component_code=row.component_code,
             component_name=row.component_name,

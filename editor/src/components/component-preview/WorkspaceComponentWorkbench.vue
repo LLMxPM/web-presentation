@@ -547,7 +547,14 @@ async function handleUpgradeComponentReferences(payload: WorkspaceComponentRefer
   if (!currentComponent.value || referenceUpgrading.value) return
   referenceUpgrading.value = true
   try {
-    const result = await upgradeComponentReferences(currentComponent.value.id, payload)
+    const refs = componentReferences.value
+    if (!refs) return
+    const result = await upgradeComponentReferences(currentComponent.value.id, {
+      ...payload, target_version: refs.current_version_no,
+      page_versions: Object.fromEntries(refs.page_references.map(item => [item.page_id, item.current_version_no])),
+      draft_revisions: Object.fromEntries(refs.component_references.filter(item => item.draft_revision != null)
+        .map(item => [item.component_id, item.draft_revision!])),
+    })
     showReferenceUpgradeResult(result)
     emit('request-list-refresh')
     await refreshComponentReferences()
