@@ -29,7 +29,8 @@ describe('templates api', () => {
   it('预检和导出模板包时应使用项目模板包路径', async () => {
     const payload = {
       metadata: { name: '模板' },
-      refresh_screenshots: true,
+      screenshot_mode: 'none' as const,
+      refresh_screenshots: false,
     }
     const blob = new Blob(['zip'])
     postMock.mockResolvedValueOnce({ data: { can_export: true } })

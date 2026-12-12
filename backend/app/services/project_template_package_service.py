@@ -9,6 +9,7 @@ import struct
 import uuid
 import zlib
 import zipfile
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlencode
@@ -57,6 +58,7 @@ from app.schemas.project_template import (
     ProjectTemplatePackagePageSummary,
     ProjectTemplatePackageProjectSummary,
     ProjectTemplateScreenshotItem,
+    ProjectTemplateScreenshotMode,
     ProjectTemplateScreenshotSummary,
 )
 from app.schemas.release import PreviewArtifactResponse, PreviewEntryDescriptor
@@ -172,7 +174,17 @@ class ProjectTemplatePackageService:
     ) -> tuple[bytes, str]:
         """导出项目模板包，返回 ZIP 内容和下载文件名。"""
 
-        if payload.refresh_screenshots:
+        if payload.screenshot_mode == "cover" and payload.refresh_screenshots:
+            pages = await self._list_project_pages(project_id)
+            routes = await self.route_repository.list_by_project(project_id)
+            cover_page = self._resolve_cover_page(pages, routes, payload.cover_page_id)
+            if cover_page is not None:
+                await self._refresh_project_screenshots(
+                    project_id,
+                    current_user_id,
+                    page_ids=[cover_page.id],
+                )
+        elif payload.screenshot_mode == "all" and payload.refresh_screenshots:
             await self._refresh_project_screenshots(project_id, current_user_id)
         plan = await self._prepare_export_plan(project_id=project_id, payload=payload)
         validation = await self._build_export_validation(plan, payload)
@@ -426,7 +438,11 @@ class ProjectTemplatePackageService:
             errors.append("导出项目依赖的资源缺失：" + ", ".join(plan.missing_asset_names))
         automatic_set = set(plan.automatic_asset_names)
         manual_set = set(plan.manual_asset_names)
-        screenshots = await self._build_screenshot_summary(plan, payload.cover_page_id)
+        screenshots = await self._build_screenshot_summary(
+            plan,
+            payload.cover_page_id,
+            payload.screenshot_mode,
+        )
         return ProjectTemplateExportValidationResult(
             can_export=not errors,
             project=self._build_project_summary(plan.project),
@@ -485,7 +501,11 @@ class ProjectTemplatePackageService:
             font_configs=plan.font_configs,
         )
         template_payload = self._build_template_metadata(plan, payload, runtime_manifest_version, author_display_name)
-        screenshots_payload, screenshot_files = await self._build_screenshot_payload_and_files(plan, payload.cover_page_id)
+        screenshots_payload, screenshot_files = await self._build_screenshot_payload_and_files(
+            plan,
+            payload.cover_page_id,
+            payload.screenshot_mode,
+        )
         project_payload = await self._build_project_payload(plan.project)
         self._align_suggested_component_versions(project_payload, plan.component_snapshots)
         routes_payload = self._build_routes_payload(plan.routes, plan.pages)
@@ -876,19 +896,31 @@ class ProjectTemplatePackageService:
         self,
         plan: ProjectTemplateExportPlan,
         cover_page_id: int | None,
+        screenshot_mode: ProjectTemplateScreenshotMode = "none",
     ) -> ProjectTemplateScreenshotSummary:
-        """构建导出预检中的截图摘要。"""
+        """按导出截图模式构建预检截图摘要。"""
+
+        if screenshot_mode == "none":
+            return ProjectTemplateScreenshotSummary(cover=None, pages=[])
 
         cover_page = self._resolve_cover_page(plan.pages, plan.routes, cover_page_id)
-        return ProjectTemplateScreenshotSummary(
-            cover=ProjectTemplateScreenshotItem(
+        cover_item = (
+            ProjectTemplateScreenshotItem(
                 path="screenshots/cover.png",
                 width=plan.project.page_width,
                 height=plan.project.page_height,
-                source_page_code=cover_page.code if cover_page else None,
-                title=cover_page.title if cover_page else None,
+                source_page_code=cover_page.code,
+                title=cover_page.title,
                 order=1,
-            ) if cover_page else None,
+            )
+            if cover_page
+            else None
+        )
+        if screenshot_mode == "cover":
+            return ProjectTemplateScreenshotSummary(cover=cover_item, pages=[])
+
+        return ProjectTemplateScreenshotSummary(
+            cover=cover_item,
             pages=[
                 ProjectTemplateScreenshotItem(
                     path=f"screenshots/pages/{page.code}.png",
@@ -906,23 +938,34 @@ class ProjectTemplatePackageService:
         self,
         plan: ProjectTemplateExportPlan,
         cover_page_id: int | None,
+        screenshot_mode: ProjectTemplateScreenshotMode = "none",
     ) -> tuple[dict[str, Any], dict[str, bytes]]:
-        """构建截图清单并读取截图文件，缺失时写入占位 PNG。"""
+        """按导出截图模式构建截图清单并读取截图文件，缺失时写入占位 PNG。"""
 
-        summary = await self._build_screenshot_summary(plan, cover_page_id)
+        summary = await self._build_screenshot_summary(plan, cover_page_id, screenshot_mode)
+        if screenshot_mode == "none":
+            return summary.model_dump(mode="python"), {}
+
         files: dict[str, bytes] = {}
+        page_by_code = {page.code: page for page in plan.pages}
         page_content_by_code: dict[str, bytes] = {}
-        for page in plan.pages:
-            page_content_by_code[page.code] = await self._read_or_build_page_screenshot(page, plan.project)
-        for item in summary.pages:
-            if item.source_page_code:
-                files[item.path] = page_content_by_code.get(item.source_page_code) or self._build_placeholder_png(item.width, item.height)
+
+        if screenshot_mode == "all":
+            for page in plan.pages:
+                page_content_by_code[page.code] = await self._read_or_build_page_screenshot(page, plan.project)
+            for item in summary.pages:
+                if item.source_page_code:
+                    files[item.path] = page_content_by_code.get(item.source_page_code) or self._build_placeholder_png(item.width, item.height)
+
         if summary.cover is not None:
-            cover_code = summary.cover.source_page_code
-            files[summary.cover.path] = (
-                page_content_by_code.get(str(cover_code or ""))
-                or self._build_placeholder_png(summary.cover.width, summary.cover.height)
-            )
+            cover_code = str(summary.cover.source_page_code or "")
+            if cover_code in page_content_by_code:
+                cover_bytes = page_content_by_code[cover_code]
+            elif cover_code in page_by_code:
+                cover_bytes = await self._read_or_build_page_screenshot(page_by_code[cover_code], plan.project)
+            else:
+                cover_bytes = self._build_placeholder_png(summary.cover.width, summary.cover.height)
+            files[summary.cover.path] = cover_bytes
         return summary.model_dump(mode="python"), files
 
     async def _read_or_build_page_screenshot(self, page: Page, project: Project) -> bytes:
@@ -935,8 +978,14 @@ class ProjectTemplatePackageService:
                 pass
         return self._build_placeholder_png(project.page_width, project.page_height)
 
-    async def _refresh_project_screenshots(self, project_id: int, user_id: int) -> None:
-        """通过持久化队列刷新项目截图，并在全部成功后继续导出。"""
+    async def _refresh_project_screenshots(
+        self,
+        project_id: int,
+        user_id: int,
+        *,
+        page_ids: Sequence[int] | None = None,
+    ) -> None:
+        """通过持久化队列刷新项目截图（可按 page_ids 限定页面），并在全部成功后继续导出。"""
 
         from app.models.user import User
         from app.services.auth_service import AuthContext
@@ -948,6 +997,7 @@ class ProjectTemplatePackageService:
             project_id=project_id,
             current=AuthContext(user=user, session_token="", backend_session_id="template-export"),
             source="template_export",
+            page_ids=page_ids,
         )
         if result.failures:
             failure = result.failures[0]

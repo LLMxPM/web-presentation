@@ -166,125 +166,12 @@
       :loading="workspaceSaving"
       @submit="handleWorkspaceUpdate"
     />
-    <UiDialog :open="exportTemplateDialogVisible" title="导出项目" size="wide" @update:open="exportTemplateDialogVisible = $event">
-      <div class="space-y-4">
-        <div class="rounded-xl border border-border bg-canvas px-4 py-3">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="min-w-0">
-              <p class="truncate text-sm font-bold text-text">{{ exportValidation?.project.name || selectedExportProject?.name || '项目' }}</p>
-              <p v-if="exportValidation" class="mt-1 text-xs text-text-muted">
-                页面 {{ exportValidation.pages.length }} 个，组件 {{ exportValidation.components.length }} 个，主题 {{ exportValidation.themes.length }} 个，资源 {{ exportAssetCount }} 个，字体 {{ exportValidation.fonts.length }} 个
-              </p>
-            </div>
-            <span
-              v-if="exportValidation"
-              class="rounded-full px-2.5 py-1 text-xs font-bold"
-              :class="exportValidation.can_export ? 'bg-success-muted text-success-strong ring-1 ring-success-border' : 'bg-danger-muted text-danger-strong ring-1 ring-danger-border'"
-            >
-              {{ exportValidation.can_export ? '可导出' : '不可导出' }}
-            </span>
-          </div>
-        </div>
-
-        <div v-if="exportValidation?.errors.length" class="rounded-xl border border-danger-border bg-danger-muted px-4 py-3">
-          <p class="mb-2 text-sm font-bold text-danger-strong">预检未通过</p>
-          <ul class="space-y-1 text-xs leading-5 text-danger-strong">
-            <li v-for="error in exportValidation.errors" :key="error">{{ error }}</li>
-          </ul>
-        </div>
-
-        <div v-if="exportValidation?.warnings.length" class="rounded-xl border border-warning-border bg-warning-muted px-4 py-3">
-          <p class="mb-2 text-sm font-bold text-warning-strong">导出提示</p>
-          <ul class="space-y-1 text-xs leading-5 text-warning-strong">
-            <li v-for="warning in exportValidation.warnings" :key="warning">{{ warning }}</li>
-          </ul>
-        </div>
-
-        <div v-if="exportPackagePending" class="rounded-xl border border-accent-muted bg-surface-selected px-4 py-3">
-          <div class="flex items-center justify-between gap-3">
-            <div>
-              <p class="text-sm font-bold text-accent-hover">{{ exportProgressStage }}</p>
-              <p class="mt-1 text-xs text-accent-emphasis">
-                已耗时 {{ exportProgressElapsedText }}。页面较多或截图过期时会更久。
-              </p>
-            </div>
-            <span class="shrink-0 font-mono text-xs font-bold text-accent">{{ exportProgressPercent }}%</span>
-          </div>
-          <div class="mt-3 h-2 overflow-hidden rounded-full bg-surface">
-            <div
-              class="h-full rounded-full bg-accent transition-all duration-500"
-              :style="{ width: `${exportProgressPercent}%` }"
-            />
-          </div>
-        </div>
-
-        <div v-if="exportValidation" class="grid gap-3 lg:grid-cols-2">
-          <section class="rounded-xl border border-border bg-surface p-4">
-            <h4 class="text-sm font-bold text-text-emphasis">页面</h4>
-            <div class="mt-2 max-h-40 space-y-2 overflow-y-auto text-xs text-text-muted">
-              <p v-if="exportValidation.pages.length === 0">无页面</p>
-              <div v-for="page in exportValidation.pages" :key="page.source_page_code" class="flex items-center justify-between gap-3">
-                <span class="min-w-0 truncate font-semibold text-text-emphasis">{{ page.title }}</span>
-                <span class="shrink-0 font-mono text-text-disabled">{{ page.source_page_code }}.{{ page.file_type }}</span>
-              </div>
-            </div>
-          </section>
-
-          <section class="rounded-xl border border-border bg-surface p-4">
-            <h4 class="text-sm font-bold text-text-emphasis">截图</h4>
-            <div class="mt-2 space-y-2 text-xs text-text-muted">
-              <p v-if="exportValidation.screenshots.cover">
-                封面：{{ exportValidation.screenshots.cover.path }} · {{ exportValidation.screenshots.cover.width }}×{{ exportValidation.screenshots.cover.height }}
-              </p>
-              <p v-else>无封面截图</p>
-              <div class="max-h-28 space-y-1 overflow-y-auto">
-                <p v-for="screenshot in exportValidation.screenshots.pages" :key="screenshot.path">
-                  {{ screenshot.title || screenshot.source_page_code || screenshot.path }} · {{ screenshot.width }}×{{ screenshot.height }}
-                </p>
-              </div>
-            </div>
-          </section>
-
-          <section class="rounded-xl border border-border bg-surface p-4">
-            <h4 class="text-sm font-bold text-text-emphasis">组件</h4>
-            <div class="mt-2 max-h-40 space-y-2 overflow-y-auto text-xs text-text-muted">
-              <p v-if="exportValidation.components.length === 0">无组件</p>
-              <div v-for="component in exportValidation.components" :key="`${component.source_component_code}-${component.source_version_no}`" class="flex items-center justify-between gap-3">
-                <span class="min-w-0 truncate font-semibold text-text-emphasis">{{ component.name }}</span>
-                <span class="shrink-0 font-mono text-text-disabled">{{ component.import_name }} v{{ component.source_version_no }}</span>
-              </div>
-            </div>
-          </section>
-
-          <section class="rounded-xl border border-border bg-surface p-4">
-            <h4 class="text-sm font-bold text-text-emphasis">资源</h4>
-            <div class="mt-2 max-h-40 space-y-2 overflow-y-auto text-xs text-text-muted">
-              <p v-if="exportAssetCount === 0">无资源</p>
-              <div v-for="asset in exportValidation.automatic_assets" :key="`auto-${asset.name}`" class="flex items-center justify-between gap-3">
-                <span class="min-w-0 truncate font-semibold text-text-emphasis">{{ asset.name }}</span>
-                <span class="shrink-0 text-text-disabled">{{ resolveAssetTypeLabel(asset.asset_type) }} · 自动</span>
-              </div>
-              <div v-for="asset in exportValidation.manual_assets" :key="`manual-${asset.name}`" class="flex items-center justify-between gap-3">
-                <span class="min-w-0 truncate font-semibold text-text-emphasis">{{ asset.name }}</span>
-                <span class="shrink-0 text-text-disabled">{{ resolveAssetTypeLabel(asset.asset_type) }} · 手动</span>
-              </div>
-            </div>
-          </section>
-        </div>
-      </div>
-
-      <template #footer>
-        <UiButton variant="ghost" :disabled="exportPackagePending" @click="exportTemplateDialogVisible = false">取消</UiButton>
-        <UiButton
-          variant="primary"
-          :disabled="!exportValidation?.can_export || !selectedExportProject"
-          :loading="exportPackagePending"
-          @click="handleConfirmExportTemplate"
-        >
-          下载项目
-        </UiButton>
-      </template>
-    </UiDialog>
+    <ProjectTemplateExportDialog
+      v-model:open="exportTemplateDialogVisible"
+      :project="selectedExportProject"
+      @validation-change="exportValidateProjectId = $event"
+      @package-change="exportPackagePending = $event"
+    />
 
     <UiDialog :open="importTemplateDialogVisible" title="导入项目" size="canvas" @update:open="importTemplateDialogVisible = $event">
       <div class="space-y-4">
@@ -449,9 +336,7 @@ import { getErrorMessage } from '@/api/http'
 import { openProjectPresentation } from '@/utils/project-presentation'
 import {
   createProjectTemplatePackagePreviewArtifact,
-  exportProjectTemplatePackage,
   importProjectTemplatePackage,
-  validateProjectTemplatePackageExport,
   validateProjectTemplatePackageImport,
 } from '@/api/templates'
 import CommandBar from '@/components/patterns/CommandBar.vue'
@@ -462,20 +347,18 @@ import ArchivedProjectsDialog from '@/components/project/ArchivedProjectsDialog.
 import ProjectCard from '@/components/project/ProjectCard.vue'
 import ProjectCreateCard from '@/components/project/ProjectCreateCard.vue'
 import ProjectMetadataDialog from '@/components/project/ProjectMetadataDialog.vue'
+import ProjectTemplateExportDialog from '@/components/project/ProjectTemplateExportDialog.vue'
 import WorkspacePagesDialog from '@/components/project/WorkspacePagesDialog.vue'
 import WorkspaceMetadataDialog from '@/components/project/WorkspaceMetadataDialog.vue'
 import RuntimePreviewFrame from '@/components/runtime-preview/RuntimePreviewFrame.vue'
 import PaginationControl from '@/components/ui/PaginationControl.vue'
 import { UiButton, UiDialog, UiIconButton } from '@/components/ui'
 import { createConfirm, Message } from '@/utils/message'
-import { downloadBlob } from '@/utils/zip-download'
 import type { AgentMutationRefreshEvent } from '@/components/agent/agent-mutation-refresh'
 import type {
   PreviewArtifactResponse,
   ProjectItem,
   ProjectMenuMode,
-  ProjectTemplateExportRequest,
-  ProjectTemplateExportValidationResult,
   ProjectTemplateImportValidationResult,
 } from '@/types/api'
 import { buildProjectPagesPath } from '@/utils/workspace-routes'
@@ -551,13 +434,8 @@ const workspaceSaving = ref(false)
 const templateImportInputRef = ref<HTMLInputElement | null>(null)
 const exportTemplateDialogVisible = ref(false)
 const selectedExportProject = ref<ProjectItem | null>(null)
-const exportValidation = ref<ProjectTemplateExportValidationResult | null>(null)
 const exportValidateProjectId = ref<number | null>(null)
 const exportPackagePending = ref(false)
-const exportProgressPercent = ref(0)
-const exportProgressStartedAt = ref<number | null>(null)
-const exportProgressTick = ref(0)
-let exportProgressTimer: number | null = null
 const importTemplateDialogVisible = ref(false)
 const importTemplateFile = ref<File | null>(null)
 const importValidation = ref<ProjectTemplateImportValidationResult | null>(null)
@@ -595,33 +473,6 @@ watch(
   },
 )
 
-const exportAssetCount = computed(() => (
-  (exportValidation.value?.automatic_assets.length ?? 0) + (exportValidation.value?.manual_assets.length ?? 0)
-))
-const exportProgressElapsedSeconds = computed(() => {
-  exportProgressTick.value
-  return exportProgressStartedAt.value ? Math.max(0, Math.floor((Date.now() - exportProgressStartedAt.value) / 1000)) : 0
-})
-const exportProgressElapsedText = computed(() => {
-  const totalSeconds = exportProgressElapsedSeconds.value
-  if (totalSeconds < 60) {
-    return `${totalSeconds} 秒`
-  }
-  return `${Math.floor(totalSeconds / 60)} 分 ${totalSeconds % 60} 秒`
-})
-const exportProgressStage = computed(() => {
-  const percent = exportProgressPercent.value
-  if (percent < 30) {
-    return '准备导出请求'
-  }
-  if (percent < 60) {
-    return '刷新页面截图'
-  }
-  if (percent < 86) {
-    return '收集依赖并打包'
-  }
-  return '等待下载响应'
-})
 const importTemplateTitle = computed(() => (
   readTemplateMetadataText('name')
   || importValidation.value?.project?.name
@@ -719,7 +570,6 @@ const archiveMutation = useMutation({
 })
 
 onBeforeUnmount(() => {
-  stopExportProgress()
   if (projectSearchDebounceTimer !== null) {
     window.clearTimeout(projectSearchDebounceTimer)
   }
@@ -797,86 +647,12 @@ async function handlePreviewProject(project: ProjectItem): Promise<void> {
 }
 
 /**
- * 预检指定项目的导出内容。
+ * 打开项目模板导出弹窗。
  * @param project 当前选择导出的项目
  */
-async function handleValidateExportTemplate(project: ProjectItem): Promise<void> {
+function handleValidateExportTemplate(project: ProjectItem): void {
   selectedExportProject.value = project
-  exportValidation.value = null
-  exportValidateProjectId.value = project.id
-  try {
-    exportValidation.value = await validateProjectTemplatePackageExport(project.id, buildTemplateExportPayload(project))
-    exportTemplateDialogVisible.value = true
-  } catch (error) {
-    Message.error(getErrorMessage(error, '项目导出预检失败。'))
-  } finally {
-    exportValidateProjectId.value = null
-  }
-}
-
-/**
- * 下载当前预检通过的项目归档文件。
- */
-async function handleConfirmExportTemplate(): Promise<void> {
-  if (!selectedExportProject.value) {
-    return
-  }
-
-  exportPackagePending.value = true
-  startExportProgress()
-  try {
-    const { blob, filename } = await exportProjectTemplatePackage(
-      selectedExportProject.value.id,
-      buildTemplateExportPayload(selectedExportProject.value),
-    )
-    exportProgressPercent.value = 100
-    downloadBlob(blob, filename)
-    exportTemplateDialogVisible.value = false
-    Message.success('项目已开始下载。')
-  } catch (error) {
-    Message.error(getErrorMessage(error, '项目导出失败。'))
-  } finally {
-    exportPackagePending.value = false
-    stopExportProgress()
-  }
-}
-
-/**
- * 启动导出过程的前端阶段进度展示。
- */
-function startExportProgress(): void {
-  stopExportProgress()
-  exportProgressStartedAt.value = Date.now()
-  exportProgressTick.value = 0
-  exportProgressPercent.value = 8
-  exportProgressTimer = window.setInterval(() => {
-    exportProgressTick.value += 1
-    const seconds = exportProgressElapsedSeconds.value
-    if (seconds <= 5) {
-      exportProgressPercent.value = Math.min(30, 8 + seconds * 4)
-      return
-    }
-    if (seconds <= 25) {
-      exportProgressPercent.value = Math.min(60, 30 + (seconds - 5) * 1.5)
-      return
-    }
-    if (seconds <= 80) {
-      exportProgressPercent.value = Math.min(86, 60 + Math.floor((seconds - 25) * 0.5))
-      return
-    }
-    exportProgressPercent.value = 90
-  }, 1000)
-}
-
-/**
- * 停止导出进度计时器。
- */
-function stopExportProgress(): void {
-  if (exportProgressTimer !== null) {
-    window.clearInterval(exportProgressTimer)
-    exportProgressTimer = null
-  }
-  exportProgressStartedAt.value = null
+  exportTemplateDialogVisible.value = true
 }
 
 /**
@@ -960,22 +736,6 @@ function closeImportTemplateDialog(): void {
 }
 
 /**
- * 构建模板导出请求，v1 默认把项目描述作为模板摘要。
- * @param project 导出的源项目
- */
-function buildTemplateExportPayload(project: ProjectItem): ProjectTemplateExportRequest {
-  return {
-    metadata: {
-      slug: normalizeTemplateSlug(project.code),
-      name: project.name,
-      summary: project.description || null,
-      description: project.description || null,
-    },
-    refresh_screenshots: true,
-  }
-}
-
-/**
  * 从模板元数据中读取可展示文本。
  * @param key 元数据字段名
  */
@@ -1003,14 +763,6 @@ function resolveImportPageSizeText(): string {
 }
 
 /**
- * 归一化导出包 slug，避免模板库读取到带空白的标识。
- * @param value 项目编码或名称
- */
-function normalizeTemplateSlug(value: string): string {
-  return value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'project-template'
-}
-
-/**
  * 转换导入预检动作标签。
  * @param action 后端动作码
  */
@@ -1021,24 +773,6 @@ function resolveImportActionText(action: string): string {
     overwrite: '覆盖',
   }
   return labels[action] ?? action
-}
-
-/**
- * 转换资源类型标签。
- * @param type 后端资源类型
- */
-function resolveAssetTypeLabel(type: string): string {
-  const labels: Record<string, string> = {
-    image: '图片',
-    icon: '图标',
-    font: '字体',
-    video: '视频',
-    drawio: 'Draw.io',
-    mermaid: 'Mermaid',
-    chart: '图表',
-    formula: '公式',
-  }
-  return labels[type] ?? type
 }
 
 onMounted(() => {

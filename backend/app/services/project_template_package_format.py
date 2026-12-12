@@ -58,7 +58,11 @@ class ProjectTemplatePackageFormat:
             cls._ensure_required_files(names)
             manifest = cls.read_object_json(archive, "manifest.json")
             template = cls.read_object_json(archive, "metadata/template.json")
-            screenshots = cls.read_object_json(archive, "metadata/screenshots.json")
+            screenshots = (
+                cls.read_object_json(archive, "metadata/screenshots.json")
+                if "metadata/screenshots.json" in names
+                else {"cover": None, "pages": []}
+            )
             project = cls.read_object_json(archive, "project/project.json")
             routes = cls.read_object_json(archive, "project/routes.json")
 
@@ -335,7 +339,6 @@ class ProjectTemplatePackageFormat:
         required = {
             "manifest.json",
             "metadata/template.json",
-            "metadata/screenshots.json",
             "project/project.json",
             "project/routes.json",
         }

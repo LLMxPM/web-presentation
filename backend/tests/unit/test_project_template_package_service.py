@@ -28,6 +28,38 @@ async def test_project_template_export_validation_should_include_theme_summary()
     assert validation.themes[0].action == "export"
     assert validation.project.slideshow.transition.effect == "push"
     assert validation.project.slideshow.advance.mode == 'scene_end'
+    assert validation.screenshots.cover is None
+    assert validation.screenshots.pages == []
+
+
+async def test_project_template_export_validation_should_respect_screenshot_modes() -> None:
+    """导出预检应根据 screenshot_mode 返回对应粒度的截图摘要。"""
+
+    service = ProjectTemplatePackageService.__new__(ProjectTemplatePackageService)
+    plan = _build_export_plan_with_theme()
+
+    default_request = ProjectTemplateExportRequest()
+    assert default_request.screenshot_mode == "none"
+    none_validation = await service._build_export_validation(plan, default_request)
+    assert none_validation.screenshots.cover is None
+    assert none_validation.screenshots.pages == []
+
+    cover_validation = await service._build_export_validation(
+        plan,
+        ProjectTemplateExportRequest(screenshot_mode="cover"),
+    )
+    assert cover_validation.screenshots.cover is not None
+    assert cover_validation.screenshots.cover.path == "screenshots/cover.png"
+    assert cover_validation.screenshots.cover.source_page_code == "PAGE_COVER"
+    assert cover_validation.screenshots.pages == []
+
+    all_validation = await service._build_export_validation(
+        plan,
+        ProjectTemplateExportRequest(screenshot_mode="all"),
+    )
+    assert all_validation.screenshots.cover is not None
+    assert len(all_validation.screenshots.pages) == 1
+    assert all_validation.screenshots.pages[0].path == "screenshots/pages/PAGE_COVER.png"
 
 
 def test_project_template_metadata_should_use_project_fields_and_current_user() -> None:

@@ -6,7 +6,7 @@ import asyncio
 import logging
 import time
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -133,14 +133,18 @@ class PageScreenshotJobService:
         project_id: int,
         current: AuthContext,
         source: str = "batch_refresh",
+        page_ids: Sequence[int] | None = None,
     ) -> PageScreenshotJobGroupResponse:
-        """为项目中缺失或过期的 Vue 页面创建截图任务组。"""
+        """为项目中缺失或过期的 Vue 页面创建截图任务组，可按 page_ids 限定目标页面。"""
 
         project = await self.project_config_service.get_active_project_or_raise(project_id)
         await ProjectService(self.session).get(project_id, user_id=current.user.id)
         fingerprint_service = self.screenshot_service.screenshot_fingerprint_service
         snapshot = await fingerprint_service.build_project_snapshot(project)
         pages = await self._list_project_pages_for_batch_screenshot_refresh(project_id)
+        if page_ids is not None:
+            target_id_set = set(page_ids)
+            pages = [page for page in pages if page.id in target_id_set]
         # 批量叠加三维引用身份：绑定与资源各一次批量查询，资源替换只让引用该资源的页面重新截图。
         page_snapshots = await fingerprint_service.build_page_snapshots_from_project(pages, snapshot)
         target_pages = [

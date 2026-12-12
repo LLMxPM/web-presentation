@@ -219,6 +219,7 @@ function renderProjectsView() {
         ProjectCard: ProjectCardStub,
         ProjectCreateCard: true,
         ProjectMetadataDialog: true,
+        ProjectTemplateExportDialog: true,
         RuntimePreviewFrame: true,
         SimpleSearchBar: true,
         UiButton: true,

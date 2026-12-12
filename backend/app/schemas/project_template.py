@@ -25,6 +25,7 @@ PROJECT_TEMPLATE_PACKAGE_SCHEMA_VERSION = 5
 # 导入侧必须同时接受 1/2/3：升级 CURRENT 不能使历史模板包失效。
 SUPPORTED_PROJECT_TEMPLATE_PACKAGE_SCHEMA_VERSIONS = frozenset({5})
 PROJECT_TEMPLATE_PACKAGE_TYPE = "web-presentation-project-template"
+ProjectTemplateScreenshotMode = Literal["none", "cover", "all"]
 
 
 class ProjectTemplateMetadataPayload(BaseModel):
@@ -46,6 +47,7 @@ class ProjectTemplateExportRequest(BaseModel):
     metadata: ProjectTemplateMetadataPayload = Field(default_factory=ProjectTemplateMetadataPayload)
     cover_page_id: int | None = Field(default=None, ge=1)
     manual_asset_names: list[str] = Field(default_factory=list)
+    screenshot_mode: ProjectTemplateScreenshotMode = "none"
     refresh_screenshots: bool = True
 
 
