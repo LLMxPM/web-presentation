@@ -1,0 +1,20 @@
+#!/bin/bash
+# 文件功能：升级前核对服务端口与旧配置中的主机名，避免沿用浏览器会重新解释的地址。
+set -euo pipefail
+. "$(dirname -- "$0")/install_parameters"
+
+[[ -n ${TRIM_PKGVAR:-} && -s $TRIM_PKGVAR/web-presentation.env ]] || fail_install '找不到现有工作台配置。'
+current_port=$(sed -n 's/^WP_FNOS_SERVICE_PORT=//p' "$TRIM_PKGVAR/web-presentation.env")
+# 早期测试包固定使用 18080，配置文件中没有单独记录服务端口。
+current_port=${current_port:-18080}
+[[ ${wizard_port:-18080} == "$current_port" ]] || fail_install "当前服务端口为 $current_port，请在升级向导中填写该值。"
+
+# 只读取安装向导生成的两个公开地址，不在宿主机上执行配置文件。
+while IFS='=' read -r key value; do
+    case "$key" in
+        BACKEND_PUBLIC_BASE_URL|RUNTIME_PUBLIC_BASE_URL)
+            authority=${value#*://}
+            valid_host "${authority%%[/:]*}" || fail_install "旧配置 $key 的主机名无效，请使用标准 IPv4 或主机名并核对预览隔离设置后再升级。"
+            ;;
+    esac
+done < "$TRIM_PKGVAR/web-presentation.env"

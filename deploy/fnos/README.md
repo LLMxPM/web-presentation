@@ -1,0 +1,45 @@
+# 飞牛 fnOS 应用包
+
+`web-presentation/` 是飞牛 Docker 应用包模板。清单的 `appname` 为开发者中心登记的 `com.llmxpm.web-presentation`，打包脚本据此生成桌面入口和默认安装路径。GitHub 正式 Release 标签是版本来源。以 `v1.2.3` 为例，FPK 清单的 `version` 是 `1.2.3`，容器使用阿里云杭州仓库的 `sqlite-lite-v1.2.3` 标签和该次构建的多架构镜像摘要。安装要求 fnOS `1.2.1200` 或以上，以便从向导读取服务端口。
+
+## 生成测试包
+
+在 Linux 安装 `fnpack` 1.3.4 或兼容版本，并加入 `PATH`。在仓库根目录运行，在 `release_tag` 中填入待测镜像对应的 GitHub Release 标签。[飞牛 fnpack 文档](https://developer.fnnas.com/docs/cli/fnpack/)
+
+```sh
+release_tag=v1.2.3
+image="registry.cn-hangzhou.aliyuncs.com/llmxpm/web-presentation:sqlite-lite-${release_tag}"
+digest=$(docker buildx imagetools inspect "$image" --format '{{.Manifest.Digest}}')
+bash deploy/fnos/build-fpk.sh "$release_tag" "$digest" .tmp/fnos/dist --nosign
+```
+
+将 `.tmp/fnos/dist/web-presentation-v1.2.3-test.fpk` 上传到飞牛应用中心的「手动安装」。[飞牛部署指南](../../docs/deployment/lite/fnos.md)
+
+需要在测试设备上重复验证生命周期时，可通过 SSH 使用设备自带的 [`appcenter-cli`](https://developer.fnnas.com/docs/cli/appcentercli/)。`install-fpk` 可用 `--env` 提供安装向导值，含测试密码的环境文件应留在测试设备的私有目录。向导样式和返回行为在应用中心界面验收。
+
+## 配置开发者证书
+
+1. 申请并激活飞牛开发者账号。在仓库外的私有目录生成 RSA 私钥和证书签名请求。[飞牛开发者中心](https://developer.fnnas.com/console)
+
+   ```sh
+   umask 077
+   openssl req -new -newkey rsa:2048 -nodes \
+     -keyout developer.key -out developer.csr \
+     -subj '/CN=fnOS Development/O=fnOS/OU=P1'
+   ```
+
+2. 在开发者中心的「开发者证书」上传 `developer.csr`，下载 `developer.crt`。保管对应的 `developer.key`，切勿提交到 Git。[应用签名文档](https://developer.fnnas.com/docs/quick-started/app-signing/)
+3. 本地签名时，将上面的 `--nosign` 替换为 `--key /path/to/developer.key --cert /path/to/developer.crt`，产物为 `web-presentation-v1.2.3.fpk`。也可用 `fnpack cert import -key /path/to/developer.key -crt /path/to/developer.crt` 和 `fnpack cert status` 校验证书配置。
+4. 自动签名时，在 GitHub 仓库 `Settings → Environments → fnos-release` 添加两个 Environment Secrets。`FNOS_DEVELOPER_KEY` 保存 `developer.key` 全文，`FNOS_DEVELOPER_CERT` 保存 `developer.crt` 全文，均保留 PEM 首尾行和换行。[GitHub Environment 配置文档](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+
+签名包会附加到触发构建的 GitHub Release。上架时从该 Release 下载 `.fpk`，在飞牛开发者中心上传并提交审核。[飞牛应用上架文档](https://developer.fnnas.com/docs/quick-started/publish-application/)
+
+## 数据与验证
+
+- fnOS 的 `TRIM_PKGVAR` 目录保存 `web-presentation.env` 和 `data/`。容器启动时读取访问地址，并用安装向导提供的密码初始化 `admin`。初始化成功后删除权限为 `0600` 的一次性密码文件；已有账号沿用原密码。`data/` 挂载到容器 `/app/backend/data`，包含数据库、资源、产物和密钥。备份时先停止应用，再完整备份应用数据目录。卸载前先备份，保留行为需在目标 fnOS 版本上验证。
+- 桌面入口通过飞牛统一网关连接安装目录下的 `workbench.sock`，由 Lite 网关返回工作台公开地址的跳转。工作台本身继续通过端口或 HTTPS 反代访问。
+- 覆盖升级时在向导中确认当前服务端口。早期测试包使用 `18080`。直连端口为 `80` 时，升级会从工作台、预览和 CORS 的 HTTP 地址中去除默认端口，保留端口映射、预览模式、账号和业务数据。
+- 旧地址包含非标准 IPv4 时，升级会在写入前停止。先停服并备份 `web-presentation.env`，将报错项改为标准点分十进制 IPv4 或有效主机名。同步核对 `CORS_ORIGINS` 与工作台地址一致，启用隔离时确保预览主机名独立，然后重新升级。
+- 包名为 `web-presentation` 的早期测试包属于另一个应用。切换到正式包名前，先停止旧应用并备份其私有目录，避免容器名称和监听端口冲突。
+- 启动后在 Docker 管理器检查 `web-presentation-fnos` 的健康状态。分别用直连和 HTTPS 两种方式验收桌面跳转、登录、上传素材、打开预览、保存截图和下载构建 ZIP。HTTPS 还要检查登录 Cookie 和 AI 流式输出。升级和卸载演练使用测试数据。
+- 卸载验收同时检查应用中心和 Docker 管理器。如果应用及容器已移除，Compose 文件已消失，而 Docker 管理器仍标记 `web-presentation` 为孤立项目，可在 Docker 管理器单独移除该孤立记录，并保留数据卷和目录。

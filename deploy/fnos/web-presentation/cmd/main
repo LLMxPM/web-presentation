@@ -1,0 +1,29 @@
+#!/bin/bash
+# 文件功能：向飞牛应用中心报告 Lite 容器状态，并在启动前检查安装配置。
+
+case ${1:-} in
+    start)
+        if [[ -n ${TRIM_PKGVAR:-} && -s $TRIM_PKGVAR/web-presentation.env && -d $TRIM_PKGVAR/data ]]; then
+            # Docker 项目由飞牛应用中心启动。
+            exit 0
+        fi
+        printf '%s\n' 'Web Presentation 的安装配置或数据目录缺失。' >&2
+        if [[ -n ${TRIM_TEMP_LOGFILE:-} ]]; then
+            printf '%s\n' 'Web Presentation 的安装配置或数据目录缺失。' > "$TRIM_TEMP_LOGFILE"
+        fi
+        exit 1
+        ;;
+    stop)
+        # Docker 项目由飞牛应用中心停止。
+        exit 0
+        ;;
+    status)
+        if [[ $(docker inspect --type container --format '{{.State.Running}}' web-presentation-fnos 2>/dev/null) == true ]]; then
+            exit 0
+        fi
+        exit 3
+        ;;
+    *)
+        exit 1
+        ;;
+esac

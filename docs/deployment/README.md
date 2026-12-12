@@ -14,7 +14,7 @@
 | :--- | :--- |
 | [快速部署总览](./lite/README.md) | 架构说明、极简启动和适用规模 |
 | [Docker 命令行](./lite/docker.md) | `docker run` 和 Compose 部署 |
-| [飞牛 fnOS](./lite/fnos.md) | 飞牛 NAS 图形界面部署 |
+| [飞牛 fnOS](./lite/fnos.md) | 应用中心安装包与 Docker 管理器手动部署 |
 | [群晖 DSM](./lite/synology.md) | 群晖 Container Manager 部署 |
 | [日常维护](./lite/maintenance.md) | 无损升级、备份还原与反代配置 |
 

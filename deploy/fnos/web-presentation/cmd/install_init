@@ -1,0 +1,5 @@
+#!/bin/bash
+# 文件功能：在飞牛写入安装文件前检查向导输入。
+set -euo pipefail
+. "$(dirname -- "$0")/install_parameters"
+load_install_parameters

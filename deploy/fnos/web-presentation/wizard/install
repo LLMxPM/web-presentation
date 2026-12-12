@@ -1,0 +1,69 @@
+[
+  {
+    "stepTitle": "安装配置",
+    "items": [
+      {
+        "type": "radio",
+        "field": "wizard_access_mode",
+        "label": "访问方式",
+        "initValue": "lan",
+        "options": [
+          {"label": "局域网直连", "value": "lan"},
+          {"label": "HTTPS 反代", "value": "proxy"}
+        ]
+      },
+      {
+        "type": "tips",
+        "helpText": "切换访问方式后，请按下列示例填写「工作台地址」和「预览入口」。<br><strong>局域网直连</strong>　工作台填 192.168.1.20，预览入口保留「同地址」，或填独立主机名 preview.home.arpa。<br><strong>HTTPS 反代</strong>　工作台填 https://slides.example.com，预览入口把默认的「同地址」换成 https://preview.example.com。"
+      },
+      {
+        "type": "text",
+        "field": "wizard_business_host",
+        "label": "工作台地址",
+        "helpText": "直连只填 NAS 主机名或 IPv4，省略协议、端口和路径。反代填浏览器实际访问的 HTTPS 根地址。如果对外端口是 8443，可填 https://slides.example.com:8443。",
+        "rules": [{"required": true, "message": "请输入工作台地址"}]
+      },
+      {
+        "type": "text",
+        "field": "wizard_preview_host",
+        "label": "预览入口",
+        "initValue": "同地址",
+        "helpText": "直连保留「同地址」时，预览代码可使用已登录用户的工作台权限，仅用于受信的私有部署。需要隔离时填写另一个解析到同一台 NAS 的主机名。反代须填写与工作台主机名不同的 HTTPS 根地址，应用会自动补上 /runtime。",
+        "rules": [{"required": true, "message": "请输入预览入口"}]
+      },
+      {
+        "type": "password",
+        "field": "wizard_admin_password",
+        "label": "admin 初始密码",
+        "helpText": "首次登录 Web Presentation 时，账号用 admin，密码用这里设置的 12 到 128 个字符。保留原有数据重装时，继续使用原密码。",
+        "rules": [
+          {"required": true, "message": "请设置管理员密码"},
+          {"pattern": "^\\S[^\\r\\n]{10,126}\\S$", "message": "请输入 12 到 128 个字符，首尾不要留空白"}
+        ]
+      },
+      {"type": "tips", "helpText": "<strong>高级设置</strong>"},
+      {
+        "type": "text",
+        "field": "wizard_port",
+        "label": "服务端口",
+        "initValue": "18080",
+        "helpText": "这是 NAS 上的 HTTP 端口，默认 18080。局域网直连地址和反代工具的回源目标都用此端口。浏览器访问的 HTTPS 端口由反代工具设置。",
+        "rules": [
+          {"required": true, "message": "请输入服务端口"},
+          {"pattern": "^[1-9][0-9]{0,4}$", "message": "请输入 1 到 65535 之间的端口"}
+        ]
+      },
+      {
+        "type": "text",
+        "field": "wizard_timezone",
+        "label": "业务时区",
+        "initValue": "Asia/Shanghai",
+        "helpText": "影响工作台的日期和时间展示，例如 Asia/Shanghai 或 UTC。"
+      },
+      {
+        "type": "tips",
+        "helpText": "<strong>HTTPS 反代怎么配置</strong><br>让两个域名解析到反代服务，并为两个入口配置 HTTPS 证书。https://slides.example.com 和 https://preview.example.com 都回源到 http://192.168.1.20:18080。<br>将示例 IP 换成 NAS 的局域网 IP。服务端口填 19080 时，回源端口也用 19080。反代须保留请求路径和查询参数，并支持 WebSocket 和 SSE。"
+      }
+    ]
+  }
+]

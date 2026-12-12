@@ -1,0 +1,10 @@
+{
+  "docker-project": {
+    "projects": [
+      {
+        "name": "web-presentation",
+        "path": "docker"
+      }
+    ]
+  }
+}

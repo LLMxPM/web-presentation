@@ -93,6 +93,8 @@ After the container starts, open `http://127.0.0.1:8080` and log in with usernam
 
 局域网或自定义域名部署使用 [Compose 模板](./deploy/compose/compose.sqlite-lite.yml)，配置 `BACKEND_PUBLIC_BASE_URL`、`RUNTIME_PUBLIC_BASE_URL` 和 `CORS_ORIGINS`。默认 `PREVIEW_ORIGIN_ISOLATION_ENABLED=true`，预览与私有构建使用独立主机名；受信私有部署可显式关闭并使用[局域网单 IP 配置](./docs/deployment/lite/README.md#局域网单-ip-访问无域名)，此时用户代码共享业务源站权限。隔离部署的业务 Cookie 保持 host-only，业务 CORS 不包含预览域。参见 [生产部署说明](./docs/deployment/production/README.md) 和 [文件鉴权规划](docs/archive/developer-work-2026-12/file-storage-auth-cache-plan.md)。
 
+飞牛 NAS 的应用中心安装包和 Docker 部署步骤见[飞牛 fnOS 部署指南](./docs/deployment/lite/fnos.md)。
+
 ## Documentation
 
 | Document | Overview |

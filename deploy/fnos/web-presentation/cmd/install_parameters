@@ -1,0 +1,113 @@
+#!/bin/bash
+# 文件功能：集中校验飞牛向导输入，派生 Lite 的公开入口、会话策略和端口。
+
+# 将生命周期错误同时写给飞牛应用中心和调用者。
+fail_install() {
+    printf '%s\n' "$1" >&2
+    if [[ -n ${TRIM_TEMP_LOGFILE:-} ]]; then
+        printf '%s\n' "$1" > "$TRIM_TEMP_LOGFILE"
+    fi
+    exit 1
+}
+
+# 接受标准 TCP 端口写法，避免同一个端口出现多个文本表示。
+valid_port() {
+    [[ $1 =~ ^[1-9][0-9]{0,4}$ ]] && (( $1 <= 65535 ))
+}
+
+# 校验主机部分，确保地址能安全写入环境文件和网关配置。
+valid_host() {
+    local LC_ALL=C
+    local host=${1,,}
+    local label='[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?'
+    local octet='(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]|[0-9])'
+    if [[ $host =~ ^[0-9.]+$ ]]; then
+        [[ $host =~ ^$octet(\.$octet){3}$ ]]
+    else
+        # 浏览器会把十六进制末段也当成 IPv4 解析，只允许上方的标准点分十进制。
+        [[ ${#host} -le 253 && $host =~ ^$label(\.$label)*$ && ! $host =~ (^|\.)([0-9]+|0x[0-9a-f]*)$ ]]
+    fi
+}
+
+# 接受 HTTPS 根地址，去掉可选末尾斜杠并按浏览器规则省略默认端口。
+https_origin() {
+    local value=${1,,}
+    [[ $value =~ ^https://([^/:]+)(:([0-9]+))?/?$ ]] || return 1
+    local host=${BASH_REMATCH[1]} port=${BASH_REMATCH[3]}
+    valid_host "$host" || return 1
+    if [[ -n $port && $port != 443 ]]; then
+        valid_port "$port" || return 1
+        printf 'https://%s:%s\n' "$host" "$port"
+    else
+        printf 'https://%s\n' "$host"
+    fi
+}
+
+# 复用后端的首尾空白规则，避免初始密码在登录前发生变化。
+validate_admin_password() {
+    local password=$1
+    local normalized=${password,,}
+    if [[ ${#password} -lt 12 || ${#password} -gt 128 || $password == [[:space:]]* \
+        || $password == *[[:space:]] || $password == *$'\r'* || $password == *$'\n'* ]]; then
+        fail_install '管理员密码须为 12 到 128 个字符，首尾不能有空白，且不能包含换行。'
+    fi
+    case ${normalized//_/-} in
+        change-admin-password|replace-with-strong-password)
+            fail_install '请设置自己的管理员密码。'
+            ;;
+    esac
+}
+
+# 提取规范 HTTPS 源站的主机部分，用于检查预览与业务的主机名隔离。
+https_host() {
+    local authority=${1#https://}
+    printf '%s\n' "${authority%%:*}"
+}
+
+# 在安装前和写入配置前使用同一套约束，禁止为 HTTPS 同源预览生成配置。
+load_install_parameters() {
+    local business=${wizard_business_host:-}
+    local preview=${wizard_preview_host:-同地址}
+    business=${business,,}
+    preview=${preview,,}
+    service_port=${wizard_port:-18080}
+    app_timezone=${wizard_timezone:-Asia/Shanghai}
+    admin_password=${wizard_admin_password:-}
+    isolation=true
+    session_secure=false
+
+    valid_port "$service_port" || fail_install '服务端口须在 1 到 65535 之间。'
+    [[ $app_timezone =~ ^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)*$ && -f /usr/share/zoneinfo/$app_timezone ]] \
+        || fail_install '请输入有效的 IANA 业务时区。'
+    validate_admin_password "$admin_password"
+
+    case ${wizard_access_mode:-lan} in
+        lan)
+            valid_host "$business" || fail_install '局域网直连请填写 NAS 主机名或 IPv4 地址。'
+            # 浏览器的 Origin 省略 HTTP 默认端口，Compose 映射仍使用原始端口。
+            local port_suffix=":$service_port"
+            if [[ $service_port == 80 ]]; then
+                port_suffix=''
+            fi
+            business_origin="http://$business$port_suffix"
+            if [[ $preview == 同地址 ]]; then
+                preview_origin=$business_origin
+                isolation=false
+            else
+                valid_host "$preview" && [[ $preview != "$business" ]] \
+                    || fail_install '独立预览请输入与工作台不同的主机名。'
+                preview_origin="http://$preview$port_suffix"
+            fi
+            ;;
+        proxy)
+            business_origin=$(https_origin "$business") || fail_install 'HTTPS 反代请填写工作台的 HTTPS 根地址。'
+            preview_origin=$(https_origin "$preview") || fail_install 'HTTPS 反代必须填写独立预览的 HTTPS 根地址。'
+            [[ $(https_host "$preview_origin") != "$(https_host "$business_origin")" ]] \
+                || fail_install 'HTTPS 反代的预览主机名须与工作台不同。'
+            session_secure=true
+            ;;
+        *)
+            fail_install '未知的工作台访问方式。'
+            ;;
+    esac
+}

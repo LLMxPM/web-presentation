@@ -1,0 +1,18 @@
+[
+  {
+    "stepTitle": "确认服务端口",
+    "items": [
+      {
+        "type": "text",
+        "field": "wizard_port",
+        "label": "当前服务端口",
+        "initValue": "18080",
+        "helpText": "升级沿用当前端口。0.4.7 测试包固定使用 18080。",
+        "rules": [
+          {"required": true, "message": "请输入当前服务端口"},
+          {"pattern": "^[1-9][0-9]{0,4}$", "message": "请输入 1 到 65535 之间的端口"}
+        ]
+      }
+    ]
+  }
+]

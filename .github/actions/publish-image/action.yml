@@ -58,6 +58,11 @@ inputs:
     description: ACR 访问凭证密码
     required: true
 
+outputs:
+  digest:
+    description: 推送的多架构镜像摘要
+    value: ${{ steps.publish.outputs.digest }}
+
 runs:
   using: composite
   steps:
@@ -110,6 +115,7 @@ runs:
     # 单次多架构构建同时推送两个仓库：两侧得到同一份镜像配置与相同 digest，可按 digest 跨仓回滚。
     # 代价是不再生成 OCI provenance/SBOM 附件（ACR 个人版不接受附件，合并推送后只能整体关闭）。
     - name: 构建并同时推送到 Docker Hub 与 ACR
+      id: publish
       uses: docker/build-push-action@v7
       with:
         context: .

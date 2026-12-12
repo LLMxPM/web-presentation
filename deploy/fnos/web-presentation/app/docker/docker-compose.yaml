@@ -1,0 +1,28 @@
+# 文件功能：在飞牛 Docker 项目中运行固定版本的 SQLite Lite 镜像。
+services:
+  platform-lite:
+    image: registry.cn-hangzhou.aliyuncs.com/llmxpm/web-presentation:sqlite-lite-@RELEASE_TAG@@@LITE_DIGEST@
+    container_name: web-presentation-fnos
+    restart: unless-stopped
+    working_dir: /app/backend
+    # 飞牛先注册 Compose 项目，安装回调写入向导配置后才启动容器。
+    command: ["/bin/sh", "/fnos-entry/docker/start-fnos.sh"]
+    ports:
+      - "${TRIM_SERVICE_PORT:-18080}:80"
+    volumes:
+      - "${TRIM_APPDEST:-/var/apps/@APP_NAME@/target}:/fnos-entry"
+      - "${TRIM_PKGVAR:-/var/apps/@APP_NAME@/var}:/fnos:ro"
+      - "${TRIM_PKGVAR:-/var/apps/@APP_NAME@/var}/data:/app/backend/data"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          curl -fsS http://127.0.0.1/healthz >/dev/null &&
+          curl -fsS http://127.0.0.1:8000/healthz >/dev/null &&
+          curl -fsS http://127.0.0.1:8000/readyz >/dev/null &&
+          curl -fsS http://127.0.0.1:7373/__runtime_healthz >/dev/null &&
+          curl -fsS http://127.0.0.1:7400/readyz >/dev/null
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s

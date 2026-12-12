@@ -1,0 +1,151 @@
+/** 文件功能：运行飞牛安装、升级与发布检查脚本，验证浏览器源站和 Release 重试行为。 */
+import { execFileSync, spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { parse } from 'yaml'
+
+// Windows 默认的 bash.exe 可能指向 WSL，使用当前 Git 安装自带的 Bash。
+const windows = process.platform === 'win32'
+const bash = windows
+  ? path.resolve(execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(), '../../../bin/bash.exe')
+  : 'bash'
+const cmd = 'deploy/fnos/web-presentation/cmd'
+const config = 'web-presentation.env'
+let dir: string
+
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wp-fnos-'))
+})
+
+afterEach(() => {
+  fs.rmSync(dir, { recursive: true, force: true })
+})
+
+/** 仅在独立目录中执行测试脚本，保留错误输出以便定位失败原因。 */
+function run(script: string, env: Record<string, string>) {
+  const result = spawnSync(bash, ['-eo', 'pipefail', '-c', script], {
+    cwd: dir, encoding: 'utf8', env: { ...process.env, ...env }, timeout: 10000,
+  })
+  if (result.error) throw result.error
+  return result
+}
+
+/** 使用向导参数调用真实生命周期入口，应用数据落在当前测试目录。 */
+function lifecycle(script: string, business: string, preview: string, port = '18080') {
+  return run(`bash cmd/${script}`, {
+    TRIM_PKGVAR: '.', TRIM_TEMP_LOGFILE: './error.log', TRIM_SERVICE_PORT: port,
+    wizard_access_mode: business.startsWith('https:') ? 'proxy' : 'lan',
+    wizard_business_host: business, wizard_preview_host: preview, wizard_port: port,
+    wizard_admin_password: 'temporary-test-only', wizard_timezone: 'UTC',
+  })
+}
+
+describe('飞牛浏览器地址', () => {
+  beforeEach(() => {
+    fs.cpSync(cmd, path.join(dir, 'cmd'), { recursive: true })
+    if (windows) {
+      // Git Bash 缺少 Linux 的时区数据库，仅替换测试副本中的时区目录。
+      const source = path.join(dir, 'cmd/install_parameters')
+      fs.writeFileSync(source, fs.readFileSync(source, 'utf8').replace('/usr/share/zoneinfo/', './'))
+      fs.writeFileSync(path.join(dir, 'UTC'), '')
+    }
+  })
+
+  it.each([
+    ['192.168.1.20', '同地址', '80', 'http://192.168.1.20', 'http://192.168.1.20'],
+    ['NAS', 'Preview.home.arpa', '80', 'http://nas', 'http://preview.home.arpa'],
+    ['nas', '同地址', '18080', 'http://nas:18080', 'http://nas:18080'],
+    ['https://nas:443', 'https://preview:8443', '80', 'https://nas', 'https://preview:8443'],
+  ])('安装 %s 和 %s，服务端口 %s', (business, preview, port, workbench, runtime) => {
+    const result = lifecycle('install_callback', business, preview, port)
+    expect(result.status, result.stderr).toBe(0)
+    const lines = fs.readFileSync(path.join(dir, config), 'utf8').split('\n')
+    expect(lines).toEqual(expect.arrayContaining([
+      `BACKEND_PUBLIC_BASE_URL=${workbench}`,
+      `CORS_ORIGINS='${JSON.stringify([new URL(workbench).origin])}'`,
+      `RUNTIME_PUBLIC_BASE_URL=${runtime}/runtime`,
+      `PREVIEW_ORIGIN_ISOLATION_ENABLED=${preview !== '同地址'}`,
+      `WP_FNOS_SERVICE_PORT=${port}`,
+    ]))
+  })
+
+  it.each([
+    ['192.168.1.20', '0xC0A80114'],
+    ['192.168.1.20', '192.168.1.0x14'],
+    ['192.168.1.20', '0300.0250.1.024'],
+    ['0xc0a80114', '同地址'],
+    ['https://192.168.1.20', 'https://0xc0a80114'],
+    ['https://nas:443', 'https://NAS:8443'],
+  ])('拒绝不规范或同主机的隔离地址 %s 和 %s', (business, preview) => {
+    const result = lifecycle('install_init', business, preview)
+    expect(result.status).toBe(1)
+    expect(result.stderr).toMatch(/主机名|根地址|IPv4/)
+  })
+
+  it('升级时同步修正旧 HTTP 地址与 CORS，重复执行不改变结果', () => {
+    const file = path.join(dir, config)
+    const old = 'BACKEND_PUBLIC_BASE_URL=http://nas:80\nRUNTIME_PUBLIC_BASE_URL=http://preview:80/runtime\n'
+      + 'CORS_ORIGINS=\'["http://nas:80"]\'\nWP_FNOS_SERVICE_PORT=80\n'
+    fs.writeFileSync(file, old)
+    expect(lifecycle('upgrade_init', 'nas', 'preview', '80').status).toBe(0)
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect(lifecycle('upgrade_callback', 'nas', 'preview', '80').status).toBe(0)
+      expect(fs.readFileSync(file, 'utf8')).toBe(old.replaceAll(':80', ''))
+    }
+  })
+
+  it('升级前拒绝旧配置中的非标准 IPv4，不改原配置', () => {
+    const old = 'BACKEND_PUBLIC_BASE_URL=http://192.168.1.20:18080\nRUNTIME_PUBLIC_BASE_URL=http://0xc0a80114:18080/runtime\n'
+    fs.writeFileSync(path.join(dir, config), old)
+    const result = lifecycle('upgrade_init', 'nas', 'preview')
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('RUNTIME_PUBLIC_BASE_URL')
+    expect(fs.readFileSync(path.join(dir, config), 'utf8')).toBe(old)
+  })
+
+  it('回源端口为 80 时，升级保留 HTTPS 自定义端口', () => {
+    const business = 'https://nas:80'
+    const preview = 'https://preview:8080'
+    expect(lifecycle('install_callback', business, preview, '80').status).toBe(0)
+    const file = path.join(dir, config)
+    const original = fs.readFileSync(file, 'utf8')
+    expect(original).toContain(`BACKEND_PUBLIC_BASE_URL=${business}\n`)
+    expect(lifecycle('upgrade_callback', business, preview, '80').status).toBe(0)
+    expect(fs.readFileSync(file, 'utf8')).toBe(original)
+  })
+})
+
+// CI 与发布环境都提供 jq。本地缺少该命令时仍可单独验证安装和升级。
+const hasJq = spawnSync('jq', ['--version']).status === 0
+describe.skipIf(!process.env.CI && !hasJq)('飞牛 Release 附件', () => {
+  const workflow = parse(fs.readFileSync('.github/workflows/platform-release.yml', 'utf8'))
+  const steps = workflow.jobs['publish-fnos-package'].steps
+  const check = steps.find((step: { id?: string }) => step.id === 'asset').run
+  const name = 'web-presentation-v1.2.3.fpk'
+
+  it.each([
+    { title: '仅有其他附件时继续打包', assets: [{ name: 'other.fpk', state: 'uploaded', size: 42 }], status: 0, needed: true },
+    { title: '已上传非空附件时跳过', assets: [{ name, state: 'uploaded', size: 42 }], status: 0, needed: false },
+    { title: '拒绝未完成的上传', assets: [{ name, state: 'starter', size: 42 }], status: 1, needed: false },
+    { title: '拒绝已上传的空文件', assets: [{ name, state: 'uploaded', size: 0 }], status: 1, needed: false },
+    { title: '拒绝缺少大小的附件', assets: [{ name, state: 'uploaded' }], status: 1, needed: false },
+  ])('$title', ({ assets, status, needed }) => {
+    // 仅模拟 gh 返回的 JSON，直接执行工作流里的判断和输出逻辑。
+    const script = [
+      'gh() { printf "%s\\n" "$RELEASE_JSON"; }',
+      windows ? 'jq() { command jq -b "$@"; }' : '',
+      check,
+    ].join('\n')
+    const output = path.join(dir, 'output')
+    fs.writeFileSync(output, '')
+    const result = run(script, {
+      RELEASE_TAG: 'v1.2.3', RELEASE_JSON: JSON.stringify({ assets }),
+      GITHUB_OUTPUT: 'output', GITHUB_REPOSITORY: 'test/test',
+    })
+    expect(result.status, result.stderr).toBe(status)
+    if (status !== 0) expect(result.stdout).toContain('::error::')
+    expect(fs.readFileSync(output, 'utf8').trim()).toBe(needed ? 'needed=true' : '')
+  })
+})

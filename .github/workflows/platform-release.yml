@@ -1,4 +1,4 @@
-# 文件功能：平台 Release 流水线。校验该提交已在 main 通过质量门禁后，由本仓单次多架构构建并推送 Runtime / Renderer / 平台 / SQLite lite 镜像。
+# 文件功能：发布平台镜像，并使用同一 Release 的 Lite 镜像生成飞牛签名包。
 # 不再重复执行整套质量门禁：门禁结论由 platform-test 在 main 上产出，本流水线只做镜像启动验证与推送。
 
 name: platform-release
@@ -184,6 +184,8 @@ jobs:
       - release-meta
       - verify-main-gate
       - publish-service-images
+    outputs:
+      lite_digest: ${{ steps.lite-digest.outputs.digest }}
     strategy:
       fail-fast: false
       matrix:
@@ -214,6 +216,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/publish-image
+        id: publish
         with:
           file: ${{ matrix.file }}
           variant: ${{ matrix.variant }}
@@ -232,3 +235,123 @@ jobs:
           acr-namespace: ${{ vars.ACR_NAMESPACE }}
           acr-username: ${{ vars.ACR_USERNAME }}
           acr-password: ${{ secrets.ACR_PASSWORD }}
+      - name: 记录本次发布的 Lite 镜像摘要
+        id: lite-digest
+        if: matrix.variant == 'lite'
+        env:
+          LITE_DIGEST: ${{ steps.publish.outputs.digest }}
+        run: echo "digest=${LITE_DIGEST}" >> "$GITHUB_OUTPUT"
+
+  publish-fnos-package:
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    needs: [release-meta, publish-platform-images]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: fnos-release
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      RELEASE_TAG: ${{ needs.release-meta.outputs.release_tag }}
+      LITE_DIGEST: ${{ needs.publish-platform-images.outputs.lite_digest }}
+    steps:
+      - name: 检查签名配置
+        id: signing
+        env:
+          FNOS_DEVELOPER_KEY: ${{ secrets.FNOS_DEVELOPER_KEY }}
+          FNOS_DEVELOPER_CERT: ${{ secrets.FNOS_DEVELOPER_CERT }}
+        run: |
+          if [[ -z "$FNOS_DEVELOPER_KEY" && -z "$FNOS_DEVELOPER_CERT" ]]; then
+            echo '::warning::fnos-release 尚未配置开发者私钥和证书，跳过飞牛包。'
+            exit 0
+          fi
+          if [[ -z "$FNOS_DEVELOPER_KEY" || -z "$FNOS_DEVELOPER_CERT" ]]; then
+            echo '::error::fnos-release 需要同时配置 FNOS_DEVELOPER_KEY 和 FNOS_DEVELOPER_CERT。'
+            exit 1
+          fi
+          echo 'enabled=true' >> "$GITHUB_OUTPUT"
+
+      - name: 检查同版本的 Release 附件
+        id: asset
+        if: steps.signing.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          asset_name="web-presentation-${RELEASE_TAG}.fpk"
+          assets=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets)
+          # GitHub 上传失败时可能保留同名的 starter 空附件，不能将其视为已发布。
+          status=$(jq -r --arg name "$asset_name" '
+            [.assets[] | select(.name == $name)]
+            | if length == 0 then "missing"
+              elif length == 1 and .[0].state == "uploaded" and (.[0].size | type == "number" and . > 0)
+              then "uploaded"
+              else "invalid" end
+          ' <<< "$assets")
+          case "$status" in
+            missing) echo 'needed=true' >> "$GITHUB_OUTPUT" ;;
+            uploaded) echo "Release 已包含 ${asset_name}。" ;;
+            *)
+              echo "::error::Release 的 ${asset_name} 状态异常或为空，请核实并处理同名附件后重试。"
+              exit 1
+              ;;
+          esac
+
+      - uses: actions/checkout@v4
+        if: steps.asset.outputs.needed == 'true'
+        with:
+          persist-credentials: false
+
+      - name: 校验飞牛设备拉取的 Lite 镜像
+        if: steps.asset.outputs.needed == 'true'
+        run: |
+          if [[ ! "$LITE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo '::error::本次 Release 缺少 Lite 镜像摘要。'
+            exit 1
+          fi
+          image="registry.cn-hangzhou.aliyuncs.com/llmxpm/web-presentation:sqlite-lite-${RELEASE_TAG}"
+          public_digest=$(docker buildx imagetools inspect "$image" --format '{{.Manifest.Digest}}')
+          if [[ "$public_digest" != "$LITE_DIGEST" ]]; then
+            echo "::error::${image} 的公开摘要为 ${public_digest}，本次发布的摘要为 ${LITE_DIGEST}。"
+            exit 1
+          fi
+
+      - name: 安装飞牛 fnpack
+        if: steps.asset.outputs.needed == 'true'
+        run: |
+          tools_dir="$RUNNER_TEMP/fnos-tools"
+          mkdir -p "$tools_dir"
+          cd "$tools_dir"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://static2.fnnas.com/fnpack/fnpack-1.3.4-linux-amd64 --output fnpack
+          echo 'f1c8579c161b4dea79cbe193343a32a52b238a77312c73ade7672880408a0269  fnpack' | sha256sum -c -
+          chmod 0755 fnpack
+          echo "$tools_dir" >> "$GITHUB_PATH"
+
+      - name: 签名并检查 FPK
+        if: steps.asset.outputs.needed == 'true'
+        env:
+          FNOS_DEVELOPER_KEY: ${{ secrets.FNOS_DEVELOPER_KEY }}
+          FNOS_DEVELOPER_CERT: ${{ secrets.FNOS_DEVELOPER_CERT }}
+        run: |
+          umask 077
+          cert_dir=$(mktemp -d)
+          trap 'rm -rf -- "$cert_dir"' EXIT
+          printf '%s\n' "$FNOS_DEVELOPER_KEY" > "$cert_dir/developer.key"
+          printf '%s\n' "$FNOS_DEVELOPER_CERT" > "$cert_dir/developer.crt"
+          unset FNOS_DEVELOPER_KEY FNOS_DEVELOPER_CERT
+          # 签名材料保留私有权限，归档内目录使用标准安装权限。
+          umask 022
+          bash deploy/fnos/build-fpk.sh "$RELEASE_TAG" "$LITE_DIGEST" "$RUNNER_TEMP/fnos-dist" \
+            --key "$cert_dir/developer.key" --cert "$cert_dir/developer.crt"
+          tar -tf "$RUNNER_TEMP/fnos-dist/web-presentation-${RELEASE_TAG}.fpk" > "$cert_dir/package-files"
+          grep -Fx 'META-INF/signature.json' "$cert_dir/package-files"
+
+      - name: 添加签名包到 GitHub Release
+        if: steps.asset.outputs.needed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/fnos-dist/web-presentation-${RELEASE_TAG}.fpk" \
+            --repo "$GITHUB_REPOSITORY"

@@ -77,6 +77,14 @@ ${ACR_REGISTRY}/${ACR_NAMESPACE}/web-presentation:sqlite-lite
 
 Pre-release 只推送固定版本标签，不移动 `latest` 与 `sqlite-lite`。
 
+### 飞牛 FPK
+
+`publish-fnos-package` 在 `platform-release.yml` 的正式版镜像发布成功后运行。GitHub Release 的 `vX.Y.Z` 决定 FPK 版本与 Lite 镜像标签。本项目固定使用的 `fnpack` 1.3.4 会拒绝带有 `-beta.1` 等文字后缀的版本。该 job 核对阿里云杭州公开地址上的版本标签与本次 Lite 构建摘要一致，然后生成、签名并附加 `web-presentation-<release_tag>.fpk`。
+
+重试时，只有同名附件状态为 `uploaded` 且大小大于零才会跳过打包。遇到上传中断留下的 `starter` 附件、空文件或其他异常状态，任务会报错并保留原附件。先在 Release 中核实并处理异常附件，再重跑失败的任务。
+
+飞牛包名 `com.llmxpm.web-presentation` 来自 FPK 模板的 `appname`，本地和 CI 使用同一份模板。在 `fnos-release` Environment 配置 `FNOS_DEVELOPER_KEY` 和 `FNOS_DEVELOPER_CERT`，只让发布标签使用该环境。两项均缺失时，工作流记录提示并跳过 FPK。仅缺一项时，签名 job 会报错。Pre-release 和 `workflow_dispatch` 仅发布镜像。飞牛应用中心的提交和审核仍在开发者中心完成。[证书配置与人工打包说明](../../../deploy/fnos/README.md)
+
 ## 生产 Compose
 
 部署模板、环境变量、启动命令和进程形态详见 [生产部署指南](./README.md) 和 [Compose 部署说明](./compose.md)。

@@ -1,0 +1,14 @@
+{
+  ".url": {
+    "@APP_NAME@.main": {
+      "title": "Web Presentation",
+      "icon": "images/icon_{0}.png",
+      "type": "url",
+      "protocol": "",
+      "gatewayPrefix": "/app/@APP_NAME@",
+      "gatewaySocket": "workbench.sock",
+      "url": "/app/@APP_NAME@",
+      "allUsers": false
+    }
+  }
+}

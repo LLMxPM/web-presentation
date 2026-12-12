@@ -1,0 +1,15 @@
+appname=com.llmxpm.web-presentation
+version=@RELEASE_VERSION@
+display_name=Web Presentation
+desc=通过 SQLite Lite 自托管 AI 演示文稿工作台。首次启动需要拉取容器镜像。
+source=thirdparty
+platform=all
+maintainer=LLMxPM
+maintainer_url=https://github.com/LLMxPM/web-presentation
+distributor=LLMxPM
+desktop_uidir=ui
+desktop_applaunchname=@APP_NAME@.main
+os_min_version=1.2.1200
+service_port=${wizard_port}
+checkport=true
+ctl_stop=true

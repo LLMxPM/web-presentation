@@ -1,0 +1,28 @@
+#!/bin/bash
+# 文件功能：保存工作台配置与一次性首启密码，供 Lite 容器启动时读取。
+set -euo pipefail
+. "$(dirname -- "$0")/install_parameters"
+load_install_parameters
+
+[[ -n ${TRIM_PKGVAR:-} ]] || fail_install '无法读取应用数据目录。'
+[[ ${TRIM_SERVICE_PORT:-$service_port} == "$service_port" ]] || fail_install '飞牛分配的服务端口与向导配置不一致。'
+
+umask 077
+data_dir="$TRIM_PKGVAR/data"
+mkdir -p -- "$data_dir" || fail_install '无法创建应用数据目录。'
+password_path=''
+config_path=$(mktemp "$TRIM_PKGVAR/.web-presentation.XXXXXXXX") || fail_install '无法创建临时配置文件。'
+trap 'rm -f -- "$config_path"; if [[ -n $password_path ]]; then rm -f -- "$password_path"; fi' EXIT
+{
+    printf 'BACKEND_PUBLIC_BASE_URL=%s\n' "$business_origin"
+    printf 'RUNTIME_PUBLIC_BASE_URL=%s/runtime\n' "$preview_origin"
+    printf 'PREVIEW_ORIGIN_ISOLATION_ENABLED=%s\n' "$isolation"
+    printf 'SESSION_SECURE=%s\n' "$session_secure"
+    printf 'APP_TIMEZONE=%s\n' "$app_timezone"
+    printf 'WP_FNOS_SERVICE_PORT=%s\n' "$service_port"
+    printf "CORS_ORIGINS='[\"%s\"]'\n" "$business_origin"
+} > "$config_path" || fail_install '无法写入应用配置。'
+password_path=$(mktemp "$data_dir/.fnos-admin-password.XXXXXXXX") || fail_install '无法创建首启密码文件。'
+printf '%s' "$admin_password" > "$password_path" || fail_install '无法写入首启密码文件。'
+mv -f -- "$config_path" "$TRIM_PKGVAR/web-presentation.env" || fail_install '无法保存应用配置。'
+mv -f -- "$password_path" "$data_dir/.fnos-admin-password" || fail_install '无法保存首启密码文件。'
