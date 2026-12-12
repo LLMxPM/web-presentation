@@ -425,6 +425,25 @@ class RenderCoordinator:
                 await session.commit()
                 capabilities = await self.client.fetch_capabilities(endpoint)
                 self.client.validate_profile(capabilities, request.render_profile_digest)
+                # 周期同步后 Worker 可能已重启或推进代次。尚未发送 POST，释放旧预约并按新心跳重新排队。
+                if (
+                    (capabilities.worker_id or endpoint.worker_id) != attempt.worker_id
+                    or capabilities.worker_epoch != attempt.worker_epoch
+                    or capabilities.slot_generation + 1 != attempt.slot_generation
+                ):
+                    self._worker_sync_needed = True
+                    await repository.fail_attempt(
+                        request=request,
+                        attempt=attempt,
+                        error_code=ERROR_CODE_SERVICE_UNAVAILABLE,
+                        error_message="Renderer 实例或槽位代次已变化，需重新同步并预约。",
+                        retryable=True,
+                        retry_after=utc_now(),
+                        release_slot=True,
+                        terminal=False,
+                    )
+                    await session.commit()
+                    return 0
                 execution_request = self._build_execution_request(
                     request=request,
                     attempt=attempt,
