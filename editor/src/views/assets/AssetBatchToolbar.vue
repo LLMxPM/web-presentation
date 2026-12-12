@@ -67,7 +67,7 @@
       </UiButton>
 
       <UiButton
-        v-if="activeView !== 'active'"
+        v-if="isWorkspaceOwner && activeView !== 'active'"
         variant="danger"
         size="sm"
         :disabled="selectedCount === 0 || batchOperating"
@@ -113,6 +113,7 @@
 </template>
 
 <script setup lang="ts">
+import { useWorkspaceOwner } from '@/composables/useWorkspaceOwner'
 import { AlertCircle, Archive, Download, RotateCcw, Ruler, Trash2, X } from '@lucide/vue'
 
 import SelectionToolbar from '@/components/patterns/SelectionToolbar.vue'
@@ -151,4 +152,6 @@ const emit = defineEmits<{
   clear: []
   'dismiss-failures': []
 }>()
+
+const isWorkspaceOwner = useWorkspaceOwner()
 </script>

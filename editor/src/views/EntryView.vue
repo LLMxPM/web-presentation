@@ -15,8 +15,10 @@
           </template>
           创建工作空间
         </UiButton>
+        <UiButton class="mt-2" variant="secondary" @click="inbox = true">收到的邀请</UiButton>
       </template>
     </DataState>
+    <WorkspaceCollaborationDialog v-if="inbox" v-model:open="inbox" />
 
     <UiDialog
       :open="createDialogVisible"
@@ -66,6 +68,7 @@ import { Plus } from '@lucide/vue'
 
 import { createWorkspace, listWorkspaces } from '@/api/catalog'
 import { getErrorMessage } from '@/api/http'
+import WorkspaceCollaborationDialog from '@/components/nav/WorkspaceCollaborationDialog.vue'
 import DataState from '@/components/patterns/DataState.vue'
 import { UiButton, UiDialog, UiFormField, UiInput } from '@/components/ui'
 import { reportClientError } from '@/utils/client-logger'
@@ -75,6 +78,7 @@ import { buildWorkspaceHomePath } from '@/utils/workspace-routes'
 type EntryState = 'loading' | 'empty' | 'error'
 
 const router = useRouter()
+const inbox = ref(false)
 const entryState = ref<EntryState>('loading')
 const createDialogVisible = ref(false)
 const saving = ref(false)

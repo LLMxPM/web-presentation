@@ -1,6 +1,8 @@
 /**
  * 文件功能：验证归档项目弹窗中的恢复与删除操作。
  */
+import { workspaceOwnerKey } from '@/composables/useWorkspaceOwner'
+import { ref as ownerFlag } from 'vue'
 import { fireEvent, screen, waitFor } from '@testing-library/vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -43,8 +45,19 @@ describe('ArchivedProjectsDialog', () => {
     })
   })
 
+  it('没有所有者权限时仅允许恢复项目', async () => {
+    renderWithEditorProviders(ArchivedProjectsDialog, {
+      global: { provide: { [workspaceOwnerKey]: ownerFlag(false) } },
+      props: { modelValue: true, workspaceId: 7 },
+    })
+    await screen.findByText('季度复盘')
+    expect(screen.getByRole('button', { name: '恢复' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '删除' })).toBeNull()
+  })
+
   it('确认后应删除归档项目并刷新归档列表', async () => {
     renderWithEditorProviders(ArchivedProjectsDialog, {
+      global: { provide: { [workspaceOwnerKey]: ownerFlag(true) }, },
       props: { modelValue: true, workspaceId: 7 },
     })
 

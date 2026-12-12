@@ -2,6 +2,8 @@
  * 文件功能：验证项目构建中心弹窗的默认值、校验逻辑、历史展示与交互事件。
  */
 
+import { workspaceOwnerKey } from '@/composables/useWorkspaceOwner'
+import { ref as ownerFlag } from 'vue'
 import { fireEvent, render, screen } from '@testing-library/vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -232,6 +234,7 @@ describe('ProjectBuildDialog', () => {
 
   it('应展示构建历史并在点击产物操作时抛出对应任务', async () => {
     const view = render(ProjectBuildDialog, {
+      global: { provide: { [workspaceOwnerKey]: ownerFlag(true) }, },
       props: {
         modelValue: true,
         history,

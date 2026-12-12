@@ -5,7 +5,7 @@ import { computed, ref, type Ref } from 'vue'
 
 import { uploadWorkspaceAsset } from '@/api/assets'
 import { updateProjectSuggestedReferenceAssets } from '@/api/catalog'
-import { getErrorCode, getErrorMessage } from '@/api/http'
+import { getErrorCode, getErrorData, getErrorMessage } from '@/api/http'
 import type { AssetResponse, AssetType, ProjectSuggestedReferenceAssetItem } from '@/types/api'
 import { Message, createConfirm } from '@/utils/message'
 import { ASSET_UPLOAD_ACCEPT } from './asset-manager'
@@ -123,7 +123,7 @@ export function useProjectSuggestedReferenceAssetUpload(options: ProjectSuggeste
       if (!confirmed) {
         return null
       }
-      return await uploadWorkspaceAsset(workspaceId, file, assetType, [], undefined, undefined, true)
+      return await uploadWorkspaceAsset(workspaceId, file, assetType, [], undefined, undefined, true, getErrorData(error))
     }
   }
 

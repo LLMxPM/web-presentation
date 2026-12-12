@@ -157,6 +157,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useRevokedDraft } from '@/composables/useRevokedDraft'
 import { History, Layers, Link2, Rocket } from '@lucide/vue'
 
 import {
@@ -207,6 +208,8 @@ const emit = defineEmits<{
 }>()
 
 const draft = useWorkspaceComponentDraft({ workspaceId: () => props.workspaceId })
+useRevokedDraft(() => draft.hasUnsavedSourceChanges.value
+  ? { title: draft.form.name || '本地组件', text: JSON.stringify(draft.form, null, 2) } : undefined)
 const activeMode = ref<WorkbenchMode>('empty')
 const saving = ref(false)
 const publishing = ref(false)

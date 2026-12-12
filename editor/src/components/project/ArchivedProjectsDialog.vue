@@ -49,6 +49,7 @@
                 恢复
               </UiButton>
               <UiButton
+                v-if="isWorkspaceOwner"
                 variant="danger"
                 :disabled="restoringProjectId === project.id"
                 :loading="deletingProjectId === project.id"
@@ -65,6 +66,7 @@
 </template>
 
 <script setup lang="ts">
+import { useWorkspaceOwner } from '@/composables/useWorkspaceOwner'
 import { computed, ref, watch } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 
@@ -175,5 +177,7 @@ async function handleDeleteProject(project: ProjectItem) {
     deletingProjectId.value = null
   }
 }
+
+const isWorkspaceOwner = useWorkspaceOwner()
 </script>
 

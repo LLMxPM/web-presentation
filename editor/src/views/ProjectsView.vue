@@ -36,6 +36,7 @@
       >
         <template #meta>
           <UiIconButton
+            v-if="workspaceDetails?.my_role === 'owner'"
             label="修改空间基础信息"
             size="xs"
             variant="ghost"

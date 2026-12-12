@@ -66,6 +66,7 @@ vi.mock('vue-router', async () => {
 })
 
 vi.mock('@/api/catalog', () => ({
+  listProjects: async () => ({ items: [], total: 0 }),
   getWorkspace: (...args: unknown[]) => catalogApiMocks.getWorkspace(...args),
   getProject: (...args: unknown[]) => catalogApiMocks.getProject(...args),
   getPage: (...args: unknown[]) => catalogApiMocks.getPage(...args),
@@ -136,10 +137,10 @@ describe('AdminLayout', () => {
     })
   })
 
-  it('工作空间页面应展示右侧 Dock，并在项目路由上高亮项目入口', () => {
+  it('工作空间页面应展示右侧 Dock，并在项目路由上高亮项目入口', async () => {
     const { container } = renderLayout()
 
-    expect(screen.getByTestId('agent-sidebar')).toBeTruthy()
+    expect(await screen.findByTestId('agent-sidebar')).toBeTruthy()
     expect(screen.getByTestId('workspace-dock')).toHaveClass('w-14')
     expect(screen.queryByTestId('project-quick-switcher')).toBeNull()
     expect(screen.getByLabelText('当前工作空间')).toBeTruthy()
@@ -147,6 +148,14 @@ describe('AdminLayout', () => {
     expect(screen.getByTestId('admin-layout')).toHaveClass('min-w-0', 'overflow-hidden', 'bg-canvas')
     expect(screen.getByTestId('admin-layout-main')).toHaveClass('min-w-0', 'flex-1')
     expect(container.querySelector('.admin-layout-agent')).toBeTruthy()
+  })
+
+  it('只读成员不挂载 AI、编辑路由或自动保存', async () => {
+    catalogApiMocks.getWorkspace.mockResolvedValue({ id: 1, name: '审阅', status: 'active', my_role: 'viewer' })
+    renderLayout()
+    expect(await screen.findByTestId('workspace-reader')).toBeInTheDocument()
+    expect(screen.queryByTestId('agent-sidebar')).toBeNull()
+    expect(screen.queryByTestId('route-view')).toBeNull()
   })
 
   it('窄窗口受限模式应保留明确提示', () => {
@@ -206,7 +215,7 @@ describe('AdminLayout', () => {
   it('智能体面板应默认展开，收起后显示悬浮入口', async () => {
     renderLayout()
 
-    expect(screen.getByTestId('agent-sidebar').dataset.expanded).toBe('true')
+    expect((await screen.findByTestId('agent-sidebar')).dataset.expanded).toBe('true')
     expect(screen.getByTestId('agent-floating-trigger').dataset.expanded).toBe('true')
 
     await fireEvent.click(screen.getByTestId('agent-collapse-state'))
@@ -223,7 +232,7 @@ describe('AdminLayout', () => {
     ['assets', 'workspace-dock-assets', 'editor-asset-library'],
     ['themes', 'workspace-dock-themes', 'editor-agent-sidebar'],
     ['workspaceStyles', 'workspace-dock-styles', 'editor-agent-sidebar'],
-  ])('进入 %s 页面时应高亮对应 Dock 入口并保持正确智能体上下文', (routeName, testId, source) => {
+  ])('进入 %s 页面时应高亮对应 Dock 入口并保持正确智能体上下文', async (routeName, testId, source) => {
     setRoute({
       name: routeName,
       params: { workspaceId: '1' },
@@ -233,7 +242,7 @@ describe('AdminLayout', () => {
     renderLayout()
 
     expect(screen.getByTestId(testId)).toHaveClass('dock-button-active')
-    expect(screen.getByTestId('agent-floating-trigger')).toBeTruthy()
+    expect(await screen.findByTestId('agent-floating-trigger')).toBeTruthy()
     expect(screen.getByTestId('agent-sidebar').dataset.source).toBe(source)
   })
 

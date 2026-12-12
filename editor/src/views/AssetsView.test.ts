@@ -1,6 +1,8 @@
 /**
  * 文件功能：验证资源库页面对 SVG 图片文本资源与位图图片的编辑边界展示。
  */
+import { workspaceOwnerKey } from '@/composables/useWorkspaceOwner'
+import { ref as ownerFlag } from 'vue'
 import { defineComponent, h } from 'vue'
 import { fireEvent, render, screen, waitFor } from '@testing-library/vue'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
@@ -421,6 +423,7 @@ describe('AssetsView', () => {
         [],
         null,
         '4:3',
+        6,
       )
     })
   })
@@ -1238,6 +1241,7 @@ function renderAssetsView() {
 
   return render(AssetsView, {
     global: {
+      provide: { [workspaceOwnerKey]: ownerFlag(true) },
       plugins: [
         [VueQueryPlugin, { queryClient }] as [typeof VueQueryPlugin, { queryClient: QueryClient }],
       ],
@@ -1308,6 +1312,7 @@ function createImageAsset(overrides: Partial<AssetResponse>): AssetResponse {
     original_name: 'hero_illustration.svg',
     description: null,
     file_size: 128,
+    revision: 6,
     file_hash: 'hash-svg-image',
     content_type: 'image/svg+xml',
     asset_type: 'image',

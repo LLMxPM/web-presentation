@@ -86,7 +86,7 @@
                 恢复
               </UiButton>
               <UiButton
-                v-if="detail.detailAsset.value.status === 'archived'"
+                v-if="isWorkspaceOwner && detail.detailAsset.value.status === 'archived'"
                 type="button"
                 variant="danger"
                 size="sm"
@@ -291,6 +291,7 @@
 </template>
 
 <script setup lang="ts">
+import { useWorkspaceOwner } from '@/composables/useWorkspaceOwner'
 import { Archive, ArrowUpRight, FileText, RefreshCw, Replace, RotateCcw, Save, Trash2 } from '@lucide/vue'
 
 import AssetAudioPreview from '@/components/project/AssetAudioPreview.vue'
@@ -317,4 +318,6 @@ function formatBytes(size: number): string {
   if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`
   return `${(size / 1024 / 1024).toFixed(1)} MB`
 }
+
+const isWorkspaceOwner = useWorkspaceOwner()
 </script>

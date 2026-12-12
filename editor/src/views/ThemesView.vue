@@ -71,7 +71,7 @@
 
                 <div class="flex shrink-0 items-center gap-1 opacity-70 transition-opacity group-hover:opacity-100">
                   <UiIconButton
-                    v-if="!isDefaultTheme(theme)"
+                    v-if="workspace?.my_role === 'owner' && !isDefaultTheme(theme)"
                     label="设为默认"
                     size="sm"
                     variant="ghost"
@@ -96,6 +96,7 @@
                     <Copy class="h-3.5 w-3.5" />
                   </UiIconButton>
                   <UiIconButton
+                    v-if="isWorkspaceOwner"
                     label="删除"
                     size="sm"
                     variant="danger"
@@ -234,7 +235,7 @@
                       <UiIconButton label="完成注册" size="sm" variant="ghost" @click="openPendingFontEditor(asset)">
                         <Pencil class="h-3.5 w-3.5" />
                       </UiIconButton>
-                      <UiIconButton label="删除字体文件" size="sm" variant="danger" @click="deletePendingFontAsset(asset)">
+                      <UiIconButton v-if="isWorkspaceOwner" label="删除字体文件" size="sm" variant="danger" @click="deletePendingFontAsset(asset)">
                         <Trash2 class="h-3.5 w-3.5" />
                       </UiIconButton>
                     </div>
@@ -312,7 +313,7 @@
                         <UiIconButton label="替换字体文件" size="sm" variant="ghost" @click="triggerReplaceFace(face)">
                           <RefreshCw class="h-3.5 w-3.5" />
                         </UiIconButton>
-                        <UiIconButton label="删除字体" size="sm" variant="danger" @click="deleteFace(family, face)">
+                        <UiIconButton v-if="isWorkspaceOwner" label="删除字体" size="sm" variant="danger" @click="deleteFace(family, face)">
                           <Trash2 class="h-3.5 w-3.5" />
                         </UiIconButton>
                       </div>
@@ -367,6 +368,7 @@
 </template>
 
 <script setup lang="ts">
+import { useWorkspaceOwner } from '@/composables/useWorkspaceOwner'
 import { computed, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue'
 import { useRoute } from 'vue-router'
 import {
@@ -395,7 +397,7 @@ import {
   uploadWorkspaceAsset,
 } from '@/api/assets'
 import { getWorkspace, updateWorkspace } from '@/api/catalog'
-import { getErrorCode, getErrorMessage } from '@/api/http'
+import { getErrorCode, getErrorData, getErrorMessage } from '@/api/http'
 import { copyWorkspaceTheme, createWorkspaceTheme, deleteWorkspaceTheme, listWorkspaceThemes, updateWorkspaceTheme } from '@/api/themes'
 import type { WorkspaceThemePayload } from '@/api/themes'
 import DataState from '@/components/patterns/DataState.vue'
@@ -707,7 +709,7 @@ async function uploadFontAssetWithOverwriteConfirm(file: File): Promise<AssetRes
     )
     if (!confirmed) return null
 
-    return await uploadWorkspaceAsset(workspaceId.value, file, 'font', [], undefined, undefined, true)
+    return await uploadWorkspaceAsset(workspaceId.value, file, 'font', [], undefined, undefined, true, getErrorData(error))
   }
 }
 
@@ -1104,6 +1106,8 @@ function withAlpha(color: string | undefined, alpha: number): string {
   const blue = Number.parseInt(normalized.slice(4, 6), 16)
   return `rgba(${red}, ${green}, ${blue}, ${alpha})`
 }
+
+const isWorkspaceOwner = useWorkspaceOwner()
 </script>
 
 <style scoped>

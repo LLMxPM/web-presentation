@@ -58,6 +58,10 @@ http.interceptors.response.use(
     ) {
       notifyUnauthorized()
     }
+    if (axios.isAxiosError(error) && ['WORKSPACE_ACCESS_CHANGED', 'WORKSPACE_ACTION_DENIED', 'WORKSPACE_ACCESS_DENIED',
+      'WORKSPACE_ARCHIVED'].includes(error.response?.data?.code) && !/^\/workspaces\/\d+$/.test(error.config?.url ?? '')) {
+      window.dispatchEvent(new Event('workspace-access-denied'))
+    }
     return Promise.reject(error)
   },
 )

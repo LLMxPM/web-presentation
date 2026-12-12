@@ -4,10 +4,10 @@
     <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-auto text-sm">
       <p>自动保存已暂停。可以把本地稿另存为未挂路由的新页面，或核对最新内容后继续编辑。</p>
       <div class="grid min-h-0 flex-1 grid-cols-1 gap-3 md:grid-cols-3">
-        <label v-for="item in columns" :key="item.label" class="flex min-h-0 flex-col gap-2">
+        <div v-for="item in columns" :key="item.label" class="flex min-h-0 flex-col gap-2">
           <strong>{{ item.label }}</strong>
-          <textarea readonly :value="item.text" class="min-h-40 flex-1 resize-none rounded-md border bg-transparent p-2 font-mono text-xs" />
-        </label>
+          <pre tabindex="0" class="min-h-40 flex-1 overflow-auto whitespace-pre-wrap break-all rounded-ui-md border border-border p-2 font-mono text-xs">{{ item.text }}</pre>
+        </div>
       </div>
     </div>
     <template #footer>

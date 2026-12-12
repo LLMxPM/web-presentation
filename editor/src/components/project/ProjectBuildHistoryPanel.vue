@@ -98,6 +98,7 @@
                 ZIP
               </UiButton>
               <UiButton
+                v-if="isWorkspaceOwner"
                 variant="ghost"
                 size="sm"
                 class="h-8 whitespace-nowrap px-2 text-danger-strong"
@@ -126,6 +127,7 @@
 </template>
 
 <script setup lang="ts">
+import { useWorkspaceOwner } from '@/composables/useWorkspaceOwner'
 import { Download, ExternalLink, History, RefreshCw, Trash2 } from '@lucide/vue'
 
 import { UiButton } from '@/components/ui'
@@ -168,4 +170,6 @@ function getCompactProjectBuildStatusLabel(status: ProjectBuildStatus): string {
   }
   return getProjectBuildStatusMeta(status).label
 }
+
+const isWorkspaceOwner = useWorkspaceOwner()
 </script>

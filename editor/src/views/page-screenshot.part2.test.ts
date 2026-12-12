@@ -647,6 +647,7 @@ describe('page screenshot views', () => {
   it('PageDetailView 恢复页面版本后应重新生成当前 Runtime 预览', async () => {
     const currentPage = createPageDetailPayload({
       current_version_no: 2,
+      metadata_revision: 7,
       page_content: '<template><div>current</div></template>',
     })
     const restoredPage = createPageDetailPayload({
@@ -702,6 +703,8 @@ describe('page screenshot views', () => {
 
     await waitFor(() => {
       expect(restorePageVersionMock).toHaveBeenCalledWith(31, 1, {
+        base_version_no: 2,
+        metadata_revision: 7,
         change_note: '恢复到 20260402-100000',
       })
       expect(createProjectPreviewArtifactMock).toHaveBeenCalledWith(21, 'src/views/PG202604020001.vue')
@@ -1013,6 +1016,7 @@ describe('page screenshot views', () => {
 
     await waitFor(() => {
       expect(updatePageMock).toHaveBeenCalledWith(31, {
+        base_version_no: 1,
         page_content: '<template><SalesCard /><Icon name="home" /></template><section>dirty</section>',
         file_type: 'vue',
       })
@@ -1045,6 +1049,7 @@ describe('page screenshot views', () => {
 
     await waitFor(() => {
       expect(updatePageMock).toHaveBeenCalledWith(31, {
+        base_version_no: 1,
         page_content: '<template><SalesCard /><Icon name="home" /></template><section>dirty</section>',
         file_type: 'vue',
       })

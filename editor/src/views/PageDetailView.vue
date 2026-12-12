@@ -156,6 +156,8 @@
         </div>
       </div>
 
+      <p v-if="editBase && isEditorDirty && pageDetails.current_version_no !== editBase.current_version_no"
+        class="text-sm text-warning" role="status">其他人已保存新版本，你的本地稿已保留。保存时可对照差异。</p>
       <PageConflictDialog
         v-if="editBase && conflictLatest"
         v-model:open="conflictOpen" :base="editBase" :latest="conflictLatest" :local="editorCode"
@@ -271,6 +273,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { ArrowLeft, Camera, ChevronLeft, ChevronRight, Code2, Frown, History, Layers, Play, SquarePen } from '@lucide/vue'
 
 import { getErrorCode, getErrorMessage } from '@/api/http'
+import { useRevokedDraft } from '@/composables/useRevokedDraft'
 import PageConflictDialog from '@/components/page/PageConflictDialog.vue'
 import {
   createPageSnapshot,
@@ -357,6 +360,7 @@ const autoSaveDelay = ref<number>(0)
 const editBase = ref<PageItem>()
 const conflictLatest = ref<PageItem>()
 const conflictOpen = ref(false)
+const notesBase = ref('')
 const notesRevision = ref<number>()
 const identityRevision = ref<number>()
 const historyBase = ref<PageItem>()
@@ -640,7 +644,16 @@ const editorLanguage = computed<EditorLanguage>(() => 'vue')
 const isFileTypeDirty = computed(() => false) // 固定为 vue
 const hasPendingChanges = computed(() => isEditorDirty.value)
 const isSpeakerNotesDirty = computed(() => {
-  return speakerNotesDraft.value !== (pageDetails.value?.speaker_notes ?? '')
+  return speakerNotesDraft.value !== notesBase.value
+})
+useRevokedDraft(() => {
+  pendingSaveRequest.value = null
+  autoSaveDelay.value = 0
+  if (!isEditorDirty.value && !isSpeakerNotesDirty.value) return
+  return { title: pageDetails.value?.title || '本地页面', text: [
+    isEditorDirty.value ? editorCode.value : '',
+    isSpeakerNotesDirty.value ? speakerNotesDraft.value : '',
+  ].filter(Boolean).join('\\n\\n') }
 })
 
 /**
@@ -736,6 +749,7 @@ async function handleSpeakerNotesSave(): Promise<boolean> {
       speaker_notes: normalizeSpeakerNotesPayload(speakerNotesDraft.value),
       change_note: '更新演讲者备注',
     })
+    notesBase.value = updatedPage.speaker_notes ?? ''
     notesRevision.value = updatedPage.metadata_revision
     speakerNotesDraft.value = updatedPage.speaker_notes ?? ''
     queryClient.setQueryData(['page', pageId.value], updatedPage)
@@ -829,6 +843,7 @@ watch(pageDetails, (page) => {
 
   const isNewPage = lastLoadedSpeakerNotesPageId.value !== page.id
   if (isNewPage || !isSpeakerNotesDirty.value) {
+    notesBase.value = page.speaker_notes ?? ''
     notesRevision.value = page.metadata_revision
     speakerNotesDraft.value = page.speaker_notes ?? ''
     lastLoadedSpeakerNotesPageId.value = page.id

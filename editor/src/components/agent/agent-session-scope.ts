@@ -1,6 +1,8 @@
 /**
  * 文件功能：集中处理智能体会话的 scope 解析、会话选择持久化与路由定位。
  */
+import { getActivePinia } from 'pinia'
+import { useAuthStore } from '@/stores/auth'
 import type { AgentScopeContext, AgentSessionItem } from '@/types/api'
 import { APP_TIMEZONE, parseApiDate } from '@/utils/timezone'
 
@@ -31,12 +33,13 @@ const workspaceSourceLabelMap: Record<string, string> = {
 }
 
 /**
- * 生成工作空间级会话选择 key；v4 直接废弃全部旧 scope key。
+ * 生成工作空间级会话选择 key；登录时用 v5 分隔账号，未挂载登录态的独立预览保留旧格式。
  */
 export function buildSelectedSessionStorageKey(scopeValue: AgentScopeContext, agentIdValue: string) {
+  const uid = getActivePinia() ? useAuthStore().user?.id : undefined
   return [
     'agent-session',
-    'v4',
+    ...(uid ? ['v5', uid] : ['v4']),
     'workspace',
     agentIdValue,
     scopeValue.workspace_id,

@@ -25,7 +25,7 @@
             <h3 class="text-sm font-black text-text-strong">快速预览</h3>
           </div>
           <UiButton
-            v-if="!isDefaultTheme"
+            v-if="isWorkspaceOwner && !isDefaultTheme"
             size="sm"
             variant="ghost"
             @click="emit('setDefault', theme)"
@@ -139,6 +139,7 @@
 </template>
 
 <script setup lang="ts">
+import { useWorkspaceOwner } from '@/composables/useWorkspaceOwner'
 import { computed, defineComponent, h, ref, watch } from 'vue'
 import { Pin, SwatchBook } from '@lucide/vue'
 
@@ -286,5 +287,7 @@ const ThemeDetailMetaCard = defineComponent({
     ])
   },
 })
+
+const isWorkspaceOwner = useWorkspaceOwner()
 </script>
 

@@ -1,7 +1,7 @@
 <!-- 文件功能：后台主布局，统一承载顶部栏、左侧 AI 助手、主工作区与右侧工作空间 Dock。 -->
 <template>
   <div data-testid="admin-layout" class="admin-layout flex h-screen min-w-0 overflow-hidden bg-canvas text-text">
-    <aside v-if="sidebarsVisible" class="admin-layout-agent">
+    <aside v-if="sidebarsVisible && canUseAgent" class="admin-layout-agent">
       <AgentGlobalSidebar
         :expanded="agentSidebarExpanded"
         :workspace-id="workspaceId"
@@ -18,7 +18,7 @@
     </aside>
 
     <AgentFloatingTrigger
-      v-if="sidebarsVisible && workspaceId"
+      v-if="sidebarsVisible && workspaceId && canUseAgent"
       :expanded="agentSidebarExpanded"
       @update:expanded="handleAgentSidebarUpdate"
     />
@@ -97,7 +97,13 @@
               fullHeightPage ? 'h-full min-h-0' : 'min-h-full',
             ]"
           >
-            <RouterView v-slot="{ Component }">
+            <div v-if="scopeBlocked" class="mx-auto max-w-xl space-y-3 rounded-ui-lg border border-border bg-surface p-5 text-sm" role="alert">
+              <p>该空间已归档、访问权限已变化或链接与空间不匹配。已停止自动保存和预览续签。</p>
+              <UiButton @click="router.replace('/')">返回可用空间</UiButton>
+            </div>
+            <div v-else-if="workspaceId && !workspaceQuery.data.value" class="p-4 text-sm" role="status">正在检查工作空间权限…</div>
+            <WorkspaceReader v-else-if="reader && workspaceQuery.data.value" :key="route.fullPath" :space="workspaceQuery.data.value" />
+            <RouterView v-else v-slot="{ Component }">
               <Transition name="page" mode="out-in">
                 <component :is="Component" />
               </Transition>
@@ -114,7 +120,18 @@
       </div>
     </div>
 
-    <LibraryDrawerHost :workspace-id="workspaceId" />
+    <UiDialog v-if="localDrafts.length" :open="true" size="wide" title="访问权限已变化"
+      @update:open="localDrafts = []">
+      <div class="h-full space-y-3 overflow-auto text-sm">
+        <p>已停止自动保存。以下未提交内容只保留在本窗口，关闭前请手动复制。</p>
+        <section v-for="draft in localDrafts" :key="draft.title">
+          <strong>{{ draft.title }}</strong>
+          <pre tabindex="0" class="whitespace-pre-wrap break-all rounded-ui-md bg-canvas p-3 text-xs">{{ draft.text }}</pre>
+        </section>
+      </div>
+      <template #footer><UiButton variant="secondary" @click="localDrafts = []">已复制，关闭</UiButton></template>
+    </UiDialog>
+    <LibraryDrawerHost v-if="!reader && !scopeBlocked" :workspace-id="workspaceId" />
 
     <div data-testid="admin-layout-restricted-notice" class="admin-layout-restricted-notice" role="status">
       当前窗口宽度较小，已隐藏辅助面板。建议使用至少 960px 宽的桌面窗口进行完整创作。
@@ -125,7 +142,10 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
-import { useQuery } from '@tanstack/vue-query'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { workspaceOwnerKey } from '@/composables/useWorkspaceOwner'
+import WorkspaceReader from '@/views/WorkspaceReader.vue'
+import { clearAllPreviewRenewTimers } from '@/composables/useRuntimePreviewRecovery'
 import { ArrowLeft, ChevronRight } from '@lucide/vue'
 import { getPage, getProject, getWorkspace } from '@/api/catalog'
 import UserMenu from '@/components/nav/UserMenu.vue'
@@ -137,7 +157,8 @@ import WorkspaceDock from '@/components/nav/WorkspaceDock.vue'
 import AgentGlobalSidebar from '@/components/agent/AgentGlobalSidebar.vue'
 import AgentFloatingTrigger from '@/components/agent/AgentFloatingTrigger.vue'
 import LibraryDrawerHost from '@/components/project/LibraryDrawerHost.vue'
-import { UiButton } from '@/components/ui'
+import { UiButton, UiDialog } from '@/components/ui'
+import { draftReadersKey, type DraftReader, type LocalDraft } from '@/composables/useRevokedDraft'
 import { agentSidebarExpandedKey } from '@/composables/agent-sidebar-state'
 import { componentAgentContextKey } from '@/composables/component-agent-context'
 import { buildWorkspaceHomePath, type WorkspaceRouteKey } from '@/utils/workspace-routes'
@@ -253,6 +274,9 @@ const workspaceQuery = useQuery(
     queryKey: ['workspace', workspaceId.value ?? globalReturnWorkspaceId.value],
     queryFn: () => getWorkspace((workspaceId.value ?? globalReturnWorkspaceId.value) as number),
     enabled: !!(workspaceId.value ?? globalReturnWorkspaceId.value),
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: 'always' as const,
+    retry: false,
   })),
 )
 
@@ -260,7 +284,7 @@ const projectQuery = useQuery(
   computed(() => ({
     queryKey: ['project', projectId.value],
     queryFn: () => getProject(projectId.value as number),
-    enabled: !!projectId.value,
+    enabled: !!projectId.value && workspaceQuery.data.value?.status !== 'archived',
   })),
 )
 
@@ -268,9 +292,47 @@ const pageQuery = useQuery(
   computed(() => ({
     queryKey: ['page', pageId.value],
     queryFn: () => getPage(pageId.value as number),
-    enabled: !!pageId.value,
+    enabled: !!pageId.value && workspaceQuery.data.value?.status !== 'archived',
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: 'always' as const,
   })),
 )
+
+const queryClient = useQueryClient()
+const localDrafts = ref<LocalDraft[]>([])
+const readers = new Set<DraftReader>()
+provide(draftReadersKey, readers)
+provide(workspaceOwnerKey, computed(() => workspaceQuery.data.value?.my_role === 'owner'))
+const reader = computed(() => !!workspaceId.value && workspaceQuery.data.value?.my_role === 'viewer')
+const scopeBlocked = computed(() => {
+  if (!workspaceId.value) return false
+  const project = projectQuery.data.value
+  const page = pageQuery.data.value
+  return workspaceQuery.isError.value || workspaceQuery.data.value?.status === 'archived'
+    || !!(projectId.value && project?.workspace_id && project.workspace_id !== workspaceId.value)
+    || !!(pageId.value && page?.workspace_id && (page.workspace_id !== workspaceId.value || page.project_id !== projectId.value))
+})
+const canUseAgent = computed(() => !scopeBlocked.value && !reader.value && (!workspaceId.value || !!workspaceQuery.data.value))
+
+/** 从可编辑降到只读或失去访问权时，先收回草稿，再卸载带写入能力的子树。 */
+watch(() => scopeBlocked.value || reader.value, disabled => {
+  if (disabled) localDrafts.value = [...readers].map(read => read()).filter((d): d is LocalDraft => !!d)
+}, { flush: 'sync' })
+
+/** 仅清理已失效空间的客户端内容，已挂载的授权查询保留以支持恢复。 */
+watch(() => [workspaceId.value, workspaceQuery.data.value?.my_membership_revision, scopeBlocked.value] as const,
+  ([id, revision, blocked], [oldId, previous]) => {
+    if (id !== oldId || (!blocked && (!previous || previous === revision))) return
+    componentAgentSelection.value = null
+    clearAllPreviewRenewTimers()
+    queryClient.removeQueries({ type: 'inactive' })
+    window.dispatchEvent(new Event('workspace-access-updated'))
+  }, { flush: 'post' })
+
+/** 协作命令和权限拒绝后立即重新获取当前成员权限。 */
+function refreshAccess() {
+  if (workspaceId.value) void workspaceQuery.refetch()
+}
 
 /**
  * 智能体修改当前项目配置后，刷新顶部项目名称等布局级信息。
@@ -350,10 +412,14 @@ function returnFromGlobalPage(): void {
 }
 
 onMounted(() => {
+  window.addEventListener('workspace-list-updated', refreshAccess)
+  window.addEventListener('workspace-access-denied', refreshAccess)
   window.addEventListener('agent:project-updated', handleGlobalAgentProjectUpdated)
 })
 
 onUnmounted(() => {
+  window.removeEventListener('workspace-list-updated', refreshAccess)
+  window.removeEventListener('workspace-access-denied', refreshAccess)
   window.removeEventListener('agent:project-updated', handleGlobalAgentProjectUpdated)
 })
 </script>

@@ -408,7 +408,7 @@ describe('WorkspaceStylesView', () => {
     await fireEvent.click(screen.getByRole('button', { name: '确认导入' }))
 
     expect(mocked.validateWorkspaceStylePackageImport).toHaveBeenCalledWith(1, file)
-    expect(mocked.importWorkspaceStylePackage).toHaveBeenCalledWith(1, file)
+    expect(mocked.importWorkspaceStylePackage).toHaveBeenCalledWith(1, file, expect.objectContaining({ valid: true }))
   })
 })
 

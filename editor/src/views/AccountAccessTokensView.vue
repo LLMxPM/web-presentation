@@ -192,7 +192,7 @@
             :options="workspaceAuthorizationOptions"
           />
           <p v-if="createForm.workspace_authorization === 'all'" class="mt-2 text-xs text-text-secondary">
-            可访问您当前及未来加入的所有工作空间；每次访问仍会校验有效成员资格。
+            可访问你当前及未来加入的所有工作空间。每次访问都受空间角色和令牌权限共同限制。
           </p>
           <div v-else class="mt-2 border border-border rounded-lg p-3 max-h-40 overflow-y-auto space-y-2 bg-canvas">
             <div

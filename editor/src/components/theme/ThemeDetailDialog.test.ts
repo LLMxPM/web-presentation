@@ -1,6 +1,8 @@
 /**
  * 文件功能：验证主题详情弹窗会加载详情、展示关键配置，并只暴露保留的详情操作。
  */
+import { workspaceOwnerKey } from '@/composables/useWorkspaceOwner'
+import { ref as ownerFlag } from 'vue'
 import { defineComponent, h } from 'vue'
 import { fireEvent, render, screen, waitFor } from '@testing-library/vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -76,6 +78,7 @@ function renderDialog(options: { defaultThemeKey?: string } = {}) {
       defaultThemeKey: options.defaultThemeKey ?? 'default',
     },
     global: {
+      provide: { [workspaceOwnerKey]: ownerFlag(true) },
       stubs: {
         UiButton: defineComponent({
           name: 'UiButton',

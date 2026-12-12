@@ -326,7 +326,7 @@ import {
   waitForAssetRenderHintBackfillJobGroup,
 } from '@/api/assets'
 import { getWorkspace } from '@/api/catalog'
-import { getErrorCode, getErrorMessage } from '@/api/http'
+import { getErrorCode, getErrorData, getErrorMessage } from '@/api/http'
 import DataState from '@/components/patterns/DataState.vue'
 import PageHeader from '@/components/patterns/PageHeader.vue'
 import ToolPanel from '@/components/patterns/ToolPanel.vue'
@@ -710,7 +710,7 @@ async function uploadAssetWithOverwriteConfirm(file: File, tags: string[]): Prom
       '覆盖同名资源',
     )
     if (!confirmed) return null
-    return await uploadWorkspaceAsset(workspaceId.value, file, uploadForm.asset_type, tags, undefined, undefined, true)
+    return await uploadWorkspaceAsset(workspaceId.value, file, uploadForm.asset_type, tags, undefined, undefined, true, getErrorData(error))
   }
 }
 

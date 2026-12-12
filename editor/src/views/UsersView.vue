@@ -93,6 +93,7 @@
             </td>
             <td class="space-x-2 px-4 py-3 text-right">
               <UiButton variant="ghost" size="sm" @click="openEdit(user)">编辑</UiButton>
+              <UiButton v-if="user.status !== 'active'" variant="ghost" size="sm" @click="recoverId = user.id">空间交接</UiButton>
               <UiButton variant="ghost" size="sm" @click="openReset(user)">重置密码</UiButton>
             </td>
           </tr>
@@ -181,6 +182,7 @@
     </UiDialog>
 
     <!-- 重置密码弹窗 -->
+    <OwnershipRecoveryDialog v-if="recoverId" :uid="recoverId" @close="recoverId = undefined" />
     <UiDialog :open="resetVisible" title="重置密码" size="compact" @update:open="resetVisible = $event">
       <UiFormField label="新密码" required v-slot="field">
         <UiInput
@@ -209,6 +211,7 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query'
 
 import { createUser, listUsers, resetUserPassword, updateUser } from '@/api/users'
 import { getErrorMessage } from '@/api/http'
+import OwnershipRecoveryDialog from '@/components/nav/OwnershipRecoveryDialog.vue'
 import SettingsPageHeader from '@/components/layout/SettingsPageHeader.vue'
 import { SimpleSearchBar } from '@/components/patterns'
 import { UiBadge, UiButton, UiDialog, UiFormField, UiInput, UiSelect } from '@/components/ui'
@@ -222,6 +225,7 @@ const authStore = useAuthStore()
 
 const usersQuery = useQuery({ queryKey: ['users'], queryFn: listUsers })
 const editorVisible = ref(false)
+const recoverId = ref<number>()
 const resetVisible = ref(false)
 const saving = ref(false)
 const editingUser = ref<UserItem | null>(null)

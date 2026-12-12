@@ -1,6 +1,8 @@
 /**
  * 文件功能：验证主题与字体页面的分页读取、字体族分组展示、上传自动注册、族内添加文件、face 删除与字体族重命名交互。
  */
+import { workspaceOwnerKey } from '@/composables/useWorkspaceOwner'
+import { ref as ownerFlag } from 'vue'
 import { defineComponent, h } from 'vue'
 import { fireEvent, render, screen, waitFor } from '@testing-library/vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -286,7 +288,7 @@ describe('ThemesView', () => {
     await fireEvent.click(screen.getByTitle('保存'))
 
     await waitFor(() => {
-      expect(renameWorkspaceFontFamilyMock).toHaveBeenCalledWith(7, 10, '思源黑体')
+      expect(renameWorkspaceFontFamilyMock).toHaveBeenCalledWith(7, 10, '思源黑体', 4)
     })
   })
 })
@@ -294,6 +296,7 @@ describe('ThemesView', () => {
 function renderThemesView() {
   return render(ThemesView, {
     global: {
+      provide: { [workspaceOwnerKey]: ownerFlag(true) },
       stubs: {
         UiButton: defineComponent({
           name: 'UiButton',
@@ -392,6 +395,7 @@ function createFontFace() {
 function createFontFamilyItem() {
   return {
     id: 10,
+    revision: 4,
     workspace_id: 7,
     name: 'SourceHanSans',
     faces: [createFontFace()],

@@ -45,13 +45,14 @@
               </div>
             </div>
 
-            <UiButton
+            <UiButton v-if="workspace.my_role === 'owner' || !workspace.my_role"
               variant="secondary"
               :loading="restoringWorkspaceId === workspace.id"
               @click="handleRestoreWorkspace(workspace.id)"
             >
               恢复
             </UiButton>
+            <UiButton v-else variant="ghost" @click="leaveArchived(workspace)">退出空间</UiButton>
           </div>
         </div>
       </div>
@@ -66,6 +67,8 @@ import { listWorkspaces, updateWorkspace } from '@/api/catalog'
 import { getErrorMessage } from '@/api/http'
 import SimpleSearchBar from '@/components/patterns/SimpleSearchBar.vue'
 import type { WorkspaceItem } from '@/types/api'
+import { membership } from '@/api/membership'
+import { createConfirm } from '@/utils/message'
 import { formatDateTime } from '@/utils/format'
 import { Message } from '@/utils/message'
 import { UiButton, UiDialog } from '@/components/ui'
@@ -122,6 +125,16 @@ function handleDialogVisibleChange(value: boolean): void {
  * 将指定归档工作空间恢复为启用状态，并通知父组件刷新工作空间列表。
  * @param workspaceId 工作空间主键
  */
+async function leaveArchived(space: WorkspaceItem) {
+  if (!await createConfirm('再次进入需要新的邀请。', '退出已归档的工作空间')) return
+  try {
+    await membership.leave(space)
+    emit('restored')
+    emit('update:modelValue', false)
+  } catch (cause) { Message.error(getErrorMessage(cause)) }
+}
+
+/** 所有者恢复后允许原在册成员重新进入。 */
 async function handleRestoreWorkspace(workspaceId: number): Promise<void> {
   restoringWorkspaceId.value = workspaceId
   try {

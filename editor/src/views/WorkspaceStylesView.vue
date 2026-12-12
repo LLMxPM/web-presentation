@@ -146,6 +146,7 @@
                     <Copy class="h-3.5 w-3.5" />
                   </UiIconButton>
                   <UiIconButton
+                    v-if="isWorkspaceOwner"
                     label="删除"
                     size="sm"
                     variant="danger"
@@ -415,6 +416,7 @@
 </template>
 
 <script setup lang="ts">
+import { useWorkspaceOwner } from '@/composables/useWorkspaceOwner'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Component, Copy, Download, Palette, Pencil, Plus, RefreshCw, Trash2, Upload } from '@lucide/vue'
@@ -1087,5 +1089,7 @@ function formatMenuMode(mode: ProjectMenuMode): string {
   if (mode === 'text') return '文本菜单'
   return '侧边缩略图'
 }
+
+const isWorkspaceOwner = useWorkspaceOwner()
 </script>
 
