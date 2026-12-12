@@ -205,6 +205,7 @@ const progressStartedAt = ref<number | null>(null)
 const progressTick = ref(0)
 let progressTimer: number | null = null
 let validationRequestSeq = 0
+let validatedMode: ProjectTemplateScreenshotMode = 'none'
 
 const assetCount = computed(() => (
   (validation.value?.automatic_assets.length ?? 0) + (validation.value?.manual_assets.length ?? 0)
@@ -243,13 +244,29 @@ watch([() => props.open, () => props.project?.id], ([open]) => {
     refreshScreenshots.value = true
     void validateProject(props.project, { reset: true })
   } else {
-    validationRequestSeq += 1
-    validationPending.value = false
-    validationRefreshing.value = false
+    cancelValidation()
   }
 }, { immediate: true })
 
-onBeforeUnmount(stopProgress)
+onBeforeUnmount(() => {
+  cancelValidation()
+  stopProgress()
+})
+
+/** 首次预检可能被模式切换接替，由最后完成的请求统一解除内外层加载状态。 */
+function finishValidation(): void {
+  validationRefreshing.value = false
+  if (validationPending.value) {
+    validationPending.value = false
+    emit('validation-change', null)
+  }
+}
+
+/** 关闭或卸载时使在途请求失效，避免迟到结果影响下次打开。 */
+function cancelValidation(): void {
+  validationRequestSeq += 1
+  finishValidation()
+}
 
 /** 切换截图导出模式并静默刷新预检摘要。 */
 function handleScreenshotModeChange(value: string): void {
@@ -268,26 +285,26 @@ async function validateProject(project: ProjectItem, options: { reset: boolean }
     validation.value = null
     validationPending.value = true
     emit('validation-change', project.id)
-  } else {
+  } else if (validation.value) {
     validationRefreshing.value = true
   }
+  const requestedMode = screenshotMode.value
   try {
     const result = await validateProjectTemplatePackageExport(project.id, buildExportPayload(project))
     if (requestSeq !== validationRequestSeq) return
     validation.value = result
+    validatedMode = requestedMode
   } catch (error) {
     if (requestSeq !== validationRequestSeq) return
     Message.error(getErrorMessage(error, '项目导出预检失败。'))
-    if (options.reset) {
+    if (validation.value) {
+      screenshotMode.value = validatedMode
+    } else {
       emit('update:open', false)
     }
   } finally {
     if (requestSeq === validationRequestSeq) {
-      if (options.reset) {
-        validationPending.value = false
-        emit('validation-change', null)
-      }
-      validationRefreshing.value = false
+      finishValidation()
     }
   }
 }

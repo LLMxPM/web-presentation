@@ -3,6 +3,7 @@
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 
 const validateMock = vi.fn()
 const exportMock = vi.fn()
@@ -55,6 +56,7 @@ const project = {
   updated_by: 1,
 } as unknown as ProjectItem
 
+/** 按截图模式构造预检响应，便于区分乱序返回的结果。 */
 function createValidationResult(mode: 'none' | 'cover' | 'all'): ProjectTemplateExportValidationResult {
   const cover = mode === 'none'
     ? null
@@ -165,6 +167,61 @@ describe('ProjectTemplateExportDialog', () => {
       }))
       expect(downloadBlobMock).toHaveBeenCalled()
     })
+  })
+
+  it('首次预检尚未返回时切换模式，最新预检完成即可下载且旧结果不会覆盖摘要', async () => {
+    let finishInitial!: (result: ProjectTemplateExportValidationResult) => void
+    validateMock.mockImplementationOnce(() => new Promise(resolve => { finishInitial = resolve }))
+    const { emitted } = render(ProjectTemplateExportDialog, {
+      props: { open: true, project },
+      global: { stubs: dialogStubs },
+    })
+
+    await fireEvent.click(screen.getByRole('radio', { name: '仅封面' }))
+    await screen.findByText('仅导出封面图，不含其余页面截图。')
+    const download = screen.getByRole('button', { name: '下载项目' })
+    expect(download).toBeEnabled()
+    expect(emitted('validation-change')).toEqual([[42], [null]])
+
+    finishInitial(createValidationResult('none'))
+    await fireEvent.click(download)
+    expect(exportMock).toHaveBeenCalledWith(42, expect.objectContaining({ screenshot_mode: 'cover' }))
+    expect(screen.getByText(/封面：screenshots\/cover.png/)).toBeInTheDocument()
+  })
+
+  it('预检期间关闭应立即解除外层入口的加载状态，迟到结果不能影响再次打开', async () => {
+    let finishInitial!: (result: ProjectTemplateExportValidationResult) => void
+    validateMock.mockImplementationOnce(() => new Promise(resolve => { finishInitial = resolve }))
+    const { rerender, emitted } = render(ProjectTemplateExportDialog, {
+      props: { open: true, project },
+      global: { stubs: dialogStubs },
+    })
+
+    await rerender({ open: false, project })
+    expect(emitted('validation-change')).toEqual([[42], [null]])
+    await rerender({ open: true, project })
+    await screen.findByText('当前不导出截图，导出更快、包体积更小。')
+    const stale = createValidationResult('all')
+    stale.project.name = '已关闭弹窗的旧预检'
+    finishInitial(stale)
+    await Promise.resolve()
+    await nextTick()
+    expect(screen.queryByText(stale.project.name)).toBeNull()
+    expect(emitted('validation-change')).toEqual([[42], [null], [42], [null]])
+    expect(screen.getByRole('button', { name: '下载项目' })).toBeEnabled()
+  })
+
+  it('模式切换预检失败时沿用上一次预检通过的模式', async () => {
+    render(ProjectTemplateExportDialog, {
+      props: { open: true, project },
+      global: { stubs: dialogStubs },
+    })
+    await screen.findByText('当前不导出截图，导出更快、包体积更小。')
+    validateMock.mockRejectedValueOnce(new Error('预检失败'))
+    await fireEvent.click(screen.getByRole('radio', { name: '仅封面' }))
+    await screen.findByText('当前不导出截图，导出更快、包体积更小。')
+    await fireEvent.click(screen.getByRole('button', { name: '下载项目' }))
+    expect(exportMock).toHaveBeenCalledWith(42, expect.objectContaining({ screenshot_mode: 'none' }))
   })
 
   it('切换到仅封面模式后应重新预检并在下载时携带 cover 与刷新开关', async () => {
