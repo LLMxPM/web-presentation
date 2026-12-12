@@ -10,6 +10,7 @@
 
 | 专题 | 当前接续事项 |
 | :--- | :--- |
+| [工作空间跨用户协作](./workspace-collaboration/README.md) | 待评审。站内邀请、角色权限、多人保存冲突、撤权与所有权交接，按双入口和后台任务分阶段验收 |
 | [Windows 本机服务 Skill](./windows-local-skill-plan.md) | 待实施。拟设独立发行仓，记录三仓分工、人日、候选 ZIP 的 Windows 干净机与 Agent 宿主验收 |
 | [Editor UI 设计系统](./editor-ui-design-system.md) | 按阶段推进组件与页面迁移；现行强制规范以根目录 `DESIGN.md` 为准 |
 | [CLI OAuth](./cli-oauth-implementation-plan.md) | 主仓授权方案待实施；CLI 客户端在独立仓规划 |
