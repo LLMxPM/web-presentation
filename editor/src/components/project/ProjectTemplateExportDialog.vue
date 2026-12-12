@@ -41,11 +41,40 @@
         </ul>
       </div>
 
+      <div class="rounded-xl border border-border bg-surface p-4">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div class="min-w-0">
+            <h4 class="text-sm font-bold text-text-emphasis">导出截图</h4>
+            <p class="mt-1 text-xs text-text-muted">
+              默认不导出截图以加快导出并减小包体积；若需导入案例展示站，请选择「仅封面」。
+            </p>
+          </div>
+          <UiSegmentedControl
+            :model-value="screenshotMode"
+            :options="screenshotModeOptions"
+            :disabled="packagePending"
+            class="w-full shrink-0 sm:w-72"
+            @update:model-value="handleScreenshotModeChange"
+          />
+        </div>
+        <label
+          v-if="screenshotMode !== 'none'"
+          class="mt-3 flex cursor-pointer items-center gap-2 border-t border-border-muted pt-3 text-xs text-text-secondary"
+        >
+          <UiCheckbox
+            :model-value="refreshScreenshots"
+            :disabled="packagePending"
+            @update:model-value="refreshScreenshots = $event === true"
+          />
+          <span>导出前刷新最新截图（关闭则直接使用已有截图或占位图）</span>
+        </label>
+      </div>
+
       <div v-if="packagePending" class="rounded-xl border border-accent-muted bg-surface-selected px-4 py-3">
         <div class="flex items-center justify-between gap-3">
           <div>
             <p class="text-sm font-bold text-accent-hover">{{ progressStage }}</p>
-            <p class="mt-1 text-xs text-accent-emphasis">已耗时 {{ progressElapsedText }}。页面较多或截图过期时会更久。</p>
+            <p class="mt-1 text-xs text-accent-emphasis">{{ progressHint }}</p>
           </div>
           <span class="shrink-0 font-mono text-xs font-bold text-accent">{{ progressPercent }}%</span>
         </div>
@@ -67,13 +96,23 @@
         </section>
 
         <section class="rounded-xl border border-border bg-surface p-4">
-          <h4 class="text-sm font-bold text-text-emphasis">截图</h4>
-          <div class="mt-2 space-y-2 text-xs text-text-muted">
+          <div class="flex items-center justify-between gap-2">
+            <h4 class="text-sm font-bold text-text-emphasis">截图</h4>
+            <span v-if="validationRefreshing" class="text-[11px] text-text-disabled">更新中…</span>
+          </div>
+          <div v-if="screenshotMode === 'none'" class="mt-2 space-y-1 text-xs text-text-muted">
+            <p>当前不导出截图，导出更快、包体积更小。</p>
+            <p class="text-text-disabled">如需导入案例站请切换为「仅封面」。</p>
+          </div>
+          <div v-else class="mt-2 space-y-2 text-xs text-text-muted">
             <p v-if="validation.screenshots.cover">
               封面：{{ validation.screenshots.cover.path }} · {{ validation.screenshots.cover.width }}×{{ validation.screenshots.cover.height }}
             </p>
             <p v-else>无封面截图</p>
-            <div class="max-h-28 space-y-1 overflow-y-auto">
+            <p v-if="screenshotMode === 'cover'" class="text-text-disabled">
+              仅导出封面图，不含其余页面截图。
+            </p>
+            <div v-else class="max-h-28 space-y-1 overflow-y-auto">
               <p v-for="screenshot in validation.screenshots.pages" :key="screenshot.path">
                 {{ screenshot.title || screenshot.source_page_code || screenshot.path }} · {{ screenshot.width }}×{{ screenshot.height }}
               </p>
@@ -113,7 +152,7 @@
       <UiButton variant="ghost" :disabled="packagePending" @click="emit('update:open', false)">取消</UiButton>
       <UiButton
         variant="primary"
-        :disabled="validationPending || !validation?.can_export || !project"
+        :disabled="validationPending || validationRefreshing || !validation?.can_export || !project"
         :loading="packagePending"
         @click="handleExport"
       >
@@ -128,8 +167,13 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 import { getErrorMessage } from '@/api/http'
 import { exportProjectTemplatePackage, validateProjectTemplatePackageExport } from '@/api/templates'
-import { UiButton, UiDialog } from '@/components/ui'
-import type { ProjectItem, ProjectTemplateExportRequest, ProjectTemplateExportValidationResult } from '@/types/api'
+import { UiButton, UiCheckbox, UiDialog, UiSegmentedControl } from '@/components/ui'
+import type {
+  ProjectItem,
+  ProjectTemplateExportRequest,
+  ProjectTemplateExportValidationResult,
+  ProjectTemplateScreenshotMode,
+} from '@/types/api'
 import { Message } from '@/utils/message'
 import { downloadBlob } from '@/utils/zip-download'
 
@@ -144,13 +188,24 @@ const emit = defineEmits<{
   'package-change': [pending: boolean]
 }>()
 
+const screenshotModeOptions = [
+  { label: '不导出截图', value: 'none' },
+  { label: '仅封面', value: 'cover' },
+  { label: '全部页面', value: 'all' },
+]
+
 const validation = ref<ProjectTemplateExportValidationResult | null>(null)
 const validationPending = ref(false)
+const validationRefreshing = ref(false)
 const packagePending = ref(false)
+const screenshotMode = ref<ProjectTemplateScreenshotMode>('none')
+const refreshScreenshots = ref(true)
 const progressPercent = ref(0)
 const progressStartedAt = ref<number | null>(null)
 const progressTick = ref(0)
 let progressTimer: number | null = null
+let validationRequestSeq = 0
+let validatedMode: ProjectTemplateScreenshotMode = 'none'
 
 const assetCount = computed(() => (
   (validation.value?.automatic_assets.length ?? 0) + (validation.value?.manual_assets.length ?? 0)
@@ -165,32 +220,92 @@ const progressElapsedText = computed(() => {
 })
 const progressStage = computed(() => {
   if (progressPercent.value < 30) return '准备导出请求'
-  if (progressPercent.value < 60) return '刷新页面截图'
+  if (progressPercent.value < 60) {
+    if (screenshotMode.value === 'cover') return '刷新封面截图'
+    if (screenshotMode.value === 'all') return '刷新页面截图'
+    return '收集项目依赖'
+  }
   if (progressPercent.value < 86) return '收集依赖并打包'
   return '等待下载响应'
+})
+const progressHint = computed(() => {
+  if (screenshotMode.value === 'none') {
+    return `已耗时 ${progressElapsedText.value}。正在收集依赖并打包，请稍候。`
+  }
+  if (screenshotMode.value === 'cover') {
+    return `已耗时 ${progressElapsedText.value}。正在刷新封面截图并打包，请稍候。`
+  }
+  return `已耗时 ${progressElapsedText.value}。页面较多或截图过期时会更久。`
 })
 
 watch([() => props.open, () => props.project?.id], ([open]) => {
   if (open && props.project) {
-    void validateProject(props.project)
+    screenshotMode.value = 'none'
+    refreshScreenshots.value = true
+    void validateProject(props.project, { reset: true })
+  } else {
+    cancelValidation()
   }
+}, { immediate: true })
+
+onBeforeUnmount(() => {
+  cancelValidation()
+  stopProgress()
 })
 
-onBeforeUnmount(stopProgress)
-
-/** 对当前项目执行模板导出预检。 */
-async function validateProject(project: ProjectItem): Promise<void> {
-  validation.value = null
-  validationPending.value = true
-  emit('validation-change', project.id)
-  try {
-    validation.value = await validateProjectTemplatePackageExport(project.id, buildExportPayload(project))
-  } catch (error) {
-    Message.error(getErrorMessage(error, '项目导出预检失败。'))
-    emit('update:open', false)
-  } finally {
+/** 首次预检可能被模式切换接替，由最后完成的请求统一解除内外层加载状态。 */
+function finishValidation(): void {
+  validationRefreshing.value = false
+  if (validationPending.value) {
     validationPending.value = false
     emit('validation-change', null)
+  }
+}
+
+/** 关闭或卸载时使在途请求失效，避免迟到结果影响下次打开。 */
+function cancelValidation(): void {
+  validationRequestSeq += 1
+  finishValidation()
+}
+
+/** 切换截图导出模式并静默刷新预检摘要。 */
+function handleScreenshotModeChange(value: string): void {
+  const nextMode = value as ProjectTemplateScreenshotMode
+  if (nextMode === screenshotMode.value) return
+  screenshotMode.value = nextMode
+  if (props.open && props.project) {
+    void validateProject(props.project, { reset: false })
+  }
+}
+
+/** 对当前项目执行模板导出预检。 */
+async function validateProject(project: ProjectItem, options: { reset: boolean }): Promise<void> {
+  const requestSeq = ++validationRequestSeq
+  if (options.reset) {
+    validation.value = null
+    validationPending.value = true
+    emit('validation-change', project.id)
+  } else if (validation.value) {
+    validationRefreshing.value = true
+  }
+  const requestedMode = screenshotMode.value
+  try {
+    const result = await validateProjectTemplatePackageExport(project.id, buildExportPayload(project))
+    if (requestSeq !== validationRequestSeq) return
+    validation.value = result
+    validatedMode = requestedMode
+  } catch (error) {
+    if (requestSeq !== validationRequestSeq) return
+    Message.error(getErrorMessage(error, '项目导出预检失败。'))
+    if (validation.value) {
+      screenshotMode.value = validatedMode
+    } else {
+      emit('update:open', false)
+    }
+  } finally {
+    if (requestSeq === validationRequestSeq) {
+      finishValidation()
+    }
   }
 }
 
@@ -224,7 +339,8 @@ function buildExportPayload(project: ProjectItem): ProjectTemplateExportRequest 
       summary: project.description || null,
       description: project.description || null,
     },
-    refresh_screenshots: true,
+    screenshot_mode: screenshotMode.value,
+    refresh_screenshots: screenshotMode.value !== 'none' && refreshScreenshots.value,
   }
 }
 

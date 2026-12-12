@@ -43429,6 +43429,16 @@
             "type": "array",
             "title": "Manual Asset Names"
           },
+          "screenshot_mode": {
+            "type": "string",
+            "enum": [
+              "none",
+              "cover",
+              "all"
+            ],
+            "title": "Screenshot Mode",
+            "default": "none"
+          },
           "refresh_screenshots": {
             "type": "boolean",
             "title": "Refresh Screenshots",

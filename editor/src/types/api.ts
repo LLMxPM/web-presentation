@@ -600,10 +600,13 @@ export interface ProjectTemplateMetadataPayload {
   description?: string | null
 }
 
+export type ProjectTemplateScreenshotMode = 'none' | 'cover' | 'all'
+
 export interface ProjectTemplateExportRequest {
   metadata?: ProjectTemplateMetadataPayload
   cover_page_id?: number | null
   manual_asset_names?: string[]
+  screenshot_mode?: ProjectTemplateScreenshotMode
   refresh_screenshots?: boolean
 }
 

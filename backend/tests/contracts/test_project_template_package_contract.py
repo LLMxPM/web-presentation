@@ -110,6 +110,33 @@ def test_project_template_package_should_preserve_multiple_versions_of_same_comp
     ]
 
 
+def test_project_template_package_should_allow_missing_screenshots_metadata() -> None:
+    """缺少 metadata/screenshots.json 时解析器应回退为空截图清单，不阻断导入。"""
+
+    manifest = {
+        "package_type": PROJECT_TEMPLATE_PACKAGE_TYPE,
+        "schema_version": PROJECT_TEMPLATE_PACKAGE_SCHEMA_VERSION,
+        "pages": [],
+        "components": [],
+        "assets": [],
+        "themes": [],
+        "fonts": [],
+    }
+    archive_content = _build_zip(
+        {
+            "manifest.json": json.dumps(manifest),
+            "metadata/template.json": "{}",
+            "project/project.json": "{}",
+            "project/routes.json": "{}",
+        }
+    )
+
+    parsed = ProjectTemplatePackageFormat.parse_package(archive_content)
+
+    assert parsed.screenshots == {"cover": None, "pages": []}
+    assert parsed.screenshot_files == {}
+
+
 def _build_minimal_template_package() -> bytes:
     """构造最小可解析的项目模板包。"""
 

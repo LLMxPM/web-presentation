@@ -28,7 +28,7 @@ fonts/font-configs.json
 `manifest.json` 必须包含：
 
 - `package_type`: 固定为 `web-presentation-project-template`
-- `schema_version`: v1 固定为 `1`
+- `schema_version`: 当前版本为 `5`
 - `template_path`: 固定为 `metadata/template.json`
 - `screenshots_path`: 固定为 `metadata/screenshots.json`
 - `project_path`: 固定为 `project/project.json`
@@ -37,7 +37,13 @@ fonts/font-configs.json
 
 `metadata/template.json` 面向模板库展示，稳定字段包括 `slug`、`name`、`summary`、`description`、`author`、`page_count`、`page_width`、`page_height`、`aspect_ratio`、`runtime_kit_manifest_version`、`created_at`、`updated_at`。其中 `author` 由导出时的当前用户显示名称生成。当前项目模型没有维护 `language`、`license`、`content_types`、`style_keywords`、`category`、`tags`，导出包不得写入这些推测字段。
 
-`metadata/screenshots.json` 面向模板库详情页展示，包含 `cover` 和 `pages`。截图路径必须指向包内 `screenshots/` 目录下的实际文件。
+`metadata/screenshots.json` 面向模板库详情页展示，包含 `cover` 和 `pages`。导出请求通过 `screenshot_mode`（`none` / `cover` / `all`，默认 `none`）和 `refresh_screenshots`（默认 `true`，仅在非 `none` 模式生效）控制包内截图内容：
+
+- `none`（默认）：不触发页面截图渲染，包内不写入 `screenshots/*.png`，仅写入空清单 `{"cover": null, "pages": []}`；适合日常项目备份与迁移，导出速度最快、包体积最小。
+- `cover`：仅导出 1 张封面图 `screenshots/cover.png`（`pages` 为空列表）；当 `refresh_screenshots=true` 时仅刷新封面对应页面，适合用于导入需要封面主图的外部模板库。
+- `all`：导出 `screenshots/cover.png` 与全部页面的 `screenshots/pages/<source_page_code>.png`；当 `refresh_screenshots=true` 时刷新全项目页面截图。
+
+导入接口和临时预览不依赖 `metadata/screenshots.json` 或截图文件，缺失 `metadata/screenshots.json` 也可正常导入。当存在非空截图条目时，对应路径必须指向包内 `screenshots/` 目录下的实际文件。
 
 ## Backend API
 
@@ -53,4 +59,4 @@ fonts/font-configs.json
 
 ## 外部模板库约定
 
-模板库网站保存 `.wptemplate.zip` 原包。列表卡片读取 `metadata/template.json` 和 `screenshots/cover.png`，详情页读取 `metadata/screenshots.json` 展示页面截图。用户下载归档文件后，通过 Editor 的“导入项目”入口导入。
+模板库网站保存 `.wptemplate.zip` 原包。列表卡片读取 `metadata/template.json` 和 `screenshots/cover.png`，外部模板库导入强制要求提供封面截图，导出用于模板库上架的包时需将 `screenshot_mode` 设为 `cover` 或 `all`。用户下载归档文件后，通过 Editor 的“导入项目”入口导入。

@@ -2563,6 +2563,7 @@ export type ProjectTemplateExportRequest = {
   "metadata"?: ProjectTemplateMetadataPayload
   "cover_page_id"?: (number) | (null)
   "manual_asset_names"?: (string)[]
+  "screenshot_mode"?: "none" | "cover" | "all"
   "refresh_screenshots"?: boolean
 }
 

@@ -7,6 +7,7 @@ import hashlib
 import logging
 import re
 import zipfile
+from collections.abc import Sequence
 from dataclasses import dataclass
 from urllib.parse import parse_qs, urlsplit
 
@@ -142,6 +143,7 @@ class PageScreenshotService:
         project_id: int,
         current: AuthContext,
         source: str = "batch_refresh",
+        page_ids: Sequence[int] | None = None,
     ) -> PageScreenshotBatchRefreshResponse:
         """兼容旧批量接口：创建任务组并等待终态，避免直接并发启动 Chromium。"""
 
@@ -153,6 +155,7 @@ class PageScreenshotService:
             project_id=project_id,
             current=current,
             source=source,
+            page_ids=page_ids,
         )
         job_ids = [job.id for job in group.jobs]
         if not job_ids:
