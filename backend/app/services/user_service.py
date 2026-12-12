@@ -1,11 +1,15 @@
 """文件功能：封装平台用户管理、角色状态维护与最后管理员保护逻辑。"""
 
+from sqlalchemy import or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import AppException
 from app.core.security import hash_password
 from app.models.enums import RecordStatus, UserRole
 from app.models.user import User
+from app.models.membership import WorkspaceInvitation as Invite
+from app.repositories.membership_repository import revoke_pending
+from app.db.tx import acquire_row_write_lock
 from app.repositories.user_repository import UserRepository
 from app.schemas.user import UserCreateRequest, UserItem, UserResetPasswordRequest, UserUpdateRequest
 
@@ -43,7 +47,9 @@ class UserService:
     async def update_user(self, user_id: int, payload: UserUpdateRequest, *, operator_id: int) -> UserItem:
         """更新用户资料、角色或状态，并保护最后一个启用管理员。"""
 
+        await acquire_row_write_lock(self.session, User, user_id)
         user = await self._get_user_or_raise(user_id)
+        await self.session.refresh(user)
         await self._ensure_not_last_platform_admin_if_needed(user, next_role=payload.role, next_status=payload.status)
 
         if payload.display_name is not None:
@@ -51,6 +57,9 @@ class UserService:
         if payload.role is not None:
             user.role = payload.role.value
         if payload.status is not None:
+            if user.status != payload.status.value:
+                user.access_version += 1
+                await revoke_pending(self.session, or_(Invite.sender_id == user_id, Invite.recipient_id == user_id))
             user.status = payload.status.value
             if payload.status != RecordStatus.ACTIVE:
                 await self.repository.deactivate_user_sessions(user.id)

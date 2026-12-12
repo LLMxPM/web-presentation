@@ -27,6 +27,7 @@ class User(TimestampMixin, Base):
     display_name: Mapped[str] = mapped_column(String(128), nullable=False)
     role: Mapped[str] = mapped_column(String(32), nullable=False, default=UserRole.WORKSPACE_USER.value)
     status: Mapped[RecordStatus] = mapped_column(String(32), nullable=False, default=RecordStatus.ACTIVE.value)
+    access_version: Mapped[int] = mapped_column(Integer, server_default="1", default=1)
     last_login_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     preview_size_presets: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
 

@@ -1,6 +1,6 @@
 """文件功能：提供工作空间列表、创建、更新与删除接口。"""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,10 +20,11 @@ async def list_workspaces(
     query: Annotated[ListQuery, Depends(get_list_query)],
     current: Annotated[AuthContext, Depends(get_current_user)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
+    relation: Literal["owned", "joined"] | None = None,
 ) -> PagedResponse[WorkspaceItem]:
     """查询工作空间列表。"""
 
-    return await WorkspaceService(session).list(query, user_id=current.user.id)
+    return await WorkspaceService(session).list(query, user_id=current.user.id, relation=relation)
 
 
 @router.get("/{workspace_id}", response_model=WorkspaceItem)

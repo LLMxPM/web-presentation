@@ -1,5 +1,6 @@
 """文件功能：集中导出 ORM 模型，便于迁移与测试统一加载元数据。"""
 
+from app.models.membership import MembershipEvent, WorkspaceInvitation
 from app.models.ai_agent_attachment import AiAgentImageAttachment
 from app.models.ai_agent_config import (
     AiAgentCodeStandardUserConfig,
@@ -117,6 +118,8 @@ __all__ = [
     "User",
     "Workspace",
     "WorkspaceMember",
+    "MembershipEvent",
+    "WorkspaceInvitation",
     "Project",
     "Page",
     "ProjectRoute",

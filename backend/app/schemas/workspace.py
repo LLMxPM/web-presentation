@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 from app.models.enums import RecordStatus
 from app.schemas.common import SchemaBase
+from app.schemas.membership import Person
 
 
 class WorkspaceCreateRequest(BaseModel):
@@ -40,3 +41,10 @@ class WorkspaceItem(SchemaBase):
     updated_at: datetime
     created_by: int | None
     updated_by: int | None
+    my_role: str | None = None
+    my_membership_revision: int | None = None
+    permissions: list[str] = Field(default_factory=list)
+    owner_summary: Person | None = None
+    member_count: int = 0
+    collaboration_started_at: datetime | None = None
+    collaboration_enabled: bool = False

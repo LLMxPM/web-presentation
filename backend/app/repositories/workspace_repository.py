@@ -3,6 +3,7 @@
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.time_utils import utc_now
 from app.models.enums import RecordStatus, WorkspaceMemberRole
 from app.models.workspace import Project, Workspace, WorkspaceMember
 from app.schemas.common import ListQuery
@@ -14,18 +15,18 @@ class WorkspaceRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    async def list(self, query: ListQuery, *, user_id: int) -> tuple[list[Workspace], int]:
+    async def list(self, query: ListQuery, *, user_id: int, relation: str | None = None) -> tuple[list[Workspace], int]:
         """按统一分页条件返回当前用户可访问的工作空间列表与总数。"""
 
-        access_condition = (
-            select(WorkspaceMember.id)
-            .where(WorkspaceMember.workspace_id == Workspace.id)
-            .where(WorkspaceMember.user_id == user_id)
-            .where(WorkspaceMember.status == RecordStatus.ACTIVE.value)
-            .exists()
+        statement = select(Workspace).join(WorkspaceMember).where(
+            Workspace.deleted_at.is_(None), WorkspaceMember.user_id == user_id,
+            WorkspaceMember.role.in_([role.value for role in WorkspaceMemberRole]),
+            WorkspaceMember.status == RecordStatus.ACTIVE.value,
         )
-        statement = select(Workspace).where(Workspace.deleted_at.is_(None)).where(access_condition)
-        count_statement = select(func.count(Workspace.id)).where(Workspace.deleted_at.is_(None)).where(access_condition)
+        if relation:
+            statement = statement.where(WorkspaceMember.role == "owner" if relation == "owned"
+                                        else WorkspaceMember.role != "owner")
+        count_statement = statement.with_only_columns(func.count(Workspace.id))
 
         if query.keyword:
             keyword = f"%{query.keyword}%"
@@ -37,8 +38,10 @@ class WorkspaceRepository:
             count_statement = count_statement.where(Workspace.status == query.status.value)
 
         sort_column = getattr(Workspace, query.sort_by, Workspace.updated_at)
+        if query.sort_by == "last_opened_at":
+            sort_column = WorkspaceMember.last_opened_at
         sort_expression = sort_column.asc() if query.sort_order == "asc" else sort_column.desc()
-        statement = statement.order_by(sort_expression).offset((query.page - 1) * query.page_size).limit(query.page_size)
+        statement = statement.order_by(sort_expression.nulls_last(), Workspace.id.desc()).offset((query.page - 1) * query.page_size).limit(query.page_size)
         total = int(await self.session.scalar(count_statement) or 0)
         result = await self.session.scalars(statement)
         return list(result), total
@@ -71,6 +74,7 @@ class WorkspaceRepository:
             workspace_id=workspace_id,
             user_id=user_id,
             role=WorkspaceMemberRole.OWNER.value,
+            joined_at=utc_now(),
             status=RecordStatus.ACTIVE.value,
             created_by=operator_id,
             updated_by=operator_id,

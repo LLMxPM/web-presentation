@@ -1198,6 +1198,17 @@ export type EffectiveSlideshowSettings = {
   "advance": SlideshowAdvance
 }
 
+export type EventItem = {
+  "id": number
+  "action": string
+  "actor_id": number
+  "target_id": (number) | (null)
+  "before_role": (string) | (null)
+  "after_role": (string) | (null)
+  "reason": (string) | (null)
+  "created_at": string
+}
+
 export type ExternalAdvanceDelayRange = {
   "min": number
   "max": number
@@ -1681,6 +1692,24 @@ export type ImageProviderConfigUpdate = {
   "status"?: ("active" | "archived") | (null)
 }
 
+export type InvitationCreate = {
+  "username": string
+  "expected_user_id": number
+  "role": "member" | "viewer"
+}
+
+export type InvitationItem = {
+  "id": string
+  "workspace_id": number
+  "workspace_name": string
+  "workspace_code": string
+  "sender": Person
+  "recipient": Person
+  "role": "member" | "viewer"
+  "status": string
+  "expires_at": string
+}
+
 export type JsonValue = unknown
 
 export type LoginRequest = {
@@ -1690,6 +1719,16 @@ export type LoginRequest = {
 
 export type LoginResponse = {
   "user": AuthUser
+}
+
+export type MemberItem = {
+  "user_id": number
+  "username": string
+  "display_name": string
+  "role": string
+  "revision": number
+  "joined_at": (string) | (null)
+  "enabled"?: (boolean) | (null)
 }
 
 export type MessageResponse = {
@@ -2210,6 +2249,27 @@ export type PagedResponse_AssetResponse_ = {
   "page_size": number
 }
 
+export type PagedResponse_EventItem_ = {
+  "items": (EventItem)[]
+  "total": number
+  "page": number
+  "page_size": number
+}
+
+export type PagedResponse_InvitationItem_ = {
+  "items": (InvitationItem)[]
+  "total": number
+  "page": number
+  "page_size": number
+}
+
+export type PagedResponse_MemberItem_ = {
+  "items": (MemberItem)[]
+  "total": number
+  "page": number
+  "page_size": number
+}
+
 export type PagedResponse_PageItem_ = {
   "items": (PageItem)[]
   "total": number
@@ -2271,6 +2331,12 @@ export type PagedResponse_WorkspaceThemeItem_ = {
   "total": number
   "page": number
   "page_size": number
+}
+
+export type Person = {
+  "user_id": number
+  "username": string
+  "display_name": string
 }
 
 export type PresentationConfig = {
@@ -2696,9 +2762,29 @@ export type ReasoningPolicy = {
 
 export type RecordStatus = "active" | "archived"
 
+export type Recovery = {
+  "target_user_id": number
+  "owner_revision": number
+  "target_revision": number
+  "owner_user_id": number
+  "reason": string
+}
+
+export type RecoveryItem = {
+  "workspace_id": number
+  "name": string
+  "owner_revision": number
+  "candidates": (MemberItem)[]
+}
+
 export type RenameAgentSessionRequest = {
   "session_name"?: (string) | (null)
   "autogenerate"?: boolean
+}
+
+export type RoleChange = {
+  "expected_revision": number
+  "role": "member" | "viewer"
 }
 
 export type RuntimeKitCapabilityItem = {
@@ -2828,6 +2914,10 @@ export type SystemSettingsUpdateRequest = {
   "settings": Record<string, unknown>
 }
 
+export type TargetQuery = {
+  "username": string
+}
+
 export type ThemeBackgroundPalette = {
   "default": string
   "invert": string
@@ -2856,6 +2946,12 @@ export type ThemeTextPalette = {
   "primary": string
   "secondary": string
   "invert": string
+}
+
+export type Transfer = {
+  "target_user_id": number
+  "owner_revision": number
+  "target_revision": number
 }
 
 export type UpdateAgentSessionPreferencesRequest = {
@@ -3170,6 +3266,13 @@ export type WorkspaceItem = {
   "updated_at": string
   "created_by": (number) | (null)
   "updated_by": (number) | (null)
+  "my_role"?: (string) | (null)
+  "my_membership_revision"?: (number) | (null)
+  "permissions"?: (string)[]
+  "owner_summary"?: (Person) | (null)
+  "member_count"?: number
+  "collaboration_started_at"?: (string) | (null)
+  "collaboration_enabled"?: boolean
 }
 
 export type WorkspaceStyleCopyRequest = {

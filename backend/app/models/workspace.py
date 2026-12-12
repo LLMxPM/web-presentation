@@ -20,8 +20,9 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.audio_defaults import default_audio_volume_payload
 from app.core.slideshow_defaults import default_slideshow_payload
 from app.db.base import Base
+from app.db.indexes import partial_index
 from app.db.types import UTCDateTime
-from app.models.enums import RecordStatus, WorkspaceMemberRole
+from app.models.enums import RecordStatus
 from app.models.mixins import AuditMixin, SoftDeleteMixin, TimestampMixin
 
 
@@ -35,6 +36,8 @@ class Workspace(TimestampMixin, AuditMixin, SoftDeleteMixin, Base):
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[RecordStatus] = mapped_column(String(32), nullable=False, default=RecordStatus.ACTIVE.value)
+    access_version: Mapped[int] = mapped_column(Integer, server_default="1", default=1)
+    collaboration_started_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     last_opened_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     default_theme_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
@@ -42,22 +45,21 @@ class Workspace(TimestampMixin, AuditMixin, SoftDeleteMixin, Base):
 
 
 class WorkspaceMember(TimestampMixin, AuditMixin, Base):
-    """工作空间成员关系，首期用于私有空间隔离并为后续协作预留。"""
+    """工作空间成员关系，退出与重新加入复用同一行并递增授权版本。"""
 
     __tablename__ = "workspace_members"
     __table_args__ = (
+        partial_index("uq_workspace_active_owner", ("workspace_id",), "role='owner' AND status='active'", unique=True),
         UniqueConstraint("workspace_id", "user_id", name="uq_workspace_members_workspace_user"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id"), nullable=False, index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
-    role: Mapped[str] = mapped_column(
-        String(32),
-        nullable=False,
-        default=WorkspaceMemberRole.OWNER.value,
-        server_default=text("'owner'"),
-    )
+    role: Mapped[str] = mapped_column(String(32))
+    revision: Mapped[int] = mapped_column(Integer, server_default="1", default=1)
+    joined_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    last_opened_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     status: Mapped[str] = mapped_column(
         String(32),
         nullable=False,

@@ -18,10 +18,11 @@ class UserRole(str, Enum):
 
 
 class WorkspaceMemberRole(str, Enum):
-    """工作空间成员角色，首期仅开放 owner 并为后续协作预留。"""
+    """工作空间成员角色，分别用于空间管理、编辑和只读审阅。"""
 
     OWNER = "owner"
     MEMBER = "member"
+    VIEWER = "viewer"
 
 
 class PageFileType(str, Enum):

@@ -180,6 +180,7 @@ class AppSettings(BaseSettings):
     render_profile_manifest: str | None = None
     render_profile_digest: str = "profile.v1"
     render_global_concurrency: int = 1
+    workspace_collaboration_enabled: bool = False
     render_workspace_concurrency: int = 1
     render_queue_size: int = 64
     render_workspace_queue_size: int = 16

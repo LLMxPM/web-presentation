@@ -45,7 +45,7 @@ async def list_authorized_workspaces(
     if not auth.all_workspaces:
         stmt = stmt.where(Workspace.id.in_(auth.workspace_ids))
     workspaces = (await session.scalars(stmt)).all()
-    return [await WorkspaceService(session)._to_item(ws) for ws in workspaces]
+    return await WorkspaceService(session).project_items(list(workspaces), auth.user.id, external=True)
 
 
 @router.get("/{workspace_id}", response_model=WorkspaceItem)
@@ -58,7 +58,9 @@ async def get_workspace_detail(
 
     await auth.ensure_workspace_access(workspace_id, session)
 
-    return await WorkspaceService(session).get(workspace_id, user_id=auth.user.id)
+    service = WorkspaceService(session)
+    space = await service.ensure_access(workspace_id, user_id=auth.user.id)
+    return (await service.project_items([space], auth.user.id, external=True))[0]
 
 
 @router.get("/{workspace_id}/capabilities", response_model=ExternalCapabilitiesResponse)

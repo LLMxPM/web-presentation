@@ -18,3 +18,68 @@ async def test_membership_scope(team):
         for workspace_id in (team.a, team.b):
             detail = await actor.get(f"/api/workspaces/{workspace_id}")
             assert detail.status_code == (200 if workspace_id in expected else 403)
+
+async def test_invite_leave_and_rejoin(team, monkeypatch):
+    """接受需匹配收件人，退出后不能用旧邀请或旧版本删除再次加入的关系。"""
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "workspace_collaboration_enabled", True)
+    url = team.url + "/invitations"
+    inbox = "/api/me/workspace-invitations"
+    target = {"username": "guest"}
+    assert (await team.viewer.post(team.url + "/invitation-target", json=target)).status_code == 403
+    user = (await team.owner.post(team.url + "/invitation-target", json=target)).json()
+    payload = {**target, "expected_user_id": user["user_id"], "role": "viewer"}
+    assert (await team.owner.post(url, json={**payload, "role": "owner"})).status_code == 422
+    invitation = await team.owner.post(url, json=payload)
+    assert invitation.status_code == 201, invitation.text
+    assert (await team.owner.post(url, json=payload)).status_code == 409
+    iid = invitation.json()["id"]
+    accept = f"{inbox}/{iid}/accept"
+    assert (await team.guest.get(inbox)).json()["total"] == 1
+    assert (await team.guest.get(team.url)).status_code == 403
+    assert (await team.editor.post(accept)).status_code == 404
+    assert (await team.guest.post(accept)).json()["my_role"] == "viewer"
+    assert (await team.guest.post(accept)).status_code == 200
+    assert (await team.guest.delete(team.url + "/membership?expected_revision=1")).status_code == 204
+    assert (await team.guest.post(accept)).status_code == 409
+    iid = (await team.owner.post(url, json={**payload, "role": "member"})).json()["id"]
+    assert (await team.guest.post(f"{inbox}/{iid}/accept")).json()["my_membership_revision"] == 3
+    assert (await team.guest.delete(team.url + "/membership?expected_revision=1")).status_code == 409
+    assert (await team.owner.get(team.url + "/membership-events")).json()["total"] == 5
+
+
+async def test_personal_touch_and_handover(team, monkeypatch):
+    """最近访问、治理和移交均受真实成员身份约束。"""
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "workspace_collaboration_enabled", True)
+    assert (await team.viewer.put(team.url + "/touch")).json()["last_opened_at"]
+    assert (await team.owner.get(team.url)).json()["last_opened_at"] is None
+    assert (await team.editor.get("/api/workspaces?relation=joined")).json()["total"] == 1
+    assert (await team.editor.patch(team.url, json={"name": "x"})).status_code == 403
+    assert (await team.owner.delete(team.url)).status_code == 409
+    assert (await team.owner.delete(team.url + "/membership?expected_revision=1")).status_code == 409
+    payload = {"target_user_id": team.ids["editor"], "target_revision": 1, "owner_revision": 1}
+    result = await team.owner.post(team.url + "/transfer-ownership", json=payload)
+    assert result.json()["my_role"] == "member", result.text
+    assert (await team.owner.patch(team.url, json={"name": "x"})).status_code == 403
+    assert (await team.editor.patch(team.url, json={"name": "已交接"})).status_code == 200
+    assert (await team.editor.get(team.url + "/members")).json()["total"] == 3
+
+
+async def test_disabled_owner_recovery(team, monkeypatch):
+    """平台管理员不可接管启用中的账号，恢复后也不获得内容访问。"""
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "workspace_collaboration_enabled", True)
+    owner = team.ids["owner"]
+    payload = {"target_user_id": team.ids["editor"], "target_revision": 1, "owner_revision": 1,
+               "owner_user_id": owner, "reason": "成员离职"}
+    url = f"/api/admin/workspaces/{team.a}/recover-ownership"
+    assert (await team.admin.post(url, json=payload)).status_code == 403
+    assert (await team.admin.patch(f"/api/users/{owner}", json={"status": "archived"})).status_code == 200
+    assert len((await team.admin.get(f"/api/admin/users/{owner}/owned-workspaces")).json()[0]["candidates"]) == 1
+    assert (await team.admin.post(url, json=payload)).status_code == 204
+    assert (await team.admin.get(team.url)).status_code == 403
+    assert (await team.editor.get(team.url)).json()["my_role"] == "owner"
