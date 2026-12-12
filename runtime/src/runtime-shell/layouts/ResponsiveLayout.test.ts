@@ -5,6 +5,7 @@
  * 文件用途：验证响应式布局在不同菜单模式下的配置透传与底部缩略图切换行为。
  */
 
+import { resetShellThemeForTests } from '@/core/composables/useShellTheme'
 import { createApp, nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -431,6 +432,9 @@ vi.mock('@lucide/vue', async () => {
     Volume2: createIconStub('Volume2Stub'),
     VolumeX: createIconStub('VolumeXStub'),
     X: createIconStub('XStub'),
+    Sun: createIconStub('SunStub'),
+    Moon: createIconStub('MoonStub'),
+    SunMoon: createIconStub('SunMoonStub'),
   }
 })
 
@@ -459,6 +463,7 @@ afterEach(() => {
   gotoPageSpy.mockClear()
   firstPageSpy.mockClear()
   lastPageSpy.mockClear()
+  resetShellThemeForTests()
   localStorage.clear()
   document.body.innerHTML = ''
   // 键盘用例会临时补齐 jsdom 缺失的全屏 API，避免污染后续用例。
@@ -1127,6 +1132,24 @@ describe('ResponsiveLayout 键盘快捷键', () => {
       3,
     )
     expect(collapsedScale).toBeCloseTo(expectedScale, 5)
+
+    app.unmount()
+  })
+
+  it('预览控制坞支持循环切换明亮与暗色外壳主题', async () => {
+    const { host, app } = await mountLayout()
+
+    const themeButton = host.querySelector<HTMLButtonElement>('[data-testid="shell-theme-toggle"]')
+    expect(themeButton).not.toBeNull()
+    expect(document.documentElement.dataset.shellThemePreference).toBe('system')
+
+    themeButton?.click()
+    await nextTick()
+    expect(document.documentElement.dataset.shellTheme).toBe('light')
+
+    themeButton?.click()
+    await nextTick()
+    expect(document.documentElement.dataset.shellTheme).toBe('dark')
 
     app.unmount()
   })

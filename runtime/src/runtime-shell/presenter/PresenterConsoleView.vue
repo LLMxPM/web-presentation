@@ -42,6 +42,20 @@
           <span>观众窗口</span>
         </button>
 
+        <button
+          type="button"
+          class="presenter-console__button"
+          data-testid="presenter-theme-toggle"
+          :title="shellThemeTitle"
+          :aria-label="shellThemeLabel"
+          @click="cycleShellTheme"
+        >
+          <Sun v-if="preference === 'light'" class="h-3.5 w-3.5" />
+          <Moon v-else-if="preference === 'dark'" class="h-3.5 w-3.5" />
+          <SunMoon v-else class="h-3.5 w-3.5" />
+          <span>{{ preference === 'light' ? '明亮' : preference === 'dark' ? '暗色' : '跟随系统' }}</span>
+        </button>
+
         <div v-if="viewMode === 'grid'" class="presenter-console__slider-box">
           <span class="text-xs text-[var(--shell-text-muted)]">页面大小</span>
           <input
@@ -181,7 +195,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { executionAttributes, provideRuntimeExecutionScope } from '@/core/execution/execution-scope'
 import { switchRuntimeMode } from '@/core/router/runtime-session'
 import { readRuntimePreference, writeRuntimePreference } from '@/core/utils/runtime-preferences'
-import { LogOut, Monitor } from '@lucide/vue'
+import { useShellTheme } from '@/core/composables/useShellTheme'
+import { LogOut, Monitor, Moon, Sun, SunMoon } from '@lucide/vue'
 import ViewPreview from '@/runtime-shell/preview/ViewPreview.vue'
 import PresenterPageGrid from '@/runtime-shell/presenter/PresenterPageGrid.vue'
 import PresenterPlaybackPanel from '@/runtime-shell/presenter/PresenterPlaybackPanel.vue'
@@ -198,6 +213,7 @@ const NOTES_FONT_STEP = 2
 
 const route = useRoute()
 const router = useRouter()
+const { preference, shellThemeLabel, shellThemeTitle, cycleShellTheme } = useShellTheme()
 // 控制台不是主放映画布；其中的当前/下一页小窗由 ViewPreview 进一步收紧为 thumbnail。
 // 演讲者控制台只展示静态预览；唯一媒体 owner 是 audience Display 窗口。
 const execution = provideRuntimeExecutionScope('interactive-preview')
@@ -546,7 +562,7 @@ onUnmounted(() => {
 
 .presenter-console__badge {
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--shell-control-bg, rgba(255, 255, 255, 0.08));
   padding: 0.125rem 0.5rem;
   font-size: 0.6875rem;
   font-weight: 600;
@@ -601,7 +617,7 @@ onUnmounted(() => {
   padding-right: 0.25rem;
   overflow: auto;
   white-space: pre-wrap;
-  color: #e2e8f0;
+  color: var(--shell-notes-text, #e2e8f0);
   line-height: 1.65;
 }
 
@@ -734,8 +750,8 @@ onUnmounted(() => {
 }
 
 .presenter-console__button--danger:hover {
-  background: rgba(239, 68, 68, 0.24);
-  color: #fecaca;
+  background: var(--shell-danger-hover, rgba(239, 68, 68, 0.24));
+  color: var(--shell-danger-hover-text, #fecaca);
 }
 
 .presenter-console__warning {

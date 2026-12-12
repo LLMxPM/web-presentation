@@ -193,7 +193,7 @@ function handleNavigate(path: string): void {
   height: 1.25rem;
   padding: 0 0.375rem;
   border-radius: 0.375rem;
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--shell-control-bg, rgba(255, 255, 255, 0.08));
   color: var(--shell-text-muted, #94a3b8);
   font-size: 0.6875rem;
   font-weight: 700;

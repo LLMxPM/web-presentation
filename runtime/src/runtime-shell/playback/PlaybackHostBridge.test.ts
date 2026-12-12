@@ -7,6 +7,7 @@
 import { createApp, nextTick } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { resetShellThemeForTests } from '@/core/composables/useShellTheme'
 import PlaybackHostBridge from './PlaybackHostBridge.vue'
 import type { DeckSnapshot } from './deck-types'
 
@@ -69,6 +70,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.clearAllTimers()
   vi.useRealTimers()
+  resetShellThemeForTests()
+  localStorage.clear()
   document.documentElement.style.cursor = ''
   document.body.innerHTML = ''
 })
@@ -137,6 +140,27 @@ describe('PlaybackHostBridge', () => {
     await nextTick()
 
     expect(onShortcuts).toHaveBeenCalledTimes(1)
+    app.unmount()
+  })
+
+  it('全屏控制坞支持同步切换明亮与暗色外壳外观', async () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const app = createApp(PlaybackHostBridge)
+    app.mount(host)
+    await nextTick()
+
+    const themeBtn = host.querySelector<HTMLButtonElement>('[data-testid="playback-theme-toggle"]')
+    expect(themeBtn).not.toBeNull()
+
+    themeBtn?.click()
+    await nextTick()
+    expect(document.documentElement.dataset.shellTheme).toBe('light')
+
+    themeBtn?.click()
+    await nextTick()
+    expect(document.documentElement.dataset.shellTheme).toBe('dark')
+
     app.unmount()
   })
 })

@@ -493,7 +493,7 @@ function handleBeforeUnload(): void {
   padding: 0 10px;
   border: 1px solid transparent;
   border-radius: var(--shell-radius-pill, 9999px);
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--shell-control-bg, rgba(255, 255, 255, 0.08));
   color: var(--shell-text-primary, #f1f5f9);
   font-size: 12px;
   font-weight: 500;
@@ -502,7 +502,7 @@ function handleBeforeUnload(): void {
 }
 
 .presenter-display-screen__local-btn:hover {
-  background: rgba(255, 255, 255, 0.16);
+  background: var(--shell-control-bg-hover, rgba(255, 255, 255, 0.16));
 }
 
 .presenter-display-screen {

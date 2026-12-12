@@ -526,7 +526,7 @@ const isActiveRoute = (item: MenuItem): boolean => {
   padding: 4px 6px 6px;
   border-radius: var(--shell-radius-md, 10px);
   border: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--shell-surface-subtle, rgba(16, 20, 29, 0.6));
 }
 
 .bottom-strip__group--active {

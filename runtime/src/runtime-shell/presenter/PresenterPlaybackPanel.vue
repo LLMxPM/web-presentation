@@ -177,7 +177,7 @@ const stateLabel = computed(() => {
 }
 
 .presenter-playback-panel__button--danger:hover:not(:disabled) {
-  background: rgba(239, 68, 68, 0.24);
-  color: #fecaca;
+  background: var(--shell-danger-hover, rgba(239, 68, 68, 0.24));
+  color: var(--shell-danger-hover-text, #fecaca);
 }
 </style>

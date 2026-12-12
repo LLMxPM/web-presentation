@@ -78,10 +78,18 @@
   --shell-bg-console: #0d1017;
   --shell-surface: #161b26;
   --shell-surface-elevated: #1c2333;
+  --shell-surface-subtle: rgba(16, 20, 29, 0.6);
   --shell-surface-glass: rgba(16, 20, 29, 0.82);
   --shell-surface-glass-strong: rgba(16, 20, 29, 0.92);
   --shell-surface-hover: rgba(255, 255, 255, 0.08);
   --shell-surface-active: rgba(255, 255, 255, 0.14);
+  --shell-control-bg: rgba(255, 255, 255, 0.08);
+  --shell-control-bg-hover: rgba(255, 255, 255, 0.16);
+  --shell-backdrop: rgba(5, 7, 9, 0.68);
+  --shell-code-bg: rgba(9, 11, 16, 0.72);
+  --shell-scrollbar: rgba(255, 255, 255, 0.14);
+  --shell-scrollbar-hover: rgba(255, 255, 255, 0.24);
+  --shell-stage-glow: rgba(99, 102, 241, 0.06);
 
   /* 边框与景深阴影 */
   --shell-border: rgba(255, 255, 255, 0.09);
@@ -96,6 +104,7 @@
   --shell-text-secondary: #cbd5e1;
   --shell-text-muted: #94a3b8;
   --shell-text-subtle: #64748b;
+  --shell-notes-text: #e2e8f0;
 
   /* 品牌强调与状态色 */
   --shell-accent: #6366f1;
@@ -112,6 +121,8 @@
   --shell-danger: #f87171;
   --shell-danger-soft: rgba(239, 68, 68, 0.16);
   --shell-danger-border: rgba(248, 113, 113, 0.42);
+  --shell-danger-hover: rgba(239, 68, 68, 0.24);
+  --shell-danger-hover-text: #fecaca;
   --shell-info-soft: rgba(99, 102, 241, 0.16);
   --shell-info-border: rgba(129, 140, 248, 0.38);
 
@@ -131,6 +142,59 @@
   --shell-z-overlay: 300;
   --shell-z-dialog: 400;
   --shell-z-toast: 500;
+}
+
+/* Runtime Shell 明亮模式覆写（全屏画布底色保持影院深黑避免非 16:9 留白边） */
+:root[data-shell-theme="light"] {
+  --shell-bg-fullscreen: #050709;
+  --shell-bg-stage: #f1f5f9;
+  --shell-bg-console: #f1f5f9;
+  --shell-surface: #ffffff;
+  --shell-surface-elevated: #f8fafc;
+  --shell-surface-subtle: rgba(248, 250, 252, 0.9);
+  --shell-surface-glass: rgba(255, 255, 255, 0.86);
+  --shell-surface-glass-strong: rgba(255, 255, 255, 0.95);
+  --shell-surface-hover: rgba(15, 23, 42, 0.06);
+  --shell-surface-active: rgba(15, 23, 42, 0.1);
+  --shell-control-bg: rgba(15, 23, 42, 0.06);
+  --shell-control-bg-hover: rgba(15, 23, 42, 0.12);
+  --shell-backdrop: rgba(15, 23, 42, 0.42);
+  --shell-code-bg: #f1f5f9;
+  --shell-scrollbar: rgba(15, 23, 42, 0.16);
+  --shell-scrollbar-hover: rgba(15, 23, 42, 0.3);
+  --shell-stage-glow: rgba(79, 70, 229, 0.05);
+
+  --shell-border: rgba(15, 23, 42, 0.1);
+  --shell-border-strong: rgba(15, 23, 42, 0.18);
+  --shell-canvas-border: rgba(15, 23, 42, 0.1);
+  --shell-shadow-canvas: 0 20px 50px rgba(15, 23, 42, 0.14), 0 4px 12px rgba(15, 23, 42, 0.08);
+  --shell-shadow-float: 0 12px 32px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
+  --shell-shadow-dialog: 0 24px 60px rgba(15, 23, 42, 0.2);
+
+  --shell-text-primary: #0f172a;
+  --shell-text-secondary: #334155;
+  --shell-text-muted: #64748b;
+  --shell-text-subtle: #94a3b8;
+  --shell-notes-text: #1e293b;
+
+  --shell-accent: #4f46e5;
+  --shell-accent-hover: #4338ca;
+  --shell-accent-soft: rgba(79, 70, 229, 0.12);
+  --shell-accent-border: rgba(79, 70, 229, 0.38);
+  --shell-accent-text: #4338ca;
+  --shell-success: #047857;
+  --shell-success-soft: rgba(5, 150, 105, 0.12);
+  --shell-success-border: rgba(5, 150, 105, 0.3);
+  --shell-warning: #b45309;
+  --shell-warning-soft: rgba(217, 119, 6, 0.12);
+  --shell-warning-border: rgba(217, 119, 6, 0.3);
+  --shell-danger: #dc2626;
+  --shell-danger-soft: rgba(220, 38, 38, 0.1);
+  --shell-danger-border: rgba(220, 38, 38, 0.3);
+  --shell-danger-hover: rgba(220, 38, 38, 0.16);
+  --shell-danger-hover-text: #991b1b;
+  --shell-info-soft: rgba(79, 70, 229, 0.1);
+  --shell-info-border: rgba(79, 70, 229, 0.3);
 }
 
 /* 基础样式重置 */
