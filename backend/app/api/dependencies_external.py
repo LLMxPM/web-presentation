@@ -14,9 +14,8 @@ from app.core.external_operations import get_operation_spec
 from app.db.session import get_db_session
 from app.models.api_access_token import ApiAccessToken
 from app.models.api_mutation_job import ApiMutationJob
-from app.models.enums import RecordStatus
 from app.models.user import User
-from app.models.workspace import WorkspaceMember
+from app.services.workspace_access import require_access
 from app.services.api_access_token_service import ApiAccessTokenService
 
 
@@ -49,7 +48,7 @@ class ExternalAuthContext:
         """判断令牌授权范围是否覆盖目标工作空间。"""
         return self.all_workspaces or workspace_id in self.workspace_ids
 
-    async def ensure_workspace_access(self, workspace_id: int, session: AsyncSession) -> None:
+    async def ensure_workspace_access(self, workspace_id: int, session: AsyncSession) -> str:
         """强制校验当前 PAT 授权空间归属与用户的活跃成员资格。"""
         if not self.can_access_workspace(workspace_id):
             raise AppException(
@@ -57,18 +56,16 @@ class ExternalAuthContext:
                 code="WORKSPACE_NOT_AUTHORIZED",
                 detail=f"当前令牌未被授权访问工作空间 ID {workspace_id}。",
             )
-        member = await session.scalar(
-            select(WorkspaceMember)
-            .where(WorkspaceMember.workspace_id == workspace_id)
-            .where(WorkspaceMember.user_id == self.user.id)
-            .where(WorkspaceMember.status == RecordStatus.ACTIVE.value)
-        )
-        if member is None:
-            raise AppException(
-                status_code=403,
-                code="PERMISSION_DENIED",
-                detail=f"用户已不再是工作空间 ID {workspace_id} 的活跃成员。",
-            )
+        if session.info.get("external_workspace", workspace_id) != workspace_id:
+            raise AppException(403, "WORKSPACE_ACCESS_DENIED", "请求对象与空间上下文不一致。")
+        try:
+            _, member, _ = await require_access(session, workspace_id, self.user.id,
+                                                session.info.get("workspace_action", "read"))
+        except AppException as exc:
+            if exc.code in {"WORKSPACE_ACCESS_DENIED", "WORKSPACE_ACTION_DENIED", "WORKSPACE_ARCHIVED"}:
+                raise AppException(403, "PERMISSION_DENIED", "当前空间权限不足。") from exc
+            raise
+        return member.role
 
 
 async def get_external_auth_context(
@@ -150,8 +147,10 @@ def require_external_operation(operation_key: str):
                     detail="Idempotency-Key 格式无效，必须为不超过 128 字符的 ASCII 字符串。",
                 )
 
+        session.info["workspace_action"] = spec.workspace_action
         # 3. 若要求工作空间，校验 X-Workspace-ID 归属与数据库实时成员状态
         if not spec.is_public and not spec.exempt_workspace_header and x_workspace_id is not None:
+            session.info["external_workspace"] = x_workspace_id
             await auth.ensure_workspace_access(x_workspace_id, session)
 
         return auth
@@ -175,6 +174,9 @@ def require_dynamic_mutation_operation(action: Literal["status", "cancel", "retr
         if job is None:
             raise AppException(status_code=404, code="MUTATION_JOB_NOT_FOUND", detail="未找到指定的变更任务。")
 
+        if job.created_by != auth.user.id:
+            raise AppException(404, "MUTATION_JOB_NOT_FOUND", "未找到指定的变更任务。")
+        session.info["workspace_action"] = "edit"
         # 校验工作空间权限与成员活跃状态
         await auth.ensure_workspace_access(job.workspace_id, session)
 

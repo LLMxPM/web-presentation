@@ -53,7 +53,7 @@ from app.services.auth_service import AuthContext
 from app.services.page_service import PageService
 from app.services.project_service import ProjectService
 from app.services.workspace_component_service import WorkspaceComponentService
-from app.repositories.workspace_repository import WorkspaceRepository
+from app.services.workspace_access import require_access
 from app.ai.agent import AGENT_COORDINATOR_AGENT_ID, AgentRuntimeContext
 from app.ai.registry import RegisteredAgentDescriptor
 from app.core.config import get_settings
@@ -1064,11 +1064,7 @@ async def _resolve_scope_context(
 ) -> AgentScopeContext:
     """校验泛化业务范围归属，并返回标准化 scope。"""
 
-    workspace = await WorkspaceRepository(session).get_by_id(workspace_id)
-    if workspace is None:
-        raise AppException(status_code=404, code="WORKSPACE_NOT_FOUND", detail="工作空间不存在。")
-    if not await WorkspaceRepository(session).has_active_member(workspace_id=workspace_id, user_id=user_id):
-        raise AppException(status_code=403, code="WORKSPACE_ACCESS_DENIED", detail="无权访问该工作空间。")
+    workspace, _, _ = await require_access(session, workspace_id, user_id, "agent")
 
     resolved_scope_type = scope_type or _infer_scope_type(project_id=project_id, page_id=page_id, component_id=component_id)
     resolved_project_id = project_id

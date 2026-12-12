@@ -161,6 +161,7 @@ class WorkspaceComponentService:
             status=next_status,
             exclude_component_id=component.id,
         )
+        await self.workspace_service.ensure_move(component.workspace_id, next_workspace_id, operator_id)
         component.workspace_id = next_workspace_id
 
         next_content = normalize_text_to_lf(payload.content) if payload.content is not None else component.content

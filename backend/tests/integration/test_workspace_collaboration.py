@@ -83,3 +83,38 @@ async def test_disabled_owner_recovery(team, monkeypatch):
     assert (await team.admin.post(url, json=payload)).status_code == 204
     assert (await team.admin.get(team.url)).status_code == 403
     assert (await team.editor.get(team.url)).json()["my_role"] == "owner"
+
+async def test_content_role_and_token_intersection(team):
+    """只读成员即使持有全空间可写 PAT，依然不能修改内容、触发构建或重新生成截图。"""
+    from app.db.session import get_session_factory
+    from app.schemas.api_access_token import ApiAccessTokenCreateRequest
+    from app.services.api_access_token_service import ApiAccessTokenService
+
+    payload = {"name": "协作项目", "workspace_id": team.a}
+    project = (await team.editor.post("/api/projects", json=payload)).json()
+    path = f"/api/projects/{project['id']}"
+    assert (await team.viewer.get(path)).status_code == 200
+    assert (await team.viewer.post("/api/projects", json=payload)).status_code == 403
+    assert (await team.viewer.patch(path, json={"name": "不可写"})).status_code == 403
+    assert (await team.viewer.post(path + "/build-jobs", json={"base_url": "./"})).status_code == 403
+    assert (await team.editor.delete(path)).status_code == 403
+    assert (await team.editor.patch(path, json={"workspace_id": team.b})).status_code == 409
+    async with get_session_factory()() as session:
+        token = await ApiAccessTokenService(session).create_token(
+            user_id=team.ids["viewer"], payload=ApiAccessTokenCreateRequest(
+                name="只读", all_workspaces=True, workspace_ids=[], expires_in_days=7,
+                scopes=["workspace:read", "project:read", "project:write", "page:read", "preview:run"]))
+        await session.commit()
+    headers = {"Authorization": f"Bearer {token.token}", "X-Workspace-ID": str(team.a)}
+    caps = await team.viewer.get(f"/api/v1/workspaces/{team.a}/capabilities", headers=headers)
+    operations = caps.json()["operations"]
+    assert "project.preview" in operations
+    assert not {"project.update", "page.screenshot.job.create", "page.screenshot.latest"}.intersection(operations)
+    denied = await team.viewer.patch(path.replace("/api/", "/api/v1/"), json={"name": "覆盖"},
+                                     headers={**headers, "Idempotency-Key": "blocked"})
+    assert denied.status_code == 403
+    assert (await team.owner.patch(team.url, json={"status": "archived"})).status_code == 200
+    assert (await team.editor.get("/api/projects")).json()["total"] == 0
+    assert (await team.viewer.get("/api/v1/workspaces", headers=headers)).json() == []
+    assert (await team.owner.patch(team.url, json={"status": "active"})).status_code == 200
+    assert (await team.viewer.get(path)).json()["name"] == "协作项目"

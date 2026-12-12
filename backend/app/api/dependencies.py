@@ -2,9 +2,10 @@
 
 from typing import Annotated
 
-from fastapi import Cookie, Depends, Query, Response
+from fastapi import Cookie, Depends, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.workspace_actions import request_action
 from app.api.auth_cookie import set_user_session_cookie
 from app.core.config import get_settings
 from app.db.session import get_db_session
@@ -18,6 +19,7 @@ from app.services.workspace_service import WorkspaceService
 
 
 async def get_current_user(
+    request: Request,
     response: Response,
     session: Annotated[AsyncSession, Depends(get_db_session)],
     session_token: Annotated[str | None, Cookie(alias=get_settings().session_cookie_name)] = None,
@@ -25,6 +27,7 @@ async def get_current_user(
     """从 HttpOnly Cookie 中恢复当前用户上下文。"""
 
     context = await AuthService(session).get_context_by_token(session_token)
+    session.info["workspace_action"] = request_action(request)
     set_user_session_cookie(response, context.session_token)
     return context
 

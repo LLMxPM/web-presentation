@@ -205,6 +205,10 @@ class WorkspaceThemeService:
 
         next_key = payload.key or theme.key
         if next_key != theme.key:
+            workspace = await self._get_workspace_or_raise(workspace_id)
+            if workspace.default_theme_key == theme.key:
+                from app.services.workspace_access import require_access
+                await require_access(self.session, workspace_id, operator_id, "manage")
             await self._ensure_theme_key_available(workspace_id, next_key, exclude_theme_id=theme.id)
 
         resolved_payload = await self._resolve_theme_payload(workspace_id, payload, current_theme=theme)

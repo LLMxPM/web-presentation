@@ -5,7 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.models.enums import RecordStatus
-from app.models.workspace import Workspace, WorkspaceMember
+from app.models.workspace import Workspace
+from app.services.workspace_access import visible_spaces
 from app.models.workspace_component import WorkspaceComponent
 from app.schemas.component import WorkspaceComponentListQuery
 
@@ -27,13 +28,7 @@ class WorkspaceComponentRepository:
         )
         count_statement = select(func.count(WorkspaceComponent.id)).where(WorkspaceComponent.deleted_at.is_(None))
         if user_id is not None:
-            access_condition = (
-                select(WorkspaceMember.id)
-                .where(WorkspaceMember.workspace_id == WorkspaceComponent.workspace_id)
-                .where(WorkspaceMember.user_id == user_id)
-                .where(WorkspaceMember.status == RecordStatus.ACTIVE.value)
-                .exists()
-            )
+            access_condition = WorkspaceComponent.workspace_id.in_(visible_spaces(user_id))
             statement = statement.where(access_condition)
             count_statement = count_statement.where(access_condition)
 

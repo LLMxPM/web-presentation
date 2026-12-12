@@ -24,11 +24,8 @@ class AgentWorkScopeService:
     async def require_workspace_access(self, workspace_id: int) -> None:
         """确认工作空间存在且当前用户仍是启用成员。"""
 
-        repository = WorkspaceRepository(self._session)
-        if await repository.get_by_id(workspace_id) is None:
-            raise AppException(status_code=404, code="WORKSPACE_NOT_FOUND", detail="工作空间不存在。")
-        if not await repository.has_active_member(workspace_id=workspace_id, user_id=self._user_id):
-            raise AppException(status_code=403, code="WORKSPACE_ACCESS_DENIED", detail="无权访问该工作空间。")
+        from app.services.workspace_access import require_access
+        await require_access(self._session, workspace_id, self._user_id, "agent")
 
     async def validate_preferences(
         self,

@@ -138,6 +138,15 @@ class WorkspaceService:
         workspace, _, _ = await require_access(self.session, workspace_id, user_id, self.session.info.get("workspace_action", "read"))
         return workspace
 
+    async def ensure_move(self, source: int, target: int, user_id: int) -> None:
+        """个人空间沿用既有移动语义，涉及协作的对象必须通过包导入重建。"""
+        if source == target:
+            return
+        for wid in sorted({source, target}):
+            space, member, _ = await require_access(self.session, wid, user_id, "edit")
+            if space.collaboration_started_at or member.role != "owner":
+                raise AppException(409, "WORKSPACE_MOVE_UNSUPPORTED", "协作空间暂不支持直接迁移，请使用导出和导入。")
+
     async def project_items(self, spaces: list[Workspace], user_id: int, *, external: bool = False) -> list[WorkspaceItem]:
         """一批加载个人关系、所有者与人数，禁止向外部令牌投影内部动作。"""
         if not spaces:

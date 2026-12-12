@@ -311,6 +311,7 @@ class PageService:
             page_model.status = payload.status.value
         if payload.workspace_id is not None:
             await self.workspace_service.ensure_access(payload.workspace_id, user_id=operator_id)
+            await self.workspace_service.ensure_move(page_model.workspace_id, payload.workspace_id, operator_id)
             page_model.workspace_id = payload.workspace_id
         if payload.project_id is not None:
             project = await self.project_service.get(payload.project_id, user_id=operator_id)

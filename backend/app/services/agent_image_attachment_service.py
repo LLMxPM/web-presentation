@@ -335,6 +335,8 @@ class AgentImageAttachmentService:
         attachment = await self.session.scalar(statement)
         if attachment is None:
             raise AppException(status_code=404, code="AI_IMAGE_ATTACHMENT_NOT_FOUND", detail="图片附件不存在。")
+        from app.services.workspace_access import require_access
+        await require_access(self.session, attachment.workspace_id, self.user_id, "agent")
         return attachment, await self.object_storage_service.read_object(attachment.storage_key)
 
     async def archive_attachment(

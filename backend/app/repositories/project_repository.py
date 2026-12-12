@@ -12,7 +12,8 @@ from sqlalchemy.orm import selectinload
 from app.models.enums import ProjectRouteType, RecordStatus
 from app.models.page import Page
 from app.models.project_route import ProjectRoute
-from app.models.workspace import Project, Workspace, WorkspaceMember
+from app.models.workspace import Project, Workspace
+from app.services.workspace_access import visible_spaces
 from app.schemas.common import ListQuery
 
 
@@ -38,13 +39,7 @@ class ProjectRepository:
             statement = statement.where(Project.is_system_managed.is_(False))
             count_statement = count_statement.where(Project.is_system_managed.is_(False))
         if user_id is not None:
-            access_condition = (
-                select(WorkspaceMember.id)
-                .where(WorkspaceMember.workspace_id == Project.workspace_id)
-                .where(WorkspaceMember.user_id == user_id)
-                .where(WorkspaceMember.status == RecordStatus.ACTIVE.value)
-                .exists()
-            )
+            access_condition = Project.workspace_id.in_(visible_spaces(user_id))
             statement = statement.where(access_condition)
             count_statement = count_statement.where(access_condition)
 

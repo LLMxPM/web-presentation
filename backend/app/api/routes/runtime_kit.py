@@ -68,6 +68,9 @@ async def create_runtime_kit_component_preview_artifact(
 ) -> PreviewArtifactResponse:
     """为 Runtime Kit 可预览组件能力创建只读组件预览 artifact。"""
 
+    from app.services.workspace_service import WorkspaceService
+
+    await WorkspaceService(session).ensure_access(payload.workspace_id, user_id=current.user.id)
     tenant_id = f"tenant_{current.user.id}"
     return await RuntimeKitComponentCapabilityService(session).create_preview_artifact(
         name=name,

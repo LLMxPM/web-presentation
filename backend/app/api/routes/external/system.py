@@ -21,6 +21,7 @@ from app.schemas.external_api import (
     ExternalWhoAmIResponse,
 )
 from app.services.ai_agent_config_service import AiAgentConfigService
+from app.services.workspace_access import visible_spaces
 from app.services.redis_runtime_client import get_redis_runtime_client
 
 router = APIRouter()
@@ -123,6 +124,7 @@ async def get_auth_whoami(
         select(Workspace, WorkspaceMember.role)
         .join(WorkspaceMember, Workspace.id == WorkspaceMember.workspace_id)
         .where(
+            Workspace.id.in_(visible_spaces(auth.user.id)),
             WorkspaceMember.user_id == auth.user.id,
             WorkspaceMember.status == "active",
             Workspace.status == "active",

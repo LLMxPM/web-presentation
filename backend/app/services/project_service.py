@@ -278,6 +278,7 @@ class ProjectService:
             await SuggestedComponentService(self.session).clear_project_components(project_id, commit=False)
             # cue 绑定必须与项目同工作空间，迁移时先断开旧资源。
             await self.project_audio_service.replace_cues(project_id, [])
+            await self.workspace_service.ensure_move(project.workspace_id, payload.workspace_id, operator_id)
             project.workspace_id = payload.workspace_id
             if project.theme_key is not None:
                 project.theme_key = await self.workspace_theme_service.ensure_theme_key_exists(

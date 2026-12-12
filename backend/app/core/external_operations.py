@@ -20,6 +20,16 @@ class ExternalOperationSpec:
     scope_mode: Literal["all", "any"] = "all"
     http_method: str = "GET"
     path_template: str = ""
+    workspace_action: str = "edit"
+
+
+def _workspace_action(key: str, method: str) -> str:
+    """读取最新截图可能触发持久任务，个人 Mutation 也不向只读成员开放。"""
+    if key.startswith("jobs.mutation.") or key == "page.screenshot.latest":
+        return "edit"
+    if key in {"project.preview", "page.preview", "page.version.preview"}:
+        return "preview"
+    return "read" if method == "GET" else "edit"
 
 
 OPERATION_REGISTRY: dict[str, ExternalOperationSpec] = {
@@ -508,6 +518,7 @@ if set(_OPERATION_HTTP_CONTRACTS) != set(OPERATION_REGISTRY):
 for _operation_key, (_method, _path) in _OPERATION_HTTP_CONTRACTS.items():
     OPERATION_REGISTRY[_operation_key] = replace(
         OPERATION_REGISTRY[_operation_key],
+        workspace_action=_workspace_action(_operation_key, _method),
         http_method=_method,
         path_template=_path,
     )

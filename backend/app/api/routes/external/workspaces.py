@@ -22,6 +22,7 @@ from app.schemas.external_api import (
 )
 from app.schemas.scene import build_scene_capabilities
 from app.schemas.workspace import WorkspaceItem
+from app.services.workspace_access import permissions, visible_spaces
 from app.services.workspace_service import WorkspaceService
 
 router = APIRouter()
@@ -37,6 +38,7 @@ async def list_authorized_workspaces(
     stmt = (
         select(Workspace)
         .join(WorkspaceMember, WorkspaceMember.workspace_id == Workspace.id)
+        .where(Workspace.id.in_(visible_spaces(auth.user.id)))
         .where(WorkspaceMember.user_id == auth.user.id)
         .where(WorkspaceMember.status == RecordStatus.ACTIVE.value)
         .where(Workspace.status == RecordStatus.ACTIVE.value)
@@ -71,13 +73,14 @@ async def get_workspace_capabilities(
 ) -> ExternalCapabilitiesResponse:
     """获取当前令牌在目标工作空间中允许执行的操作清单。"""
 
-    await auth.ensure_workspace_access(workspace_id, session)
+    role = await auth.ensure_workspace_access(workspace_id, session)
+    allowed = permissions(role, "active")
 
     # 过滤当前 Token 具备全部 Scope 且在当前空间可执行的操作
     available_ops = [
         op_key
         for op_key, spec in OPERATION_REGISTRY.items()
-        if auth.has_required_scopes(spec.scopes, mode=spec.scope_mode)
+        if spec.workspace_action in allowed and auth.has_required_scopes(spec.scopes, mode=spec.scope_mode)
     ]
 
     return ExternalCapabilitiesResponse(

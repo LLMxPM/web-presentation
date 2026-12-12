@@ -24,6 +24,7 @@ from app.models.api_access_token import (
 )
 from app.models.enums import RecordStatus
 from app.models.workspace import WorkspaceMember
+from app.services.workspace_access import visible_spaces
 from app.schemas.api_access_token import (
     ApiAccessTokenCreateRequest,
     ApiAccessTokenCreateResponse,
@@ -52,12 +53,9 @@ class ApiAccessTokenService:
         """校验用户是所有目标工作空间的有效成员，防止 PAT 越权授权。"""
 
         for ws_id in workspace_ids:
-            member = await self.session.scalar(
-                select(WorkspaceMember)
-                .where(WorkspaceMember.workspace_id == ws_id)
-                .where(WorkspaceMember.user_id == user_id)
-                .where(WorkspaceMember.status == RecordStatus.ACTIVE.value)
-            )
+            member = await self.session.scalar(visible_spaces(user_id).where(
+                WorkspaceMember.workspace_id == ws_id
+            ))
             if member is None:
                 raise AppException(
                     status_code=403,
