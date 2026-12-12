@@ -71,6 +71,12 @@ describe('keyboard-map', () => {
     expect(resolveKeyboardCommand(keydown('p'), 'preview')).toBeNull()
   })
 
+  it('问号键在预览和放映态切换快捷键速查，卡片态不触发', () => {
+    expectAction('?', 'preview', 'toggle-shortcuts', { shiftKey: true })
+    expectAction('?', 'slideshow', 'toggle-shortcuts')
+    expect(resolveKeyboardCommand(keydown('?'), 'cards')).toBeNull()
+  })
+
   it('带 Ctrl/Meta/Alt 的组合一律不参与映射', () => {
     expect(resolveKeyboardCommand(keydown('ArrowRight', { ctrlKey: true }), 'preview')).toBeNull()
     expect(resolveKeyboardCommand(keydown('f', { metaKey: true }), 'preview')).toBeNull()

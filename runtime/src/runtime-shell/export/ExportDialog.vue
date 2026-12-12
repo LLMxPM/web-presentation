@@ -5,51 +5,51 @@
 <template>
   <div
     v-if="isVisible"
-    class="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/55 px-4 py-6 backdrop-blur-sm"
+    class="export-dialog-backdrop fixed inset-0 flex items-center justify-center px-4 py-6"
     role="dialog" aria-modal="true" aria-labelledby="export-dialog-title" @click.self="closeDialog">
     <div
-      class="flex max-h-[min(760px,calc(100vh-48px))] w-full max-w-[700px] flex-col overflow-hidden rounded-[10px] bg-white shadow-2xl ring-1 ring-slate-900/10">
-      <header class="flex items-center justify-between border-b border-slate-200 px-7 py-5">
+      class="export-dialog-card flex max-h-[min(760px,calc(100vh-48px))] w-full max-w-[700px] flex-col overflow-hidden">
+      <header class="export-dialog-header flex items-center justify-between px-6 py-4">
         <div class="min-w-0">
-          <h3 id="export-dialog-title" class="text-xl font-semibold tracking-tight text-slate-950">
+          <h3 id="export-dialog-title" class="text-lg font-semibold tracking-tight text-[var(--shell-text-primary)]">
             导出
           </h3>
-          <p class="mt-1 text-sm text-slate-500">
+          <p class="mt-0.5 text-xs text-[var(--shell-text-muted)]">
             选择文件格式和页面范围
           </p>
         </div>
         <button
           type="button"
-          class="inline-flex h-9 w-9 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+          class="export-dialog-close inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-40"
           :disabled="isExporting" aria-label="关闭导出弹窗" @click="closeDialog">
-          <X :size="20" />
+          <X :size="18" />
         </button>
       </header>
 
-      <main class="flex-1 overflow-y-auto px-7 py-6">
-        <form v-if="!isExporting && !exportResult" class="space-y-6" @submit.prevent="startExport">
-          <section class="space-y-3">
+      <main class="flex-1 overflow-y-auto px-6 py-5">
+        <form v-if="!isExporting && !exportResult" class="space-y-5" @submit.prevent="startExport">
+          <section class="space-y-2.5">
             <div class="flex items-center justify-between gap-4">
-              <h4 class="text-sm font-semibold text-slate-800">
+              <h4 class="text-xs font-semibold uppercase tracking-wider text-[var(--shell-text-muted)]">
                 生成方式
               </h4>
-              <span class="text-xs text-slate-400">选择合适的导出格式</span>
+              <span class="text-xs text-[var(--shell-text-subtle)]">选择合适的导出格式</span>
             </div>
             <div class="grid gap-3 sm:grid-cols-3">
               <label
                 v-for="option in methodOptions" :key="option.value"
-                class="group cursor-pointer rounded-lg border p-4 transition-all hover:border-blue-300 hover:bg-blue-50/40"
-                :class="exportMethod === option.value ? 'border-blue-500 bg-blue-50 shadow-sm ring-1 ring-blue-500/20' : 'border-slate-200 bg-white'">
+                class="export-option-card group cursor-pointer p-3.5 transition-all"
+                :class="exportMethod === option.value ? 'export-option-card--active' : ''">
                 <input v-model="exportMethod" type="radio" :value="option.value" class="sr-only">
                 <span class="flex items-start gap-3">
                   <span
-                    class="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md"
-                    :class="exportMethod === option.value ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500 group-hover:bg-blue-100 group-hover:text-blue-700'">
-                    <component :is="option.icon" :size="18" />
+                    class="export-option-card__icon mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md"
+                    :class="exportMethod === option.value ? 'export-option-card__icon--active' : ''">
+                    <component :is="option.icon" :size="16" />
                   </span>
                   <span class="min-w-0">
-                    <span class="block text-sm font-semibold text-slate-900">{{ option.label }}</span>
-                    <span class="mt-1 block w-full truncate text-xs leading-5 text-slate-500" :title="option.description">
+                    <span class="block text-sm font-semibold text-[var(--shell-text-primary)]">{{ option.label }}</span>
+                    <span class="mt-0.5 block w-full truncate text-xs leading-5 text-[var(--shell-text-muted)]" :title="option.description">
                       {{ option.description }}
                     </span>
                   </span>
@@ -58,20 +58,20 @@
             </div>
           </section>
 
-          <section class="space-y-3">
-            <h4 class="text-sm font-semibold text-slate-800">
+          <section class="space-y-2.5">
+            <h4 class="text-xs font-semibold uppercase tracking-wider text-[var(--shell-text-muted)]">
               导出范围
             </h4>
             <div class="grid grid-cols-2 gap-3">
               <label
                 v-for="option in rangeOptions" :key="option.value"
-                class="cursor-pointer rounded-lg border px-4 py-3 transition-all hover:border-blue-300 hover:bg-blue-50/40"
-                :class="exportMode === option.value ? 'border-blue-500 bg-blue-50 ring-1 ring-blue-500/20' : 'border-slate-200 bg-white'">
+                class="export-option-card cursor-pointer px-4 py-2.5 transition-all"
+                :class="exportMode === option.value ? 'export-option-card--active' : ''">
                 <input v-model="exportMode" type="radio" :value="option.value" class="sr-only">
                 <span
                   class="flex items-center gap-2 text-sm font-medium"
-                  :class="exportMode === option.value ? 'text-blue-700' : 'text-slate-700'">
-                  <component :is="option.icon" :size="17" />
+                  :class="exportMode === option.value ? 'text-[var(--shell-accent-text)]' : 'text-[var(--shell-text-secondary)]'">
+                  <component :is="option.icon" :size="16" />
                   {{ option.label }}
                 </span>
               </label>
@@ -79,15 +79,15 @@
           </section>
 
           <section class="space-y-2">
-            <label v-if="!isBrowserPrint" for="filename" class="block text-sm font-semibold text-slate-800">
+            <label v-if="!isBrowserPrint" for="filename" class="block text-xs font-semibold uppercase tracking-wider text-[var(--shell-text-muted)]">
               文件名（可选）
             </label>
             <input
               v-if="!isBrowserPrint" id="filename" v-model="filename" type="text" :placeholder="filenamePlaceholder"
-              class="h-11 w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100">
+              class="export-dialog-input h-10 w-full px-3 text-sm outline-none transition">
             <div
               v-else
-              class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-800">
+              class="export-dialog-notice px-4 py-3 text-xs leading-6">
               浏览器打印模式会打开系统打印对话框，文件名由打印对话框决定。
             </div>
           </section>
@@ -97,26 +97,26 @@
           v-else-if="isExporting"
           :method="exportMethod" :mode="exportMode" :progress="progress" @cancel="cancelExport" />
 
-        <div v-else-if="exportResult" class="py-4 text-center">
+        <div v-else-if="exportResult" class="py-3 text-center">
           <div
-            class="mx-auto mb-4 inline-flex h-14 w-14 items-center justify-center rounded-full"
-            :class="exportResult.success ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600'">
-            <CheckCircle2 v-if="exportResult.success" :size="30" />
-            <AlertCircle v-else :size="30" />
+            class="mx-auto mb-3 inline-flex h-12 w-12 items-center justify-center rounded-full"
+            :class="exportResult.success ? 'export-result-badge--success' : 'export-result-badge--error'">
+            <CheckCircle2 v-if="exportResult.success" :size="26" />
+            <AlertCircle v-else :size="26" />
           </div>
 
-          <h4 class="text-lg font-semibold text-slate-950">
+          <h4 class="text-base font-semibold text-[var(--shell-text-primary)]">
             {{ exportResult.success ? successTitle : '导出失败' }}
           </h4>
           <p
-            class="mx-auto mt-2 max-w-sm text-sm leading-6"
-            :class="exportResult.success ? 'text-slate-500' : 'text-red-600'">
+            class="mx-auto mt-1.5 max-w-sm text-sm leading-6"
+            :class="exportResult.success ? 'text-[var(--shell-text-muted)]' : 'text-[var(--shell-danger)]'">
             {{ exportResult.success ? successMessage : (exportResult.error || '未知错误') }}
           </p>
 
           <div
             v-if="exportResult.success"
-            class="mt-4 rounded-lg bg-slate-50 px-4 py-3 text-left text-xs leading-6 text-slate-500">
+            class="export-result-meta mt-4 px-4 py-3 text-left text-xs leading-6">
             <p v-if="exportResult.filename">
               文件名：{{ exportResult.filename }}
             </p>
@@ -128,31 +128,31 @@
         </div>
       </main>
 
-      <footer class="flex items-center justify-end gap-3 border-t border-slate-200 bg-slate-50 px-7 py-5">
+      <footer class="export-dialog-footer flex items-center justify-end gap-2.5 px-6 py-4">
         <button
           v-if="!isExporting && !exportResult" type="button"
-          class="h-11 rounded-lg bg-white px-5 text-sm font-semibold text-slate-700 ring-1 ring-slate-200 transition hover:bg-slate-100"
+          class="export-dialog-btn-secondary h-9 px-4 text-sm font-semibold transition"
           @click="closeDialog">
           取消
         </button>
         <button
           v-if="!isExporting && !exportResult" type="button"
-          class="inline-flex h-11 items-center gap-2 rounded-lg bg-blue-600 px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
+          class="export-dialog-btn-primary inline-flex h-9 items-center gap-2 px-4 text-sm font-semibold transition"
           @click="startExport">
-          <Printer v-if="isBrowserPrint" :size="17" />
-          <FileDown v-else :size="17" />
+          <Printer v-if="isBrowserPrint" :size="16" />
+          <FileDown v-else :size="16" />
           {{ primaryActionLabel }}
         </button>
         <button
           v-if="exportResult" type="button"
-          class="inline-flex h-11 items-center gap-2 rounded-lg bg-blue-600 px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
+          class="export-dialog-btn-primary inline-flex h-9 items-center gap-2 px-4 text-sm font-semibold transition"
           @click="resetDialog">
-          <RotateCcw :size="17" />
+          <RotateCcw :size="16" />
           重新导出
         </button>
         <button
           v-if="exportResult" type="button"
-          class="h-11 rounded-lg bg-white px-5 text-sm font-semibold text-slate-700 ring-1 ring-slate-200 transition hover:bg-slate-100"
+          class="export-dialog-btn-secondary h-9 px-4 text-sm font-semibold transition"
           @click="closeDialog">
           关闭
         </button>
@@ -366,3 +366,127 @@ defineExpose({
   }
 })
 </script>
+
+<style scoped>
+.export-dialog-backdrop {
+  z-index: var(--shell-z-dialog, 400);
+  background: rgba(5, 7, 9, 0.68);
+  backdrop-filter: blur(8px);
+}
+
+.export-dialog-card {
+  border-radius: var(--shell-radius-lg, 14px);
+  border: 1px solid var(--shell-border-strong, rgba(255, 255, 255, 0.16));
+  background: var(--shell-surface, #161b26);
+  color: var(--shell-text-primary, #f1f5f9);
+  box-shadow: var(--shell-shadow-dialog, 0 28px 64px rgba(0, 0, 0, 0.65));
+}
+
+.export-dialog-header {
+  border-bottom: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
+}
+
+.export-dialog-close {
+  color: var(--shell-text-muted, #94a3b8);
+}
+
+.export-dialog-close:hover:not(:disabled) {
+  background: var(--shell-surface-hover, rgba(255, 255, 255, 0.08));
+  color: var(--shell-text-primary, #f1f5f9);
+}
+
+.export-option-card {
+  border-radius: var(--shell-radius-md, 10px);
+  border: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
+  background: var(--shell-surface-elevated, #1c2333);
+}
+
+.export-option-card:hover {
+  border-color: var(--shell-border-strong, rgba(255, 255, 255, 0.16));
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.export-option-card--active {
+  border-color: var(--shell-accent, #6366f1);
+  background: var(--shell-accent-soft, rgba(99, 102, 241, 0.18));
+  box-shadow: 0 0 0 1px var(--shell-accent, #6366f1);
+}
+
+.export-option-card__icon {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--shell-text-muted, #94a3b8);
+}
+
+.export-option-card__icon--active {
+  background: var(--shell-accent, #6366f1);
+  color: #ffffff;
+}
+
+.export-dialog-input {
+  border-radius: var(--shell-radius-md, 10px);
+  border: 1px solid var(--shell-border-strong, rgba(255, 255, 255, 0.16));
+  background: var(--shell-bg-console, #0d1017);
+  color: var(--shell-text-primary, #f1f5f9);
+}
+
+.export-dialog-input::placeholder {
+  color: var(--shell-text-subtle, #64748b);
+}
+
+.export-dialog-input:focus {
+  border-color: var(--shell-accent, #6366f1);
+  box-shadow: 0 0 0 3px var(--shell-accent-soft, rgba(99, 102, 241, 0.18));
+}
+
+.export-dialog-notice {
+  border-radius: var(--shell-radius-md, 10px);
+  border: 1px solid var(--shell-warning-border, rgba(251, 191, 36, 0.38));
+  background: var(--shell-warning-soft, rgba(245, 158, 11, 0.16));
+  color: var(--shell-warning, #fbbf24);
+}
+
+.export-result-badge--success {
+  background: var(--shell-success-soft, rgba(16, 185, 129, 0.16));
+  color: var(--shell-success, #34d399);
+}
+
+.export-result-badge--error {
+  background: var(--shell-danger-soft, rgba(239, 68, 68, 0.16));
+  color: var(--shell-danger, #f87171);
+}
+
+.export-result-meta {
+  border-radius: var(--shell-radius-md, 10px);
+  border: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
+  background: var(--shell-surface-elevated, #1c2333);
+  color: var(--shell-text-secondary, #cbd5e1);
+}
+
+.export-dialog-footer {
+  border-top: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
+  background: rgba(13, 16, 23, 0.72);
+}
+
+.export-dialog-btn-secondary {
+  border-radius: var(--shell-radius-md, 10px);
+  border: 1px solid var(--shell-border-strong, rgba(255, 255, 255, 0.16));
+  background: var(--shell-surface-elevated, #1c2333);
+  color: var(--shell-text-secondary, #cbd5e1);
+}
+
+.export-dialog-btn-secondary:hover {
+  background: var(--shell-surface-hover, rgba(255, 255, 255, 0.08));
+  color: var(--shell-text-primary, #f1f5f9);
+}
+
+.export-dialog-btn-primary {
+  border-radius: var(--shell-radius-md, 10px);
+  border: 1px solid transparent;
+  background: var(--shell-accent, #6366f1);
+  color: #ffffff;
+}
+
+.export-dialog-btn-primary:hover {
+  background: var(--shell-accent-hover, #4f46e5);
+}
+</style>

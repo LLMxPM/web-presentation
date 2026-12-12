@@ -212,14 +212,25 @@ vi.mock('@/runtime-shell/layouts/ResponsiveSidebar.vue', async () => {
           type: Object,
           required: true,
         },
+        cardModeAvailable: {
+          type: Boolean,
+          default: false,
+        },
       },
-      setup(props) {
+      emits: ['collapse-change', 'open-card-mode'],
+      setup(props, { emit }) {
         sidebarPropSpy(props.appConfig)
 
         return () => h(
           'div',
           { 'data-testid': 'responsive-sidebar-stub' },
-          formatMockAppConfig(props.appConfig),
+          [
+            formatMockAppConfig(props.appConfig),
+            h('button', {
+              'data-testid': 'sidebar-stub-collapse',
+              onClick: () => emit('collapse-change', true),
+            }),
+          ],
         )
       },
     }),
@@ -412,10 +423,14 @@ vi.mock('@lucide/vue', async () => {
     PanelLeft: createIconStub('PanelLeftStub'),
     PanelBottom: createIconStub('PanelBottomStub'),
     LayoutGrid: createIconStub('LayoutGridStub'),
+    Keyboard: createIconStub('KeyboardStub'),
     Timer: createIconStub('TimerStub'),
     Hand: createIconStub('HandStub'),
     Play: createIconStub('PlayStub'),
     RotateCcw: createIconStub('RotateCcwStub'),
+    Volume2: createIconStub('Volume2Stub'),
+    VolumeX: createIconStub('VolumeXStub'),
+    X: createIconStub('XStub'),
   }
 })
 
@@ -530,8 +545,7 @@ describe('ResponsiveLayout', () => {
       width: 1920,
       height: 1080,
     }))
-    expect(host.querySelector('.page-navigation-buttons .nav-button--mode')).toBeNull()
-    expect(host.querySelector('.page-navigation-buttons .nav-button--cards')).toBeNull()
+    expect(host.querySelector('[data-testid="floating-preview-controls"] .nav-button--mode')).toBeNull()
 
     const toggleButton = host.querySelector('[data-testid="bottom-stub-toggle-menu-mode"]') as HTMLButtonElement | null
     expect(toggleButton).not.toBeNull()
@@ -591,7 +605,7 @@ describe('ResponsiveLayout', () => {
     await nextTick()
 
     expect(host.querySelector('[data-testid="bottom-preview-strip-stub"]')).not.toBeNull()
-    expect(host.querySelector('.canvas-navigation-buttons')).not.toBeNull()
+    expect(host.querySelector('[data-testid="floating-preview-controls"]')).not.toBeNull()
     expect(host.querySelector('button[title="进入放映"]')).not.toBeNull()
     expect(host.querySelector('[aria-label="退出放映"]')).toBeNull()
 
@@ -618,9 +632,7 @@ describe('ResponsiveLayout', () => {
 
     expect(host.querySelector('[data-testid="bottom-preview-strip-stub"]')).toBeNull()
     expect(host.querySelector('[data-testid="responsive-sidebar-stub"]')).toBeNull()
-    expect(host.querySelector('.canvas-navigation-buttons')).toBeNull()
-    expect(host.querySelector('.page-navigation-buttons')).toBeNull()
-    expect(host.querySelector('.top-right-controls')).toBeNull()
+    expect(host.querySelector('[data-testid="floating-preview-controls"]')).toBeNull()
     expect(host.querySelector('.runtime-playback-controls')).not.toBeNull()
     expect(host.querySelector('[aria-label="退出放映"]')).not.toBeNull()
     expect(host.querySelector('.responsive-layout')?.getAttribute('data-runtime-execution')).toBe('presentation')
@@ -1066,6 +1078,55 @@ describe('ResponsiveLayout 键盘快捷键', () => {
 
     press('End')
     expect(lastPageSpy).toHaveBeenCalledTimes(1)
+
+    app.unmount()
+  })
+
+  it('轻浮动控制坞应展示页码并在纯文本模式下提供卡片与快捷键速查入口', async () => {
+    mockMenuMode.value = 'text'
+    mockNavigableRoutes.value = [
+      { path: '/', name: '首页', pageNumber: 1 },
+      { path: '/second', name: '第二页', pageNumber: 2 },
+    ]
+    mockRouteConfigs.value = [
+      { path: '/', title: '首页', pageNumber: 1, meta: {} },
+      { path: '/second', title: '第二页', pageNumber: 2, meta: {} },
+    ]
+
+    const { host, app } = await mountLayout()
+
+    const indicator = host.querySelector('[data-testid="preview-page-indicator"]')
+    expect(indicator?.textContent?.replace(/\s+/g, '')).toBe('1/2')
+    expect(host.querySelector('[data-testid="floating-preview-controls"] .nav-button--cards')).not.toBeNull()
+
+    press('?')
+    await nextTick()
+    expect(host.querySelector('[data-testid="keyboard-shortcuts-modal"]')).not.toBeNull()
+
+    press('Escape')
+    await nextTick()
+    expect(host.querySelector('[data-testid="keyboard-shortcuts-modal"]')).toBeNull()
+
+    app.unmount()
+  })
+
+  it('侧边栏收起后应按 64px 精确计算画布缩放比例', async () => {
+    mockMenuMode.value = 'text'
+    const { host, app } = await mountLayout()
+
+    const collapseButton = host.querySelector<HTMLButtonElement>('[data-testid="sidebar-stub-collapse"]')
+    expect(collapseButton).not.toBeNull()
+    collapseButton?.click()
+    await nextTick()
+
+    const canvas = host.querySelector('[data-testid="fixed-ratio-container-stub"]')
+    const collapsedScale = Number(canvas?.getAttribute('scale'))
+    const expectedScale = Math.min(
+      (window.innerWidth - 64 - 56) / 1920,
+      (window.innerHeight - 56 - 52) / 1080,
+      3,
+    )
+    expect(collapsedScale).toBeCloseTo(expectedScale, 5)
 
     app.unmount()
   })

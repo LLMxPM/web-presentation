@@ -1,59 +1,59 @@
-<!-- 文件用途：响应式侧边预览导航栏，负责应用标题与缩略图预览。 -->
+<!-- 文件用途：响应式暗色侧边预览导航栏，负责应用标题与带页码、标题的缩略图预览。 -->
 <template>
-  <div class="relative z-[100]">
+  <div class="side-strip-container">
     <aside
-      class="relative h-screen bg-white border-r border-gray-200 flex flex-col transition-all duration-300 ease-in-out z-[999] shadow-md"
-      :class="isCollapsed ? 'w-16' : 'w-[280px]'">
-      <div class="p-6 px-4 border-b border-gray-200 flex items-center justify-between h-[60px] bg-gray-50">
-        <div class="flex-1 min-w-0 flex items-center justify-center">
-          <transition name="logo-fade" mode="out-in">
-            <div v-if="!isCollapsed" key="title" class="flex min-w-0 max-w-full items-center justify-center gap-3">
-              <AppBrandIcon v-if="appConfig.icon" :name="appConfig.icon" :alt="appConfig.title" class="flex-shrink-0 transition-all duration-200" :size="24" />
-              <h1 class="min-w-0 max-w-full truncate text-[22px] font-bold leading-tight text-gray-900 m-0 text-center" :title="appConfig.title">{{ appConfig.title }}</h1>
-            </div>
-            <div
-v-else key="icon"
-              class="w-10 h-10 bg-slate-50 rounded-xl flex items-center justify-center font-bold text-[20px] cursor-pointer transition-all duration-200 shadow-sm border border-slate-200 hover:scale-105 hover:bg-slate-100 hover:shadow-md hover:border-slate-300"
-              :class="appConfig.icon ? '' : 'text-blue-500 hover:text-blue-600'" :title="appConfig.title">
-              <AppBrandIcon v-if="appConfig.icon" :name="appConfig.icon" :alt="appConfig.title" :size="20" />
-              <span v-else>{{ appConfig.title.charAt(0).toUpperCase() }}</span>
-            </div>
-          </transition>
-        </div>
-        <button
-          class="bg-transparent border-none cursor-pointer p-2 rounded-lg text-gray-500 transition-all duration-200 flex items-center justify-center hover:text-gray-700 hover:scale-110"
-          :title="isCollapsed ? '展开侧边栏' : '收起侧边栏'" @click="toggleCollapse">
-          <ChevronLeft :size="20" :class="isCollapsed ? 'rotate-180' : ''" class="transition-transform duration-300" />
-        </button>
-      </div>
+      class="side-strip-aside"
+      :class="isCollapsed ? 'w-16' : 'w-[260px]'"
+    >
+      <SidebarShellHeader
+        :title="appConfig.title"
+        :icon="appConfig.icon"
+        :collapsed="isCollapsed"
+        @toggle-collapse="toggleCollapse"
+      />
 
       <nav class="flex-1 overflow-hidden">
-        <div class="h-full overflow-y-auto overflow-x-hidden p-4 py-2 scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-transparent" :class="isCollapsed ? 'scrollbar-none' : ''">
-          <ul class="list-none m-0 p-0">
-            <li v-for="item in navigationItems" :key="item.path" :class="!isCollapsed ? 'mb-2' : 'mb-1'">
-              <div v-if="item.children && item.children.length > 0" class="relative transition-all duration-300" :class="!isCollapsed ? 'bg-slate-100 rounded-2xl py-2 mx-3 border border-slate-200/80 shadow-sm' : ''">
-                <div class="relative" @mouseenter="isCollapsed ? showSimpleTooltip(item.title, $event) : null" @mouseleave="isCollapsed ? hideSimpleTooltip() : null">
-                  <div
-                    class="flex items-center text-gray-500 no-underline rounded-xl transition-all duration-200 relative cursor-pointer"
+        <div
+          class="h-full overflow-y-auto overflow-x-hidden px-2.5 py-2.5 side-strip-scroll"
+          :class="isCollapsed ? 'scrollbar-none' : ''"
+        >
+          <ul class="list-none m-0 p-0 space-y-3">
+            <li v-for="item in navigationItems" :key="item.path">
+              <div v-if="item.children && item.children.length > 0" class="side-strip-group">
+                <div
+                  class="relative"
+                  @mouseenter="isCollapsed ? showSimpleTooltip(item.title, $event) : null"
+                  @mouseleave="isCollapsed ? hideSimpleTooltip() : null"
+                >
+                  <button
+                    type="button"
+                    class="side-strip-group__header w-full"
                     :class="[
-                      isCollapsed ? 'mx-2' : 'mx-1',
-                      hasActiveChildRoute(item) ? 'text-blue-600 font-bold text-xs py-2 px-3 uppercase tracking-wider' : 'text-gray-400 font-bold text-xs py-2 px-3 uppercase tracking-wider hover:text-gray-600',
-                      isCollapsed ? 'justify-center p-2 mx-2 text-base normal-case tracking-normal' : ''
-                    ]" @click="handleNavClick(item)">
-                    <div v-if="isCollapsed" class="flex items-center justify-center flex-shrink-0 font-bold text-[16px] text-gray-500 w-5 h-5">{{ item.title.charAt(0).toUpperCase() }}</div>
-                    <span v-if="!isCollapsed" class="flex-1 whitespace-nowrap overflow-hidden text-ellipsis">{{ item.title }}</span>
-                    <ChevronDown v-if="!isCollapsed && item.children.length > 0" class="ml-auto transition-transform duration-300 flex-shrink-0" :class="isMenuExpanded(item.path) ? 'rotate-180' : ''" :size="14" />
-                  </div>
+                      isCollapsed ? 'side-strip-group__header--collapsed' : '',
+                      hasActiveChildRoute(item) ? 'side-strip-group__header--active' : '',
+                    ]"
+                    @click="handleNavClick(item)"
+                  >
+                    <span v-if="isCollapsed" class="side-strip-index">{{ itemIndexLabel(item) }}</span>
+                    <span v-if="!isCollapsed" class="flex-1 truncate text-left">{{ item.title }}</span>
+                    <ChevronDown
+                      v-if="!isCollapsed"
+                      class="ml-auto shrink-0 transition-transform duration-200"
+                      :class="isMenuExpanded(item.path) ? 'rotate-180' : ''"
+                      :size="14"
+                    />
+                  </button>
                 </div>
 
                 <transition name="submenu-slide">
-                  <ul v-if="isMenuExpanded(item.path) && !isCollapsed" class="list-none mt-2 mb-0 mx-0 py-0 rounded-xl overflow-hidden bg-transparent p-0">
-                    <li v-for="child in item.children" :key="child.path" class="m-0">
+                  <ul v-if="isMenuExpanded(item.path) && !isCollapsed" class="list-none mt-1.5 mb-0 mx-0 p-0 space-y-2">
+                    <li v-for="child in item.children" :key="child.path">
                       <PreviewThumbnail
                         :item="child"
                         :active="isActiveRoute(child.path)"
                         :page-config="previewPageConfig"
-                        class="flex flex-col items-center text-[14px] p-1.5 mx-1.5 mb-2 bg-white border border-slate-200/80 shadow-sm hover:bg-gray-50"
+                        :page-number="resolvePageNumber(child)"
+                        show-caption
                         @mouseenter="showSimpleTooltip(child.title, $event)"
                         @mouseleave="hideSimpleTooltip()"
                       />
@@ -68,17 +68,18 @@ v-else key="icon"
                   :item="item"
                   :active="isActiveRoute(item.path)"
                   :page-config="previewPageConfig"
-                  class="flex flex-col items-center mx-2 font-medium p-2 bg-white hover:bg-gray-50 border border-slate-200/80 shadow-sm"
+                  :page-number="resolvePageNumber(item)"
+                  show-caption
                 />
                 <router-link
                   v-else
                   :to="item.path"
-                  class="flex flex-col items-center text-gray-500 no-underline rounded-xl relative py-3 px-4 font-medium justify-center p-3 mx-2"
-                  :class="isActiveRoute(item.path) ? 'bg-blue-500 text-white shadow-md shadow-blue-500/40' : 'border-transparent bg-transparent shadow-none'"
+                  class="side-strip-collapsed-link"
+                  :class="{ 'side-strip-collapsed-link--active': isActiveRoute(item.path) }"
                   @mouseenter="showSimpleTooltip(item.title, $event)"
                   @mouseleave="hideSimpleTooltip()"
                 >
-                  <div class="flex items-center justify-center flex-shrink-0 font-bold text-[16px] w-5 h-5" :class="isActiveRoute(item.path) ? 'text-white' : 'text-gray-500'">{{ item.title.charAt(0).toUpperCase() }}</div>
+                  <span class="side-strip-index">{{ resolvePageNumber(item) ?? itemIndexLabel(item) }}</span>
                 </router-link>
               </template>
             </li>
@@ -88,33 +89,46 @@ v-else key="icon"
 
       <!-- 缩略图栏视图操作：切到底部缩略图、打开卡片模式 -->
       <div
-v-if="modeToggleAvailable || cardModeAvailable"
-        class="shrink-0 border-t border-gray-200 bg-gray-50/80 p-3"
-        :class="isCollapsed ? 'flex flex-col items-center gap-2' : 'flex items-center gap-2'">
+        v-if="modeToggleAvailable || cardModeAvailable"
+        class="side-strip-footer"
+        :class="isCollapsed ? 'flex flex-col items-center gap-2' : 'flex items-center gap-1.5'"
+      >
         <button
-v-if="modeToggleAvailable" type="button"
-          class="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-600 shadow-sm transition-colors hover:bg-slate-50 hover:text-slate-800"
-          :class="isCollapsed ? 'h-10 w-10' : 'h-9 flex-1 px-2'"
-          title="切换到底部缩略图" aria-label="切换到底部缩略图" data-testid="side-preview-switch-mode"
-          @click="requestMenuModeToggle">
-          <PanelBottom :size="16" />
+          v-if="modeToggleAvailable"
+          type="button"
+          class="side-strip-footer__button"
+          :class="isCollapsed ? 'h-9 w-9' : 'h-8 flex-1 px-2'"
+          title="切换到底部缩略图"
+          aria-label="切换到底部缩略图"
+          data-testid="side-preview-switch-mode"
+          @click="requestMenuModeToggle"
+        >
+          <PanelBottom :size="15" />
           <span v-if="!isCollapsed">底部缩略图</span>
         </button>
         <button
-v-if="cardModeAvailable" type="button"
-          class="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-600 shadow-sm transition-colors hover:bg-slate-50 hover:text-slate-800"
-          :class="isCollapsed ? 'h-10 w-10' : 'h-9 flex-1 px-2'"
-          title="卡片模式" aria-label="卡片模式" data-testid="side-preview-card-mode"
-          @click="requestCardMode">
-          <LayoutGrid :size="16" />
+          v-if="cardModeAvailable"
+          type="button"
+          class="side-strip-footer__button"
+          :class="isCollapsed ? 'h-9 w-9' : 'h-8 flex-1 px-2'"
+          title="卡片模式"
+          aria-label="卡片模式"
+          data-testid="side-preview-card-mode"
+          @click="requestCardMode"
+        >
+          <LayoutGrid :size="15" />
           <span v-if="!isCollapsed">卡片模式</span>
         </button>
       </div>
     </aside>
 
     <Teleport to="body">
-      <div v-if="simpleTooltipVisible && simpleTooltipText" class="pointer-events-none animate-[tooltipFadeIn_0.2s_cubic-bezier(0.4,0,0.2,1)]" :style="{ position: 'fixed', top: simpleTooltipPosition.top + 'px', left: simpleTooltipPosition.left + 'px', zIndex: 9999 }">
-        <div class="bg-gray-800 text-white py-2 px-3 rounded-lg text-[14px] whitespace-nowrap shadow-lg border border-white/10 -translate-y-1/2 relative before:content-[''] before:absolute before:top-1/2 before:left-[-5px] before:-translate-y-1/2 before:w-0 before:h-0 before:border-[5px] before:border-solid before:border-transparent before:border-r-gray-800">{{ simpleTooltipText }}</div>
+      <div
+        v-if="simpleTooltipVisible && simpleTooltipText"
+        class="side-strip-tooltip"
+        :style="{ position: 'fixed', top: simpleTooltipPosition.top + 'px', left: simpleTooltipPosition.left + 'px', zIndex: 9999 }"
+      >
+        <div class="side-strip-tooltip__bubble">{{ simpleTooltipText }}</div>
       </div>
     </Teleport>
   </div>
@@ -123,12 +137,11 @@ v-if="cardModeAvailable" type="button"
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ChevronLeft, ChevronDown, LayoutGrid, PanelBottom } from '@lucide/vue'
+import { ChevronDown, LayoutGrid, PanelBottom } from '@lucide/vue'
 import type { MenuItem } from '@/core/types/menu'
 import { isRouteActive, hasActiveChild } from '@/core/utils/route-generator'
 import { DEFAULT_PAGE_CONFIG, type RuntimeMenuMode } from '@/core/utils/config'
-
-import AppBrandIcon from '@/runtime-shell/layouts/AppBrandIcon.vue'
+import SidebarShellHeader from '@/runtime-shell/layouts/SidebarShellHeader.vue'
 import PreviewThumbnail from '@/runtime-shell/layouts/PreviewThumbnail.vue'
 
 interface Props {
@@ -155,6 +168,7 @@ const props = withDefaults(defineProps<Props>(), {
   modeToggleAvailable: false,
   cardModeAvailable: false,
 })
+
 const emit = defineEmits<{
   (e: 'collapseChange', collapsed: boolean): void
   (e: 'toggle-menu-mode'): void
@@ -176,25 +190,52 @@ const previewPageConfig = computed(() => {
   const height = Number(props.appConfig.page?.height)
   return {
     width: Number.isFinite(width) && width > 0 ? width : DEFAULT_PAGE_CONFIG.width,
-    height: Number.isFinite(height) && height > 0 ? height : DEFAULT_PAGE_CONFIG.height
+    height: Number.isFinite(height) && height > 0 ? height : DEFAULT_PAGE_CONFIG.height,
   }
 })
+
+/** 按菜单顺序为所有叶子页面建立页码映射。 */
+const leafPageNumberMap = computed(() => {
+  const map = new Map<string, number>()
+  let counter = 1
+  for (const item of props.navigationItems) {
+    if (item.children && item.children.length > 0) {
+      for (const child of item.children) {
+        const metaNumber = typeof child.meta?.pageNumber === 'number' ? child.meta.pageNumber : counter
+        map.set(child.path, metaNumber)
+        counter += 1
+      }
+    } else {
+      const metaNumber = typeof item.meta?.pageNumber === 'number' ? item.meta.pageNumber : counter
+      map.set(item.path, metaNumber)
+      counter += 1
+    }
+  }
+  return map
+})
+
+/** 获取页面序号。 */
+function resolvePageNumber(item: MenuItem): number | undefined {
+  return leafPageNumberMap.value.get(item.path)
+}
+
+/** 获取收起态分组序号或首字。 */
+function itemIndexLabel(item: MenuItem): string {
+  const index = props.navigationItems.findIndex(entry => entry.path === item.path)
+  return index >= 0 ? `G${index + 1}` : item.title.charAt(0).toUpperCase()
+}
 
 const toggleCollapse = (): void => {
   isCollapsed.value = !isCollapsed.value
   emit('collapseChange', isCollapsed.value)
 }
 
-/**
- * 请求切换到底部缩略图模式。
- */
+/** 请求切换到底部缩略图模式。 */
 const requestMenuModeToggle = (): void => {
   emit('toggle-menu-mode')
 }
 
-/**
- * 请求打开卡片模式。
- */
+/** 请求打开卡片模式。 */
 const requestCardMode = (): void => {
   emit('open-card-mode')
 }
@@ -231,12 +272,12 @@ const showSimpleTooltip = (text: string, event: MouseEvent): void => {
   }
   const target = event.currentTarget as HTMLElement
   const rect = target.getBoundingClientRect()
-  const tooltipLeft = rect.right + 12
+  const tooltipLeft = rect.right + 10
   const tooltipTop = rect.top + rect.height / 2
   const tooltipWidth = text.length * 8 + 24
   const viewportWidth = window.innerWidth
   let finalLeft = tooltipLeft
-  if (tooltipLeft + tooltipWidth > viewportWidth) finalLeft = rect.left - tooltipWidth - 12
+  if (tooltipLeft + tooltipWidth > viewportWidth) finalLeft = rect.left - tooltipWidth - 10
   const viewportHeight = window.innerHeight
   let finalTop = tooltipTop
   if (tooltipTop < 20) finalTop = 20
@@ -270,26 +311,188 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.logo-fade-enter-active,
-.logo-fade-leave-active { transition: all 0.3s ease; }
-.logo-fade-enter-from { opacity: 0; transform: scale(0.8); }
-.logo-fade-leave-to { opacity: 0; transform: scale(1.2); }
-
-.submenu-slide-enter-active,
-.submenu-slide-leave-active { transition: all 0.3s ease; overflow: hidden; }
-.submenu-slide-enter-from,
-.submenu-slide-leave-to { max-height: 0; opacity: 0; transform: translateY(-10px); }
-.submenu-slide-enter-to,
-.submenu-slide-leave-from { max-height: 1500px; opacity: 1; transform: translateY(0); }
-
-@keyframes tooltipFadeIn {
-  from { opacity: 0; transform: scale(0.9); }
-  to { opacity: 1; transform: scale(1); }
+.side-strip-container {
+  position: relative;
+  z-index: var(--shell-z-nav, 100);
 }
 
-.scrollbar-thin::-webkit-scrollbar { width: 4px; }
-.scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
-.scrollbar-thin::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 2px; }
-.scrollbar-thin::-webkit-scrollbar-thumb:hover { background: #9ca3af; }
-.scrollbar-none::-webkit-scrollbar { display: none; }
+.side-strip-aside {
+  position: relative;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--shell-surface, #161b26);
+  border-right: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
+  color: var(--shell-text-secondary, #cbd5e1);
+  transition: width 220ms cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: hidden;
+}
+
+.side-strip-group__header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--shell-radius-sm, 6px);
+  background: transparent;
+  color: var(--shell-text-muted, #94a3b8);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 150ms ease, background-color 150ms ease;
+}
+
+.side-strip-group__header:hover {
+  background: var(--shell-surface-hover, rgba(255, 255, 255, 0.08));
+  color: var(--shell-text-primary, #f1f5f9);
+}
+
+.side-strip-group__header--active {
+  color: var(--shell-accent-text, #a5b4fc);
+}
+
+.side-strip-group__header--collapsed {
+  justify-content: center;
+  padding: 8px 0;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.side-strip-collapsed-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 0;
+  border-radius: var(--shell-radius-md, 10px);
+  color: var(--shell-text-muted, #94a3b8);
+  text-decoration: none;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.side-strip-collapsed-link:hover {
+  background: var(--shell-surface-hover, rgba(255, 255, 255, 0.08));
+  color: var(--shell-text-primary, #f1f5f9);
+}
+
+.side-strip-collapsed-link--active {
+  background: var(--shell-accent-soft, rgba(99, 102, 241, 0.18));
+  color: var(--shell-accent-text, #a5b4fc);
+}
+
+.side-strip-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
+  background: var(--shell-surface-elevated, #1c2333);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.side-strip-collapsed-link--active .side-strip-index {
+  border-color: var(--shell-accent-border, rgba(129, 140, 248, 0.5));
+  background: var(--shell-accent, #6366f1);
+  color: #ffffff;
+}
+
+.side-strip-footer {
+  flex-shrink: 0;
+  padding: 10px;
+  border-top: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
+  background: rgba(16, 20, 29, 0.55);
+}
+
+.side-strip-footer__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
+  border-radius: var(--shell-radius-md, 10px);
+  background: var(--shell-surface-elevated, #1c2333);
+  color: var(--shell-text-secondary, #cbd5e1);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.side-strip-footer__button:hover {
+  background: var(--shell-surface-hover, rgba(255, 255, 255, 0.08));
+  border-color: var(--shell-border-strong, rgba(255, 255, 255, 0.16));
+  color: var(--shell-text-primary, #f1f5f9);
+}
+
+.side-strip-tooltip {
+  pointer-events: none;
+  animation: tooltipFadeIn 150ms ease-out;
+}
+
+.side-strip-tooltip__bubble {
+  padding: 5px 10px;
+  border-radius: var(--shell-radius-sm, 6px);
+  border: 1px solid var(--shell-border-strong, rgba(255, 255, 255, 0.16));
+  background: var(--shell-surface-glass-strong, rgba(16, 20, 29, 0.94));
+  color: var(--shell-text-primary, #f1f5f9);
+  font-size: 12px;
+  white-space: nowrap;
+  box-shadow: var(--shell-shadow-float, 0 14px 36px rgba(0, 0, 0, 0.45));
+  transform: translateY(-50%);
+}
+
+.submenu-slide-enter-active,
+.submenu-slide-leave-active {
+  transition: all 200ms ease;
+  overflow: hidden;
+}
+
+.submenu-slide-enter-from,
+.submenu-slide-leave-to {
+  max-height: 0;
+  opacity: 0;
+}
+
+.submenu-slide-enter-to,
+.submenu-slide-leave-from {
+  max-height: 1500px;
+  opacity: 1;
+}
+
+@keyframes tooltipFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.side-strip-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+
+.side-strip-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.side-strip-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 2px;
+}
+
+.side-strip-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
 </style>
