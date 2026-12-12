@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.workspace_ticket import ticket_grant
 from app.core.component_preview_schema import parse_component_preview_schema_text
 from app.core.config import get_settings
 from app.core.exceptions import AppException
@@ -145,6 +146,7 @@ class RuntimeKitComponentCapabilityService:
         manifest = {
             "artifact_kind": "preview_artifact",
             "tenant_id": tenant_id,
+            "workspace_grant": await ticket_grant(self.session, workspace_id),
             "preview_kind": "component",
             "owner_scope": {
                 "scope_type": "runtime_kit_component",
@@ -173,6 +175,7 @@ class RuntimeKitComponentCapabilityService:
             modules_data=[],
         )
         preview_token = TokenService.generate_preview_context_token(
+            workspace_grant=manifest.get("workspace_grant"),
             tenant_id=tenant_id,
             artifact_id=artifact_id,
             preview_kind="component",

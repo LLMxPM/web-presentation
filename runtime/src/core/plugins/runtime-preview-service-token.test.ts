@@ -2,6 +2,7 @@
  * 文件用途：验证预览链路 Runtime 服务令牌的换票恢复、缓存加速与脱敏行为。
  */
 
+import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -66,7 +67,7 @@ describe('runtime preview service token recovery', () => {
 
   it('缓存有效时应直接复用，不发起换票请求', async () => {
     const cache = createServiceTokenCache([
-      ['artifact-1', { token: 'cached-service-token', expiresAtMs: Date.now() + 120_000 }],
+      ['artifact-1', { token: 'cached-service-token', previewDigest: createHash('sha256').update('preview-token').digest('hex'), expiresAtMs: Date.now() + 120_000 }],
     ])
 
     const resolved = await resolveRuntimeServiceToken({
@@ -248,8 +249,7 @@ describe('runtime preview service token recovery', () => {
       backendApiBaseUrl: 'http://backend:8000',
       serviceTokenCache: cache,
     })
-    // 模拟 TTL 过期后重新换票：缓存身份键不变，仅值被覆盖
-    cache.clear()
+    // 同一 artifact 更换 P 后必须重新换票，即使原服务票据仍然有效。
     await resolveRuntimeServiceToken({
       artifactId: 'artifact-1',
       previewToken: 'preview-token-rotated',

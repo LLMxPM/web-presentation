@@ -8,6 +8,7 @@ from urllib.parse import urlencode
 import yaml
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.workspace_ticket import ticket_grant
 from app.core.config import get_settings
 from app.models.asset import WorkspaceAsset
 from app.models.enums import AssetType
@@ -65,6 +66,7 @@ class AssetPreviewService:
         manifest = {
             "artifact_kind": "preview_artifact",
             "tenant_id": tenant_id,
+            "workspace_grant": await ticket_grant(self.session, workspace_id),
             "preview_kind": "asset",
             "owner_scope": {
                 "scope_type": "workspace_asset",
@@ -111,6 +113,7 @@ class AssetPreviewService:
                     asset_metadata=target_metadata,
                 )
         preview_token = TokenService.generate_preview_context_token(
+            workspace_grant=manifest.get("workspace_grant"),
             tenant_id=tenant_id,
             artifact_id=artifact_id,
             preview_kind="asset",

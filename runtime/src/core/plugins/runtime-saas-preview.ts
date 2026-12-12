@@ -345,6 +345,12 @@ export default function runtimeSaaSPreview(options: RuntimeSaaSPreviewOptions = 
             if (verified.publicContext.artifactId !== remote.artifactId) {
               throw new PreviewGatewayError(403, 'ARTIFACT_MISMATCH', '预览票据与模块 artifact 不一致。')
             }
+            // 已预编译的模块同样需要当前成员的有效换票结果。
+            await ensureRuntimeServiceToken({
+              artifactId: remote.artifactId, previewToken: remote.previewToken,
+              backendApiBaseUrl: options.backendApiBaseUrl || process.env.RUNTIME_BACKEND_API_BASE_URL || '',
+              serviceTokenCache, requestTimeoutMs: backendRequestTimeoutMs,
+            })
             const prebundle = await resolveRemotePrebundleBundle(
               remote.artifactId,
               remote.previewToken,
@@ -511,7 +517,7 @@ export default function runtimeSaaSPreview(options: RuntimeSaaSPreviewOptions = 
             backendApiBaseUrl: options.backendApiBaseUrl || process.env.RUNTIME_BACKEND_API_BASE_URL || '',
             serviceTokenCache,
             requestTimeoutMs: backendRequestTimeoutMs,
-            headerServiceToken: headerServiceToken || undefined,
+            headerServiceToken: verified.memberBound ? undefined : headerServiceToken || undefined,
           })
           const resolvedAssetBase = resolvePreviewAssetBase(
             String(req.headers[previewAssetBaseHeaderName] || ''),
@@ -996,6 +1002,7 @@ function normalizePositiveInteger(value: unknown, fallback: number): number {
  * @returns 校验后的结果
  */
 async function verifyPreviewToken(token: string, options: { jwksUrl: string; audience: string; timeoutMs?: number }): Promise<{
+  memberBound: boolean
   publicContext: RuntimePreviewContext
 }> {
   if (!options.jwksUrl) {
@@ -1063,6 +1070,7 @@ async function verifyPreviewToken(token: string, options: { jwksUrl: string; aud
   }
 
   return {
+    memberBound: (payload.workspace_grant as { kind?: string } | undefined)?.kind === "member",
     publicContext: {
       artifactId: String(claims.artifact_id),
       tenantId: String(claims.tenant_id),

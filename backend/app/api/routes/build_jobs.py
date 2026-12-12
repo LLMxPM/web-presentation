@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.workspace_ticket import ticket_grant
 from app.api.dependencies import get_current_user
 from app.core.exceptions import AppException
 from app.db.session import get_db_session
@@ -157,7 +158,7 @@ async def create_project_build_job_access(
 
     service = ProjectBuildService(session)
     job = await service.get_job_by_project_and_id(project_id, job_id)
-    await ProjectService(session).get(job.project_id, user_id=current.user.id)
+    project = await ProjectService(session).get(job.project_id, user_id=current.user.id)
     if not job.artifact_storage_key:
         raise AppException(
             status_code=404,
@@ -168,6 +169,7 @@ async def create_project_build_job_access(
 
     expires_in = 300
     token = TokenService.generate_build_access_token(
+        workspace_grant=await ticket_grant(session, project.workspace_id),
         project_id=project_id,
         job_id=job_id,
         user_id=current.user.id,

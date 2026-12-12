@@ -94,6 +94,7 @@ async def get_external_auth_context(
     client_ip = request.client.host if request.client else None
     token = await ApiAccessTokenService(session).authenticate_pat(raw_token, ip=client_ip)
 
+    session.info["workspace_actor"] = token.user.id
     ws_ids = {w.workspace_id for w in token.workspaces}
     scope_set = {s.scope for s in token.scopes}
 

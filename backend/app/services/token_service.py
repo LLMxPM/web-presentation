@@ -125,6 +125,7 @@ class TokenService:
         asset_base_url: str,
         trace_id: str,
         tenant_id: str,
+        workspace_grant: dict | None = None,
         project_id: int | str | None = None,
         component_preview_mode: str | None = None,
         component_source: str | None = None,
@@ -143,6 +144,7 @@ class TokenService:
         payload: dict[str, Any] = {
             "iss": "backend",
             "aud": "runtime-preview",
+            "workspace_grant": workspace_grant or {"kind": "service"},
             "sub": "preview-artifact",
             "tenant_id": str(tenant_id),
             "artifact_id": str(artifact_id),
@@ -362,12 +364,14 @@ class TokenService:
         project_id: int,
         job_id: int,
         user_id: int,
+        workspace_grant: dict | None = None,
         expires_in_seconds: int = 300,
     ) -> str:
         """签发供私有构建浏览的短期访问令牌（默认 5 分钟）。"""
 
         payload: dict[str, Any] = {
             "aud": "build-artifact-browser",
+            "workspace_grant": workspace_grant or {"kind": "service"},
             "scope": "build-artifact-browse",
             "project_id": int(project_id),
             "job_id": int(job_id),

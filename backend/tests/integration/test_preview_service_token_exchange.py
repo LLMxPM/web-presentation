@@ -116,11 +116,10 @@ async def test_exchange_should_return_artifact_scoped_service_token(
     assert payload["token_type"] == "Bearer"
     assert payload["artifact_id"] == artifact_id
     assert payload["scope"] == "runtime-artifact-read"
-    # 服务令牌 TTL 与来源票据剩余期限对齐，且不得超过来源到期（规划 §4.2）。
+    # 成员换票还须受 30 秒撤权窗口约束。
     preview_remaining = int(TokenService.verify_preview_context_token(preview_token)["exp"]) - int(time.time())
     assert 0 < payload["expires_in"]
-    assert payload["expires_in"] >= preview_remaining
-    assert payload["expires_in"] - preview_remaining <= 5
+    assert payload["expires_in"] == min(30, preview_remaining)
     assert "preview_token" not in payload
     service_token = payload["service_token"]
     assert service_token != preview_token

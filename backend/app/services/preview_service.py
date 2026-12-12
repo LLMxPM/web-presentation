@@ -11,6 +11,7 @@ from urllib.parse import urlencode
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.workspace_ticket import ticket_grant, verify_ticket
 from app.core.config import get_settings
 from app.core.exceptions import AppException
 from app.models.page import Page
@@ -97,6 +98,7 @@ class PreviewService:
         manifest: dict[str, object] = {
             "artifact_kind": artifact_kind,
             "tenant_id": tenant_id,
+            "workspace_grant": await ticket_grant(self.session, snapshot.project.workspace_id),
             "preview_kind": snapshot.preview_kind,
             "owner_scope": {
                 "scope_type": "project",
@@ -128,6 +130,7 @@ class PreviewService:
         now_ts = int(time.time())
         token_ttl_seconds = settings.runtime_preview_token_ttl_seconds
         preview_token = TokenService.generate_preview_context_token(
+            workspace_grant=manifest.get("workspace_grant"),
             tenant_id=tenant_id,
             artifact_id=artifact_id,
             preview_kind=snapshot.preview_kind,
@@ -224,6 +227,8 @@ class PreviewService:
                 headers={"Cache-Control": "no-store"},
             )
 
+        if isinstance(self.session.info, dict) and self.session.info.get("workspace_actor"):
+            await verify_ticket(self.session, manifest, actor=user_id)
         settings = get_settings()
         now_ts = int(time.time())
         token_ttl_seconds = settings.runtime_preview_token_ttl_seconds
@@ -252,6 +257,7 @@ class PreviewService:
             extra_claims["component_source"] = "runtime_kit" if scope_type == "runtime_kit_component" else "workspace_component"
 
         preview_token = TokenService.generate_preview_context_token(
+            workspace_grant=manifest.get("workspace_grant"),
             tenant_id=tenant_id,
             artifact_id=artifact_id,
             preview_kind=str(manifest.get("preview_kind") or "project"),
@@ -293,6 +299,8 @@ class PreviewService:
 
         store = RuntimeArtifactStore()
         manifest = await store.get_manifest(normalized_artifact_id)
+        if manifest and isinstance(self.session.info, dict) and self.session.info.get("workspace_actor"):
+            await verify_ticket(self.session, manifest, actor=user_id)
         binding_service = AssetBindingService(self.session)
         bound_workspace_ids = await binding_service.list_workspace_ids_for_owner(
             OWNER_KIND_PREVIEW_ARTIFACT,

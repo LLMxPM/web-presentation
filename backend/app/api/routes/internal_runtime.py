@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.workspace_ticket import verify_ticket
 from app.core.config import get_settings
 from app.core.exceptions import AppException
 from app.core.time_utils import utc_now
@@ -286,7 +287,9 @@ def _allowed_artifact_module_paths(manifest: dict[str, object]) -> set[str]:
     response_model=PreviewServiceTokenExchangeResponse,
     response_model_exclude_none=True,
 )
-async def exchange_preview_service_token(payload: PreviewServiceTokenExchangeRequest) -> PreviewServiceTokenExchangeResponse:
+async def exchange_preview_service_token(
+    payload: PreviewServiceTokenExchangeRequest, session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> PreviewServiceTokenExchangeResponse:
     """用已签名的 PreviewContextToken 换取 artifact 作用域的短期 Runtime 服务令牌。
 
     授权语义：
@@ -311,7 +314,10 @@ async def exchange_preview_service_token(payload: PreviewServiceTokenExchangeReq
     if not artifact_id:
         raise AppException(status_code=401, code="PREVIEW_CONTEXT_INVALID", detail="预览上下文缺少 artifact_id。")
 
+    await verify_ticket(session, claims)
     expires_in = TokenService.resolve_preview_service_token_ttl(claims)
+    if claims["workspace_grant"]["kind"] == "member":
+        expires_in = min(30, expires_in)
     service_token = TokenService.generate_runtime_service_access_token(
         artifact_id=artifact_id,
         expires_in_seconds=expires_in,

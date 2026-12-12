@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.workspace_ticket import verify_ticket
 from app.api.dependencies import get_current_user
 from app.api.preview_error_response import PreviewDocumentRoute, preview_workbench_url
 from app.core.exceptions import AppException
@@ -88,6 +89,7 @@ async def preview_artifact_proxy(
     artifact_id: str,
     request: Request,
     token: str,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
 ):
     """校验预览上下文并返回 iframe 宿主页，用户 HTML 的源站遵循部署隔离策略。"""
 
@@ -97,6 +99,7 @@ async def preview_artifact_proxy(
         raise AppException(status_code=401, code="PREVIEW_CONTEXT_INVALID", detail="预览上下文令牌非法或已过期。") from exc
     if str(preview_claims.get("artifact_id") or "") != str(artifact_id):
         raise HTTPException(status_code=403, detail="PREVIEW_ARTIFACT_MISMATCH")
+    await verify_ticket(session, preview_claims)
     bound_preview_token = await bind_preview_runtime_version(preview_claims)
     from app.services.preview_origin_service import preview_shell
     return preview_shell(
@@ -133,6 +136,7 @@ async def get_preview_protected_asset(
         file_hash=file_hash,
         manifest=manifest,
     )
+    await verify_ticket(session, claims)
     return await FileAuthService.serve_protected_artifact_asset(
         request=request,
         artifact_id=artifact_id,

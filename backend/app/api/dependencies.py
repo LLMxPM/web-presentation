@@ -27,6 +27,7 @@ async def get_current_user(
     """从 HttpOnly Cookie 中恢复当前用户上下文。"""
 
     context = await AuthService(session).get_context_by_token(session_token)
+    session.info["workspace_actor"] = context.user.id
     session.info["workspace_action"] = request_action(request)
     set_user_session_cookie(response, context.session_token)
     return context

@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.workspace_ticket import verify_ticket
 from app.core.exceptions import AppException
 from app.db.session import get_db_session
 from app.services.file_auth_service import FileAuthService
@@ -69,6 +70,7 @@ async def proxy_project_build_artifact(
             headers={"Cache-Control": "no-store"},
         )
 
+    await verify_ticket(session, claims)
     from app.services.preview_origin_service import isolated_preview_origin
     from urllib.parse import urlsplit
     preview_origin = isolated_preview_origin()

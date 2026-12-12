@@ -162,3 +162,25 @@ async def test_revocation_fences_writes_and_shared_screenshot(team):
     assert (await team.owner.patch(team.url, json={"status": "archived"})).status_code == 200
     async with get_session_factory()() as session:
         assert (await session.get(PageScreenshotJob, first["id"])).status == "cancelled"
+
+async def test_ticket_cannot_survive_removal(team):
+    """已有预览只允许本人续签，撤权后即使 P 未过期也不能用于换票。"""
+    from app.db.session import get_session_factory
+    from app.services.token_service import TokenService
+    from app.services.workspace_ticket import ticket_grant, verify_ticket
+    from app.core.exceptions import AppException
+
+    uid = team.ids["editor"]
+    async with get_session_factory()() as session:
+        session.info["workspace_actor"] = uid
+        binding = await ticket_grant(session, team.a)
+        with pytest.raises(AppException):
+            await verify_ticket(session, {"workspace_grant": binding}, actor=team.ids["owner"])
+    token = TokenService.generate_preview_context_token(
+        artifact_id="private", workspace_id=team.a, workspace_grant=binding, tenant_id=f"tenant_{uid}",
+        preview_kind="project", scope_type="project", entry_descriptor={}, trace_id="test", asset_base_url="/assets")
+    path = "/internal/runtime/preview-service-token"
+    assert (await team.editor.post(path, json={"preview_token": token})).status_code == 200
+    assert (await team.owner.delete(team.url + f"/members/{uid}?expected_revision=1")).status_code == 204
+    denied = await team.editor.post(path, json={"preview_token": token})
+    assert denied.status_code == 403 and denied.headers["cache-control"] == "no-store"

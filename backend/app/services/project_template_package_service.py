@@ -18,6 +18,7 @@ import yaml
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.workspace_ticket import ticket_grant
 from app.core.code_generator import CODE_PREFIX_PAGE, CODE_PREFIX_PROJECT, generate_code
 from app.core.exceptions import AppException
 from app.core.runtime_module_policy import build_runtime_module_resolver_config, load_runtime_kit_manifest
@@ -286,6 +287,7 @@ class ProjectTemplatePackageService:
         manifest = {
             "artifact_kind": "project_template_preview",
             "tenant_id": tenant_id,
+            "workspace_grant": await ticket_grant(self.session, workspace_id),
             "preview_kind": "project",
             "owner_scope": {"scope_type": "template_package", "workspace_id": str(workspace_id)},
             "entry_descriptor": entry_descriptor.model_dump(mode="python", exclude_none=True),
@@ -331,6 +333,7 @@ class ProjectTemplatePackageService:
                 )
             raise
         preview_token = TokenService.generate_preview_context_token(
+            workspace_grant=manifest.get("workspace_grant"),
             tenant_id=tenant_id,
             artifact_id=artifact_id,
             preview_kind="project",

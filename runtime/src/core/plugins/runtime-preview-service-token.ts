@@ -12,6 +12,7 @@
  * 日志脱敏：任何日志、错误信息都不得携带令牌原文；需要诊断时只记录 artifact_id 与脱敏摘要。
  */
 
+import { createHash } from 'node:crypto'
 import {
   buildPreviewCacheKey,
   PreviewBoundedCache,
@@ -33,6 +34,8 @@ const DEFAULT_EXCHANGE_TIMEOUT_MS = 10_000
  * 进程内服务令牌缓存条目；仅加速，丢失不影响正确性。
  */
 export interface ServiceTokenCacheEntry {
+  previewDigest?: string
+  recheckAtMs?: number
   token: string
   expiresAtMs: number
 }
@@ -100,7 +103,7 @@ export async function resolveRuntimeServiceToken(
   }
 
   const cached = readFreshCacheEntry(serviceTokenCache, artifactId)
-  if (cached) {
+  if (cached && 'previewDigest' in cached && cached.previewDigest === createHash('sha256').update(previewToken).digest('hex')) {
     return cached
   }
 
@@ -142,6 +145,8 @@ async function exchangeServiceToken(options: {
 
   const url = `${apiBaseUrl}${PREVIEW_SERVICE_TOKEN_EXCHANGE_PATH}`
   const timeoutMs = normalizePositiveInteger(options.requestTimeoutMs, DEFAULT_EXCHANGE_TIMEOUT_MS)
+  // 授权正缓存的期限从发出请求起算，不能因换票网络延迟延长撤权窗口。
+  const started = Date.now()
   const response = await fetchWithTimeout(
     url,
     {
@@ -174,8 +179,13 @@ async function exchangeServiceToken(options: {
     throw new PreviewServiceTokenError(403, 'ARTIFACT_MISMATCH', '换票响应与目标 artifact 不一致。')
   }
 
-  const expiresAtMs = Date.now() + normalizePositiveInteger(payload.expires_in, 60) * 1000
-  const resolved = { token: serviceToken, expiresAtMs }
+  const expiresAtMs = started + normalizePositiveInteger(payload.expires_in, 60) * 1000
+  const recheckAtMs = Math.min(started + 30_000, expiresAtMs - 1000)
+  if (recheckAtMs <= Date.now()) {
+    throw new PreviewServiceTokenError(401, 'PREVIEW_CONTEXT_INVALID', '预览授权已超时。')
+  }
+  const resolved = { token: serviceToken, expiresAtMs, recheckAtMs,
+    previewDigest: createHash('sha256').update(options.previewToken).digest('hex') }
   writeCacheEntry(options.serviceTokenCache, options.artifactId, resolved)
   return resolved
 }
@@ -194,7 +204,7 @@ export function readFreshCacheEntry(
   if (!entry?.token) {
     return null
   }
-  if (entry.expiresAtMs - Date.now() <= SERVICE_TOKEN_REFRESH_MARGIN_MS) {
+  if ((entry.recheckAtMs ?? entry.expiresAtMs - SERVICE_TOKEN_REFRESH_MARGIN_MS) <= Date.now()) {
     cache.delete(buildPreviewCacheKey(artifactId, PREVIEW_CACHE_IDENTITY_SERVICE_TOKEN))
     return null
   }
