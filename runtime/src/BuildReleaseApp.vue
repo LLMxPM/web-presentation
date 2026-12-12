@@ -1,15 +1,25 @@
-<!-- 文件用途：Backend build release 构建态根组件，仅承载项目路由视图与主题样式。 -->
+<!-- 文件用途：Backend build release 构建态根组件，承载项目路由视图、主题样式及反馈与媒体许可提示。 -->
 <template>
   <div id="app" :class="themeClass">
     <router-view />
+    <ToastContainer />
+    <MediaPermissionPrompt />
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, watch } from 'vue'
+import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { useTheme } from '@runtime-kit/public/composables/theme/useTheme.v1'
+import ToastContainer from '@/runtime-shell/feedback/ToastContainer.vue'
+import MediaPermissionPrompt from '@/runtime-shell/audio/MediaPermissionPrompt.vue'
+import { installRuntimeAudioBusLifecycle } from '@/core/audio/runtime-audio-bus'
 
 const { themeClass, themeStyles } = useTheme()
+let disposeAudio: (() => void) | undefined
+
+onBeforeUnmount(() => {
+  disposeAudio?.()
+})
 
 /**
  * 将主题变量同步到文档根节点，供页面内容和演示外壳共享。
@@ -36,6 +46,7 @@ watch(
 )
 
 onMounted(() => {
+  disposeAudio = installRuntimeAudioBusLifecycle()
   applyThemeToRoot()
 })
 </script>

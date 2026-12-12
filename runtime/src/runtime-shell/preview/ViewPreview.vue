@@ -19,6 +19,7 @@
       :scale="scale"
       :design-width="effectiveDesignWidth"
       :design-height="effectiveDesignHeight"
+      :framed="executionContext === 'interactive-preview'"
     >
       <div
         v-bind="inert ? { inert: true } : {}"
@@ -26,18 +27,19 @@
         :class="{ 'runtime-view-preview-source--unavailable': Boolean(staticIssue) }"
         :style="previewContentStyles"
       >
-        <div v-if="previewState === 'loading'" class="runtime-view-preview-placeholder">
-          正在加载页面预览...
+        <div v-if="previewState === 'loading'" class="runtime-view-preview-placeholder runtime-view-preview-placeholder--loading">
+          <span class="runtime-view-preview-skeleton" aria-hidden="true"></span>
+          <span class="runtime-view-preview-placeholder-text">正在加载页面预览...</span>
         </div>
         <div v-else-if="previewState === 'empty'" class="runtime-view-preview-placeholder">
-          未找到可预览页面
+          <span class="runtime-view-preview-placeholder-text">未找到可预览页面</span>
         </div>
         <div v-else-if="previewState === 'error'" class="runtime-view-preview-placeholder runtime-view-preview-placeholder--error">
-          {{ previewStateMessage || '页面预览加载失败' }}
+          <span class="runtime-view-preview-placeholder-text">{{ previewStateMessage || '页面预览加载失败' }}</span>
         </div>
         <component :is="previewComponent" v-else-if="previewComponent" :key="refreshKey" />
         <div v-if="staticIssue" class="runtime-view-preview-placeholder runtime-view-preview-static-placeholder" role="status">
-          {{ staticIssue }}
+          <span class="runtime-view-preview-placeholder-text">{{ staticIssue }}</span>
         </div>
       </div>
     </ScaledCanvasViewport>
@@ -255,22 +257,68 @@ onUnmounted(() => {
 }
 
 .runtime-view-preview-placeholder {
+  position: relative;
   width: 100%;
   height: 100%;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 14px;
   padding: 24px;
   box-sizing: border-box;
-  color: #64748b;
-  background: #f8fafc;
+  color: var(--shell-text-muted, #94a3b8);
+  background: var(--shell-surface, #161b26);
   font-size: 14px;
   text-align: center;
 }
 
+.runtime-view-preview-placeholder--loading {
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 45%, rgba(99, 102, 241, 0.08), transparent 60%),
+    var(--shell-surface, #161b26);
+}
+
+.runtime-view-preview-skeleton {
+  position: relative;
+  width: 48px;
+  height: 4px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.runtime-view-preview-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--shell-accent-text, #a5b4fc);
+  animation: preview-skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes preview-skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: translateX(-45%);
+  }
+
+  50% {
+    opacity: 0.85;
+    transform: translateX(45%);
+  }
+}
+
+.runtime-view-preview-placeholder-text {
+  max-width: 80%;
+  line-height: 1.5;
+}
+
 .runtime-view-preview-placeholder--error {
-  color: #b91c1c;
-  background: #fef2f2;
+  color: var(--shell-danger, #f87171);
+  background: linear-gradient(180deg, rgba(239, 68, 68, 0.08), rgba(22, 27, 38, 0.96));
 }
 
 .runtime-view-preview-source--unavailable > :not(.runtime-view-preview-static-placeholder) {

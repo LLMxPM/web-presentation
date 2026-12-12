@@ -70,6 +70,69 @@
   --z-toast: 9999;
 }
 
+/* Runtime Shell 暗色电影院（Dark Cinema）视觉 Token，与幻灯片内容 --theme-* 严格隔离 */
+:root {
+  /* 舞台与外壳表面色 */
+  --shell-bg-fullscreen: #050709;
+  --shell-bg-stage: #11141b;
+  --shell-bg-console: #0d1017;
+  --shell-surface: #161b26;
+  --shell-surface-elevated: #1c2333;
+  --shell-surface-glass: rgba(16, 20, 29, 0.82);
+  --shell-surface-glass-strong: rgba(16, 20, 29, 0.92);
+  --shell-surface-hover: rgba(255, 255, 255, 0.08);
+  --shell-surface-active: rgba(255, 255, 255, 0.14);
+
+  /* 边框与景深阴影 */
+  --shell-border: rgba(255, 255, 255, 0.09);
+  --shell-border-strong: rgba(255, 255, 255, 0.16);
+  --shell-canvas-border: rgba(255, 255, 255, 0.1);
+  --shell-shadow-canvas: 0 24px 64px rgba(0, 0, 0, 0.55), 0 4px 16px rgba(0, 0, 0, 0.35);
+  --shell-shadow-float: 0 14px 36px rgba(0, 0, 0, 0.45);
+  --shell-shadow-dialog: 0 28px 64px rgba(0, 0, 0, 0.65);
+
+  /* 文字层级 */
+  --shell-text-primary: #f1f5f9;
+  --shell-text-secondary: #cbd5e1;
+  --shell-text-muted: #94a3b8;
+  --shell-text-subtle: #64748b;
+
+  /* 品牌强调与状态色 */
+  --shell-accent: #6366f1;
+  --shell-accent-hover: #4f46e5;
+  --shell-accent-soft: rgba(99, 102, 241, 0.18);
+  --shell-accent-border: rgba(129, 140, 248, 0.5);
+  --shell-accent-text: #a5b4fc;
+  --shell-success: #34d399;
+  --shell-success-soft: rgba(16, 185, 129, 0.16);
+  --shell-success-border: rgba(52, 211, 153, 0.38);
+  --shell-warning: #fbbf24;
+  --shell-warning-soft: rgba(245, 158, 11, 0.16);
+  --shell-warning-border: rgba(251, 191, 36, 0.38);
+  --shell-danger: #f87171;
+  --shell-danger-soft: rgba(239, 68, 68, 0.16);
+  --shell-danger-border: rgba(248, 113, 113, 0.42);
+  --shell-info-soft: rgba(99, 102, 241, 0.16);
+  --shell-info-border: rgba(129, 140, 248, 0.38);
+
+  /* 控件尺寸与圆角 */
+  --shell-control-sm: 28px;
+  --shell-control-md: 32px;
+  --shell-control-lg: 36px;
+  --shell-radius-sm: 6px;
+  --shell-radius-md: 10px;
+  --shell-radius-lg: 14px;
+  --shell-radius-pill: 9999px;
+
+  /* Shell 统一层叠阶梯 */
+  --shell-z-nav: 100;
+  --shell-z-hud: 120;
+  --shell-z-playback: 200;
+  --shell-z-overlay: 300;
+  --shell-z-dialog: 400;
+  --shell-z-toast: 500;
+}
+
 /* 基础样式重置 */
 * {
   box-sizing: border-box;

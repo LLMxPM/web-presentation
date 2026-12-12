@@ -154,13 +154,13 @@ async function initializeApp(): Promise<void> {
     reportRuntimeClientError(error, { message: '应用初始化失败', component: 'runtime-main' })
     notifyParentPagePreviewError(error)
     document.body.innerHTML = `
-      <div style="display:flex;justify-content:center;align-items:center;height:100vh;font-family:Segoe UI,PingFang SC,sans-serif;background:#f8fafc;">
-        <div style="max-width:720px;padding:32px;text-align:center;color:#dc2626;background:#ffffff;border:1px solid #fecaca;border-radius:16px;box-shadow:0 10px 30px rgba(15,23,42,.08);">
-          <h1 style="margin:0 0 12px;font-size:28px;">Runtime 初始化失败</h1>
-          <p style="margin:0 0 16px;color:#7f1d1d;">请刷新页面重试；若问题持续，请联系平台侧排查预览上下文、发布产物或内部接口。</p>
-          <details style="margin-top:20px;text-align:left;">
-            <summary style="cursor:pointer;color:#991b1b;">错误详情</summary>
-            <pre style="margin-top:12px;padding:12px;border-radius:12px;background:#fef2f2;overflow:auto;white-space:pre-wrap;">${String(error)}</pre>
+      <div style="display:flex;justify-content:center;align-items:center;height:100vh;font-family:'Web Presentation Sans',Segoe UI,PingFang SC,sans-serif;background:#11141b;color:#f1f5f9;">
+        <div style="max-width:640px;margin:0 24px;padding:32px;text-align:center;background:#161b26;border:1px solid rgba(248,113,113,0.42);border-radius:14px;box-shadow:0 28px 64px rgba(0,0,0,0.65);">
+          <h1 style="margin:0 0 12px;font-size:22px;color:#f87171;">Runtime 初始化失败</h1>
+          <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#94a3b8;">请刷新页面重试；若问题持续，请联系平台侧排查预览上下文、发布产物或内部接口。</p>
+          <details style="margin-top:20px;text-align:left;border-top:1px solid rgba(255,255,255,0.09);padding-top:14px;">
+            <summary style="cursor:pointer;font-size:13px;color:#cbd5e1;">错误详情</summary>
+            <pre style="margin-top:12px;padding:12px;border-radius:8px;background:rgba(9,11,16,0.72);color:#f87171;font-size:12px;overflow:auto;white-space:pre-wrap;">${String(error)}</pre>
           </details>
         </div>
       </div>

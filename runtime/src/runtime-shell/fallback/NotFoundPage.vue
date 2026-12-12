@@ -1,4 +1,4 @@
-<!-- 文件用途：提供 Runtime 壳层私有的路由兜底页面，避免依赖本地示例页面。 -->
+<!-- 文件用途：提供 Runtime 壳层私有的暗色舞台路由兜底页面，避免依赖本地示例页面。 -->
 <template>
   <section class="not-found-page">
     <div class="not-found-page__panel">
@@ -35,50 +35,60 @@ function goHome(): void {
   height: 100%;
   align-items: center;
   justify-content: center;
-  background: #f8fafc;
-  color: #0f172a;
+  background: var(--shell-bg-stage, #11141b);
+  color: var(--shell-text-primary, #f1f5f9);
 }
 
 .not-found-page__panel {
-  width: min(520px, calc(100% - 48px));
+  width: min(480px, calc(100% - 48px));
+  padding: 36px 28px;
+  border-radius: var(--shell-radius-lg, 14px);
+  border: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
+  background: var(--shell-surface, #161b26);
+  box-shadow: var(--shell-shadow-dialog, 0 28px 64px rgba(0, 0, 0, 0.65));
   text-align: center;
 }
 
 .not-found-page__code {
   margin: 0;
-  font-size: 72px;
+  font-size: 64px;
   font-weight: 800;
   line-height: 1;
-  color: #2563eb;
+  color: var(--shell-accent-text, #a5b4fc);
+  letter-spacing: -0.02em;
 }
 
 .not-found-page__title {
-  margin: 20px 0 12px;
-  font-size: 32px;
-  line-height: 1.25;
+  margin: 18px 0 10px;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--shell-text-primary, #f1f5f9);
 }
 
 .not-found-page__description {
-  margin: 0 auto 28px;
-  max-width: 420px;
-  font-size: 16px;
-  line-height: 1.7;
-  color: #475569;
+  margin: 0 auto 24px;
+  max-width: 380px;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--shell-text-muted, #94a3b8);
 }
 
 .not-found-page__button {
-  min-width: 140px;
-  height: 44px;
-  border: 0;
-  border-radius: 8px;
-  background: #0f172a;
+  min-width: 132px;
+  height: var(--shell-control-lg, 36px);
+  padding: 0 20px;
+  border: 1px solid transparent;
+  border-radius: var(--shell-radius-md, 10px);
+  background: var(--shell-accent, #6366f1);
   color: #ffffff;
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
   cursor: pointer;
+  transition: background-color 150ms ease;
 }
 
 .not-found-page__button:hover {
-  background: #1e293b;
+  background: var(--shell-accent-hover, #4f46e5);
 }
 </style>

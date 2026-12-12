@@ -13,7 +13,13 @@ vi.mock('./core/composables/useTheme', async () => {
     useTheme: () => ({ themeClass: ref(''), themeStyles: ref({}) }),
   }
 })
-vi.mock('./core/utils/config', () => ({ initializeConfig: async () => {} }))
+vi.mock('./core/utils/config', async () => {
+  const { ref } = await import('vue')
+  return {
+    initializeConfig: async () => {},
+    audioConfig: ref({ volume: { master: 1, narration: 1, effects: 1 }, cues: {} }),
+  }
+})
 vi.mock('./core/utils/static-icons', () => ({ initializeStaticIcons: () => {} }))
 vi.mock('./core/utils/favicon', () => ({ initializeRuntimeFaviconSync: () => {} }))
 vi.mock('./core/utils/font-registry', () => ({
