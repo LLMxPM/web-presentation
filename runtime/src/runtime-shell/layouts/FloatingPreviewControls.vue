@@ -108,6 +108,19 @@
       >
         <Keyboard :size="15" />
       </button>
+
+      <button
+        type="button"
+        class="nav-button nav-button--theme"
+        data-testid="shell-theme-toggle"
+        :title="shellThemeTitle"
+        :aria-label="shellThemeLabel"
+        @click.stop="cycleShellTheme"
+      >
+        <Sun v-if="preference === 'light'" :size="15" />
+        <Moon v-else-if="preference === 'dark'" :size="15" />
+        <SunMoon v-else :size="15" />
+      </button>
     </div>
 
     <span class="floating-hud__divider" aria-hidden="true"></span>
@@ -135,7 +148,13 @@ import {
   LayoutGrid,
   Maximize2,
   Monitor,
+  Moon,
+  Sun,
+  SunMoon,
 } from '@lucide/vue'
+import { useShellTheme } from '@/core/composables/useShellTheme'
+
+const { preference, shellThemeLabel, shellThemeTitle, cycleShellTheme } = useShellTheme()
 
 interface Props {
   /** 当前页码（1 起；无页面时为 0）。 */
@@ -201,7 +220,7 @@ const emit = defineEmits<{
 .floating-hud:hover,
 .floating-hud:focus-within {
   opacity: 1;
-  border-color: rgba(255, 255, 255, 0.24);
+  border-color: var(--shell-border-strong, rgba(255, 255, 255, 0.16));
 }
 
 .floating-hud__group {

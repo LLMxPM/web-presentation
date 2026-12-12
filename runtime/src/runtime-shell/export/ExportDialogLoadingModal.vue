@@ -66,7 +66,7 @@ const emit = defineEmits<{
   align-items: center;
   justify-content: center;
   padding: 1.5rem;
-  background: rgba(5, 7, 9, 0.68);
+  background: var(--shell-backdrop, rgba(5, 7, 9, 0.68));
   backdrop-filter: blur(8px);
 }
 
@@ -86,7 +86,7 @@ const emit = defineEmits<{
   width: 34px;
   height: 34px;
   margin: 0 auto 1rem;
-  border: 3px solid rgba(255, 255, 255, 0.12);
+  border: 3px solid var(--shell-control-bg, rgba(255, 255, 255, 0.08));
   border-top-color: var(--shell-accent-text, #a5b4fc);
   border-radius: 9999px;
   animation: export-dialog-spin 0.8s linear infinite;

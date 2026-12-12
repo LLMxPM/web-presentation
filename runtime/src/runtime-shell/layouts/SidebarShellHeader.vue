@@ -51,7 +51,7 @@ const emit = defineEmits<{
   height: 48px;
   padding: 0 10px 0 14px;
   border-bottom: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
-  background: rgba(16, 20, 29, 0.65);
+  background: var(--shell-surface-subtle, rgba(16, 20, 29, 0.6));
   flex-shrink: 0;
 }
 

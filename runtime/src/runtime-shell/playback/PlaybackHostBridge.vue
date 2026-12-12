@@ -101,6 +101,18 @@
       <Keyboard :size="14" />
     </button>
     <button
+      type="button"
+      class="runtime-playback-controls__button"
+      data-testid="playback-theme-toggle"
+      :title="shellThemeTitle"
+      :aria-label="shellThemeLabel"
+      @click="cycleShellTheme"
+    >
+      <Sun v-if="preference === 'light'" :size="14" />
+      <Moon v-else-if="preference === 'dark'" :size="14" />
+      <SunMoon v-else :size="14" />
+    </button>
+    <button
       v-if="presenterAvailable"
       type="button"
       class="runtime-playback-controls__button"
@@ -131,12 +143,16 @@ import {
   Keyboard,
   Minimize2,
   Monitor,
+  Moon,
   Play,
   RotateCcw,
+  Sun,
+  SunMoon,
   Timer,
   Volume2,
   VolumeX,
 } from '@lucide/vue'
+import { useShellTheme } from '@/core/composables/useShellTheme'
 import { getRuntimeSession } from '@/core/router/runtime-session'
 import { isEditableKeyboardTarget } from '@/runtime-shell/keyboard/keyboard-map'
 import { usePlaybackHost } from './usePlaybackHost'
@@ -147,6 +163,7 @@ const emit = defineEmits<{ presenter: []; exit: []; shortcuts: [] }>()
 const { snapshot, errorMessage, wakeLockState, muted, canGoPrevious, canGoNext,
   start, stop, retry, goPrevious, goNext, toggleHold, toggleMute, refresh } = usePlaybackHost({ startOnMount: true })
 const session = getRuntimeSession(useRouter())
+const { preference, shellThemeLabel, shellThemeTitle, cycleShellTheme } = useShellTheme()
 
 /** 快捷键只改变保持或静音，不提供 Scene 暂停。 */
 function handleKeydown(event: KeyboardEvent): void {
@@ -344,7 +361,7 @@ onBeforeUnmount(() => clearInterval(tickTimer))
   bottom: 0;
   height: 2px;
   z-index: var(--shell-z-playback, 200);
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--shell-control-bg, rgba(255, 255, 255, 0.08));
   pointer-events: none;
 }
 
@@ -399,7 +416,7 @@ onBeforeUnmount(() => clearInterval(tickTimer))
   height: var(--shell-control-md, 32px);
   padding: 0 9px;
   color: var(--shell-text-secondary, #cbd5e1);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--shell-control-bg, rgba(255, 255, 255, 0.08));
   border: 1px solid transparent;
   border-radius: var(--shell-radius-pill, 9999px);
   cursor: pointer;

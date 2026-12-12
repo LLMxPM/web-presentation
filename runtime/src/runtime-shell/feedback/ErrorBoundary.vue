@@ -159,7 +159,7 @@ watch(
   padding: 12px;
   border-radius: var(--shell-radius-sm, 6px);
   border: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
-  background: rgba(9, 11, 16, 0.72);
+  background: var(--shell-code-bg, rgba(9, 11, 16, 0.72));
   color: var(--shell-danger, #f87171);
   font-family: var(--tw-font-code, monospace);
   font-size: 12px;

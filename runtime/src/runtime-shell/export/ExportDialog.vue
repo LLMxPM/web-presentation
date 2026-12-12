@@ -370,7 +370,7 @@ defineExpose({
 <style scoped>
 .export-dialog-backdrop {
   z-index: var(--shell-z-dialog, 400);
-  background: rgba(5, 7, 9, 0.68);
+  background: var(--shell-backdrop, rgba(5, 7, 9, 0.68));
   backdrop-filter: blur(8px);
 }
 
@@ -403,7 +403,7 @@ defineExpose({
 
 .export-option-card:hover {
   border-color: var(--shell-border-strong, rgba(255, 255, 255, 0.16));
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--shell-surface-hover, rgba(255, 255, 255, 0.08));
 }
 
 .export-option-card--active {
@@ -413,7 +413,7 @@ defineExpose({
 }
 
 .export-option-card__icon {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--shell-control-bg, rgba(255, 255, 255, 0.08));
   color: var(--shell-text-muted, #94a3b8);
 }
 
@@ -464,7 +464,7 @@ defineExpose({
 
 .export-dialog-footer {
   border-top: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
-  background: rgba(13, 16, 23, 0.72);
+  background: var(--shell-surface-subtle, rgba(16, 20, 29, 0.6));
 }
 
 .export-dialog-btn-secondary {

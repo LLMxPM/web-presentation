@@ -10,10 +10,12 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { useTheme } from '@runtime-kit/public/composables/theme/useTheme.v1'
+import { useShellTheme } from '@/core/composables/useShellTheme'
 import ToastContainer from '@/runtime-shell/feedback/ToastContainer.vue'
 import MediaPermissionPrompt from '@/runtime-shell/audio/MediaPermissionPrompt.vue'
 import { installRuntimeAudioBusLifecycle } from '@/core/audio/runtime-audio-bus'
 
+useShellTheme()
 const { themeClass, themeStyles } = useTheme()
 let disposeAudio: (() => void) | undefined
 

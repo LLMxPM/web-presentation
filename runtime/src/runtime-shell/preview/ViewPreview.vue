@@ -276,7 +276,7 @@ onUnmounted(() => {
 .runtime-view-preview-placeholder--loading {
   overflow: hidden;
   background:
-    radial-gradient(circle at 50% 45%, rgba(99, 102, 241, 0.08), transparent 60%),
+    radial-gradient(circle at 50% 45%, var(--shell-stage-glow, rgba(99, 102, 241, 0.08)), transparent 60%),
     var(--shell-surface, #161b26);
 }
 
@@ -285,7 +285,7 @@ onUnmounted(() => {
   width: 48px;
   height: 4px;
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--shell-control-bg, rgba(255, 255, 255, 0.08));
   overflow: hidden;
 }
 

@@ -18,7 +18,7 @@
     </div>
 
     <div class="space-y-2">
-      <div class="h-1.5 overflow-hidden rounded-full bg-white/10">
+      <div class="h-1.5 overflow-hidden rounded-full bg-[var(--shell-control-bg)]">
         <div
           class="h-full rounded-full bg-[var(--shell-accent)] transition-all duration-300"
           :style="{ width: `${progress.percentage}%` }"></div>

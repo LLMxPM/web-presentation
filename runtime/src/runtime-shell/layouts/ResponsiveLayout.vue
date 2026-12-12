@@ -784,7 +784,7 @@ const scaleRatio = computed(() => {
 .sidebar-mobile-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(5, 7, 9, 0.56);
+  background: var(--shell-backdrop, rgba(5, 7, 9, 0.68));
   backdrop-filter: blur(4px);
 }
 
@@ -797,7 +797,7 @@ const scaleRatio = computed(() => {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  background: radial-gradient(circle at 50% 35%, rgba(99, 102, 241, 0.06), transparent 62%), var(--shell-bg-stage, #11141b);
+  background: radial-gradient(circle at 50% 35%, var(--shell-stage-glow, rgba(99, 102, 241, 0.06)), transparent 62%), var(--shell-bg-stage, #11141b);
   padding: 1.75rem 1.75rem 4.25rem;
   box-sizing: border-box;
 }

@@ -18,6 +18,7 @@
  */
 import { watch, onMounted, onBeforeUnmount } from 'vue'
 import { useTheme } from '@runtime-kit/public/composables/theme/useTheme.v1'
+import { useShellTheme } from '@/core/composables/useShellTheme'
 import ToastContainer from '@/runtime-shell/feedback/ToastContainer.vue'
 import MediaPermissionPrompt from '@/runtime-shell/audio/MediaPermissionPrompt.vue'
 import { installRuntimeAudioBusLifecycle } from '@/core/audio/runtime-audio-bus'
@@ -28,6 +29,9 @@ onBeforeUnmount(() => disposeAudio?.())
  * 主应用组件
  * 提供路由视图容器并应用全局主题样式
  */
+
+// 同步外壳明暗外观（默认跟随系统），与幻灯片内容主题相互独立
+useShellTheme()
 
 // 应用主题样式到根元素（默认使用配置中的主题）
 const { themeClass, themeStyles } = useTheme()

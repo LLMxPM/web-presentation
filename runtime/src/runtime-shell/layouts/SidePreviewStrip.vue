@@ -406,7 +406,7 @@ onUnmounted(() => {
   flex-shrink: 0;
   padding: 10px;
   border-top: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
-  background: rgba(16, 20, 29, 0.55);
+  background: var(--shell-surface-subtle, rgba(16, 20, 29, 0.6));
 }
 
 .side-strip-footer__button {
@@ -484,12 +484,12 @@ onUnmounted(() => {
 }
 
 .side-strip-scroll::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--shell-scrollbar, rgba(255, 255, 255, 0.14));
   border-radius: 2px;
 }
 
 .side-strip-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.24);
+  background: var(--shell-scrollbar-hover, rgba(255, 255, 255, 0.24));
 }
 
 .scrollbar-none::-webkit-scrollbar {

@@ -73,7 +73,7 @@ const SHORTCUT_ITEMS = [
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: rgba(5, 7, 9, 0.68);
+  background: var(--shell-backdrop, rgba(5, 7, 9, 0.68));
   backdrop-filter: blur(8px);
 }
 

@@ -7,6 +7,7 @@
 import { createApp, nextTick } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { resetShellThemeForTests } from '@/core/composables/useShellTheme'
 import { runtimePreferenceKey } from '@/core/utils/runtime-preferences'
 import PresenterConsoleView from './PresenterConsoleView.vue'
 
@@ -114,6 +115,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  resetShellThemeForTests()
   localStorage.clear()
   document.body.innerHTML = ''
 })
@@ -205,6 +207,24 @@ describe('PresenterConsoleView', () => {
     await nextTick()
     expect(notesEl?.style.fontSize).toBe('16px')
     expect(localStorage.getItem(runtimePreferenceKey('presenter.notesFontSize'))).toBe('16')
+
+    app.unmount()
+  })
+
+  it('顶栏支持切换明亮与暗色控制台外观', async () => {
+    const { app, host } = mountPresenterConsoleView()
+    await nextTick()
+
+    const themeBtn = host.querySelector<HTMLButtonElement>('[data-testid="presenter-theme-toggle"]')
+    expect(themeBtn).not.toBeNull()
+
+    themeBtn?.click()
+    await nextTick()
+    expect(document.documentElement.dataset.shellTheme).toBe('light')
+
+    themeBtn?.click()
+    await nextTick()
+    expect(document.documentElement.dataset.shellTheme).toBe('dark')
 
     app.unmount()
   })
