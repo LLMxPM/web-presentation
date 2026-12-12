@@ -161,6 +161,44 @@ describe('runtime preview service token recovery', () => {
     expect(readFreshCacheEntry(cache, 'artifact-1')?.token).not.toBe(forged)
   })
 
+  it('两个独立缓存均从发起换票时计时，断网不能延长成员授权', async () => {
+    const replicas = [createServiceTokenCache(), createServiceTokenCache()]
+    const start = Date.now()
+    const now = vi.spyOn(Date, 'now').mockReturnValue(start)
+    const base = { artifactId: 'shared', previewToken: 'actor-1', backendApiBaseUrl: 'http://backend:8000' }
+    try {
+      // 模拟请求耗时 5 秒，两份缓存都必须在发出请求后的第 30 秒前失效。
+      fetchMock.mockImplementationOnce(async () => {
+        await Promise.resolve()
+        now.mockReturnValue(start + 5000)
+        return exchangeOkResponse('first', 30, 'shared')
+      })
+      fetchMock.mockResolvedValueOnce(exchangeOkResponse('second', 30, 'shared'))
+      await Promise.all(replicas.map(serviceTokenCache => resolveRuntimeServiceToken({ ...base, serviceTokenCache })))
+      now.mockReturnValue(start + 30_000)
+      for (const serviceTokenCache of replicas) {
+        fetchMock.mockRejectedValueOnce(new Error('offline'))
+        await expect(resolveRuntimeServiceToken({ ...base, serviceTokenCache }))
+          .rejects.toMatchObject({ statusCode: 502 })
+        expect(readFreshCacheEntry(serviceTokenCache, 'shared')).toBeNull()
+      }
+    } finally {
+      now.mockRestore()
+    }
+  })
+
+  it('同一 artifact 的其他票据不能复用已授权成员的正缓存', async () => {
+    const options = { artifactId: 'shared', backendApiBaseUrl: 'http://backend:8000',
+      serviceTokenCache: createServiceTokenCache(), previewToken: 'actor-1' }
+    fetchMock.mockResolvedValueOnce(exchangeOkResponse('valid', 30, 'shared'))
+    await resolveRuntimeServiceToken(options)
+    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 403 }))
+    await expect(resolveRuntimeServiceToken({ ...options, previewToken: 'revoked' }))
+      .rejects.toMatchObject({ statusCode: 403 })
+    expect((await resolveRuntimeServiceToken(options)).token).toBe('valid')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
   it('过期 preview token 被 Backend 拒绝时应抛出结构化错误', async () => {
     const cache = createServiceTokenCache()
     fetchMock.mockResolvedValueOnce(

@@ -5,7 +5,7 @@
  * - PreviewContextToken：浏览器持有的最小权限预览票据，绑定单个 artifact / 工作空间 / 入口，
  *   由 Backend 签发并带过期时间；只用于预览鉴权与内部换票，不授予构建、诊断等其它能力。
  * - Runtime 服务令牌：`sub=runtime-service`、`scope=runtime-artifact-read`，绑定 `artifact_id`，
- *   TTL 与 PreviewContextToken 剩余有效期对齐（至少 60 秒），只能读取该 artifact 的内部接口；
+ *   TTL 受 PreviewContextToken 剩余有效期约束，成员换票最长 30 秒，只能读取该 artifact 的内部接口；
  *   仅在 Runtime → Backend 受信内网链路使用，禁止写入预览 HTML 或任何浏览器可见响应。
  * - 进程内缓存只用于加速：缓存缺失、过期或进程重启都不影响正确性，可通过换票接口重新获取。
  *
