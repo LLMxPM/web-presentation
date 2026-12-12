@@ -19,6 +19,38 @@ async def test_membership_scope(team):
             detail = await actor.get(f"/api/workspaces/{workspace_id}")
             assert detail.status_code == (200 if workspace_id in expected else 403)
 
+
+async def test_freeze_authorization_allows_cleanup(team, monkeypatch):
+    """关闭试用开关后不能继续扩权，已加入成员可读，所有者仍可撤回和清退。"""
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "workspace_collaboration_enabled", True)
+    outbox = team.url + "/invitations"
+    invite = {"username": "guest", "expected_user_id": team.ids["guest"], "role": "viewer"}
+    pending = (await team.owner.post(outbox, json=invite)).json()["id"]
+    monkeypatch.setattr(settings, "workspace_collaboration_enabled", False)
+    assert (await team.editor.get(team.url)).json()["collaboration_enabled"] is False
+    attempts = [
+        await team.owner.post(outbox, json=invite),
+        await team.guest.post(f"/api/me/workspace-invitations/{pending}/accept"),
+        await team.owner.patch(team.url + f"/members/{team.ids['viewer']}",
+                               json={"role": "member", "expected_revision": 1}),
+        await team.owner.post(team.url + "/transfer-ownership", json={
+            "target_user_id": team.ids["editor"], "target_revision": 1, "owner_revision": 1,
+        }),
+    ]
+    for response in attempts:
+        assert response.status_code == 403 and response.json()["code"] == "COLLABORATION_DISABLED"
+    assert (await team.owner.delete(f"{outbox}/{pending}")).status_code == 204
+    editor = team.url + f"/members/{team.ids['editor']}"
+    reduced = await team.owner.patch(editor, json={"role": "viewer", "expected_revision": 1})
+    assert reduced.json()["revision"] == 2
+    assert (await team.owner.delete(editor + "?expected_revision=2")).status_code == 204
+    assert (await team.viewer.delete(team.url + "/membership?expected_revision=1")).status_code == 204
+    assert (await team.owner.get(team.url + "/members")).json()["total"] == 1
+
+
 async def test_invite_leave_and_rejoin(team, monkeypatch):
     """接受需匹配收件人，退出后不能用旧邀请或旧版本删除再次加入的关系。"""
     from app.core.config import get_settings

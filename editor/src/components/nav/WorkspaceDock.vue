@@ -23,7 +23,7 @@
 
     <div class="mt-auto flex flex-col items-center pt-1.5">
       <UiIconButton
-        v-if="drawerClosed"
+        v-if="!hideLibrary && drawerClosed"
         variant="primary"
         size="md"
         class="library-drawer-trigger !h-10 !w-10 !rounded-full shadow-popover"
@@ -55,6 +55,7 @@ import {
 
 const props = defineProps<{
   workspaceId: number
+  hideLibrary?: boolean
   activeKey: WorkspaceRouteKey
 }>()
 

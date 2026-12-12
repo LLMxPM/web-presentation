@@ -4,15 +4,23 @@
     <header class="flex flex-wrap items-center gap-2">
       <h1 class="mr-auto truncate text-lg font-semibold">{{ space.name }} · {{ heading }}</h1>
       <span class="rounded-md bg-surface-selected px-2 py-1 text-xs text-accent">只读成员</span>
+      <UiButton v-if="projectId" variant="secondary" size="sm" @click="showRoutes">项目路由</UiButton>
       <UiButton v-if="projectId" variant="secondary" size="sm" @click="showBuilds">已有构建</UiButton>
       <UiButton v-if="projectId" size="sm" @click="preview('project', projectId)">放映项目</UiButton>
     </header>
     <div class="flex flex-wrap items-center gap-1">
       <RouterLink v-for="tab in tabs" :key="tab.path" :to="root + tab.path"
-        class="rounded-md px-3 py-2 hover:bg-surface-hover" active-class="bg-surface-selected text-accent">{{ tab.name }}</RouterLink>
+        class="rounded-md px-3 py-2 hover:bg-surface-hover" :class="route.fullPath === root + tab.path ? 'bg-surface-selected text-accent' : ''">{{ tab.name }}</RouterLink>
       <RouterLink v-if="projectId" :to="root + '/projects/' + projectId + '/pages'" class="px-2 text-accent">项目页面</RouterLink>
     </div>
-    <UiInput v-if="!pageId" v-model="keyword" placeholder="按名称搜索，按回车确认" aria-label="搜索内容" @keydown.enter="search" />
+    <div v-if="!pageId" class="flex flex-wrap items-center gap-2">
+      <div class="min-w-40 flex-1">
+        <UiInput v-model="keyword" placeholder="按名称搜索，按回车确认" aria-label="搜索内容" @keydown.enter="search" />
+      </div>
+      <UiButton size="sm" variant="secondary" :aria-pressed="archived" @click="archived = !archived; search()">
+        {{ archived ? '返回启用内容' : '查看已归档内容' }}
+      </UiButton>
+    </div>
     <p v-if="loading" role="status">正在读取…</p>
     <p v-else-if="failure" role="alert">{{ failure }} <UiButton variant="ghost" @click="load">重试</UiButton></p>
     <p v-else-if="!rows.length" class="py-10 text-center text-text-muted">暂无可查看的内容</p>
@@ -28,7 +36,7 @@
         </div>
         <a v-if="row.download" class="text-accent" :href="row.download" download>原文件</a>
         <UiButton v-if="row.source" size="sm" variant="ghost" @click="detail = row">{{ row.kind ? '源码与历史' : '查看配置' }}</UiButton>
-        <UiButton v-if="row.kind" size="sm" variant="secondary" @click="preview(row.kind, row.id, row.version)">预览</UiButton>
+        <UiButton v-if="row.kind && !archived" size="sm" variant="secondary" @click="preview(row.kind, row.id, row.version)">预览</UiButton>
       </article>
     </div>
     <div v-if="total > size" class="flex justify-end gap-2">
@@ -46,8 +54,21 @@
       </div>
       <template #footer>
         <UiButton variant="ghost" @click="detail = undefined">关闭</UiButton>
-        <UiButton v-if="history && detail.kind" @click="preview(detail.kind, detail.id, history.version)">预览 v{{ history.version }}</UiButton>
+        <UiButton v-if="history && detail.kind && !archived" @click="preview(detail.kind, detail.id, history.version)">预览 v{{ history.version }}</UiButton>
       </template>
+    </UiDialog>
+    <UiDialog v-if="routes" :open="true" title="项目路由" @update:open="routes = undefined">
+      <p v-if="!routes.length" class="text-text-muted">暂无项目路由</p>
+      <ol class="min-h-0 space-y-2 overflow-y-auto text-sm">
+        <li v-for="node in routes" :key="node.id" class="break-all border-b border-border pb-2">
+          <strong>{{ node.display_title }}</strong> {{ node.route }} {{ node.hidden ? '（隐藏）' : '' }}
+          <ol v-if="node.children?.length" class="space-y-1 pl-4 pt-2">
+            <li v-for="child in node.children" :key="child.id">
+              {{ child.display_title }} · {{ child.route }} {{ child.hidden ? '（隐藏）' : '' }}
+            </li>
+          </ol>
+        </li>
+      </ol>
     </UiDialog>
     <UiDialog v-if="builds" :open="true" title="已生成的构建" @update:open="builds = undefined">
       <p v-if="!builds.length">暂无可用构建</p>
@@ -63,17 +84,17 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { listProjects, listPages, getPage, listComponents, listPageVersions, listComponentVersions,
+import { listProjects, getProjectRoutes, listPages, getPage, getComponent, listComponents, listPageVersions, listComponentVersions,
   getPageVersionContent, getComponentVersionContent } from '@/api/catalog'
 import { getProjectBuildJobAccess, listProjectBuildJobs, downloadProjectBuildArtifact } from '@/api/builds'
 import { createProjectPreviewArtifact, createPageVersionPreviewArtifact, createComponentPreviewArtifact,
   createAssetPreviewArtifact, createComponentVersionPreviewArtifact } from '@/api/preview'
-import { listWorkspaceAssets } from '@/api/assets'
+import { listWorkspaceAssets, listWorkspaceFonts } from '@/api/assets'
 import { listWorkspaceStyles } from '@/api/styles'
 import { listWorkspaceThemes } from '@/api/themes'
 import { getErrorMessage } from '@/api/http'
 import { UiButton, UiDialog, UiInput } from '@/components/ui'
-import type { WorkspaceItem } from '@/types/api'
+import type { ProjectRouteTreeItem, RecordStatus, WorkspaceItem } from '@/types/api'
 import { Message } from '@/utils/message'
 import { formatDateTime } from '@/utils/format'
 
@@ -93,7 +114,8 @@ const props = defineProps<{ space: WorkspaceItem }>()
 const route = useRoute()
 const root = `/workspaces/${props.space.id}`
 const tabs = [{ path: '/home', name: '项目' }, { path: '/home?allPages=1', name: '全部页面' },
-  { path: '/components', name: '组件' }, { path: '/assets', name: '资源' }, { path: '/themes', name: '主题' }, { path: '/styles', name: '样式' }]
+  { path: '/components', name: '组件' }, { path: '/assets', name: '资源' }, { path: '/themes', name: '主题' },
+  { path: '/themes?fonts=1', name: '字体' }, { path: '/styles', name: '样式' }]
 const projectId = Number(route.params.projectId)
 const pageId = Number(route.params.pageId)
 const heading = computed(() => pageId ? '页面' : projectId ? '项目页面' : tabs.find(t => root + t.path === route.fullPath)?.name || '项目')
@@ -103,8 +125,10 @@ const failure = ref('')
 const detail = ref<Row>()
 const history = ref<{ text: string; version: number }>()
 const versions = ref<number[]>([])
+const routes = ref<ProjectRouteTreeItem[]>()
 const builds = ref<Awaited<ReturnType<typeof listProjectBuildJobs>>>()
 const page = ref(1)
+const archived = ref(false)
 const keyword = ref('')
 const total = ref(0)
 const size = 24
@@ -116,7 +140,8 @@ async function load() {
   const seq = ++generation
   loading.value = true
   failure.value = ''
-  const params = { workspace_id: props.space.id, status: 'active' as const, page: page.value, page_size: size, keyword: keyword.value }
+  const status: RecordStatus = archived.value ? 'archived' : 'active'
+  const params = { workspace_id: props.space.id, status, page: page.value, page_size: size, keyword: keyword.value }
   try {
     let items: Row[]
     let count: number
@@ -129,13 +154,24 @@ async function load() {
           description: p.speaker_notes || p.summary || p.code, image: p.screenshot_url,
           to: !pageId && p.project_id ? `${root}/projects/${p.project_id}/pages/${p.id}` : undefined }))
     } else if (route.name === 'components') {
-      const data = await listComponents(params)
+      const id = Number(route.query.componentId)
+      const data = id && !archived.value && !keyword.value ? { items: [await getComponent(id)], total: 1 }
+        : await listComponents(params)
+      if (data.items.some(c => c.workspace_id !== props.space.id)) {
+        if (generation === seq) failure.value = '组件与当前工作空间不匹配。'
+        return
+      }
       count = data.total
       items = data.items.map(c => ({ id: c.id, title: c.name, kind: 'component', source: c.content, description: c.summary || c.code }))
     } else if (route.name === 'assets') {
       const data = await listWorkspaceAssets(props.space.id, params)
       count = data.total
       items = data.items.map(a => ({ id: a.id, title: a.original_name, kind: 'asset', download: a.url, description: a.name }))
+    } else if (route.name === 'themes' && route.query.fonts) {
+      const data = await listWorkspaceFonts(props.space.id, params)
+      count = data.total
+      items = data.items.map(font => ({ id: font.id, title: font.font_family, download: font.asset_url,
+        description: [font.font_weight, font.font_style, font.asset_name].join(' · ') }))
     } else if (route.name === 'themes' || route.name === 'workspaceStyles') {
       const data = await (route.name === 'themes' ? listWorkspaceThemes : listWorkspaceStyles)(props.space.id, params)
       count = data.total
@@ -194,6 +230,13 @@ async function readVersion(version: number) {
     const text = item.kind === 'page' ? (await getPageVersionContent(item.id, version)).resolved_content
       : (await getComponentVersionContent(item.id, version)).content
     if (detail.value === item) history.value = { text, version }
+  } catch (error) { report(error) }
+}
+
+/** 复用当前项目的已保存路由树，保留分组与隐藏页，不挂载路由编辑表单。 */
+async function showRoutes() {
+  try {
+    routes.value = (await getProjectRoutes(projectId)).routes
   } catch (error) { report(error) }
 }
 

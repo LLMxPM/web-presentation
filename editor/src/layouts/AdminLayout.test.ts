@@ -21,6 +21,7 @@ const routerMock = vi.hoisted(() => ({
 }))
 const catalogApiMocks = vi.hoisted(() => ({
   getWorkspace: vi.fn(),
+  listProjects: vi.fn(),
   getProject: vi.fn(),
   getPage: vi.fn(),
 }))
@@ -66,7 +67,7 @@ vi.mock('vue-router', async () => {
 })
 
 vi.mock('@/api/catalog', () => ({
-  listProjects: async () => ({ items: [], total: 0 }),
+  listProjects: (...args: unknown[]) => catalogApiMocks.listProjects(...args),
   getWorkspace: (...args: unknown[]) => catalogApiMocks.getWorkspace(...args),
   getProject: (...args: unknown[]) => catalogApiMocks.getProject(...args),
   getPage: (...args: unknown[]) => catalogApiMocks.getPage(...args),
@@ -124,6 +125,7 @@ describe('AdminLayout', () => {
   beforeEach(() => {
     routerMock.push.mockReset()
     catalogApiMocks.getWorkspace.mockReset()
+    catalogApiMocks.listProjects.mockReset().mockResolvedValue({ items: [], total: 0 })
     catalogApiMocks.getProject.mockReset()
     catalogApiMocks.getPage.mockReset()
     catalogApiMocks.getWorkspace.mockResolvedValue({ id: 1, name: '演示空间' })
@@ -156,6 +158,28 @@ describe('AdminLayout', () => {
     expect(await screen.findByTestId('workspace-reader')).toBeInTheDocument()
     expect(screen.queryByTestId('agent-sidebar')).toBeNull()
     expect(screen.queryByTestId('route-view')).toBeNull()
+    expect(screen.queryByRole('button', { name: '打开素材 / 组件侧栏' })).toBeNull()
+  })
+
+  it('只读成员可以查看已归档项目，不显示恢复或删除操作', async () => {
+    catalogApiMocks.getWorkspace.mockResolvedValue({ id: 1, name: '审阅', status: 'active', my_role: 'viewer' })
+    catalogApiMocks.listProjects.mockResolvedValueOnce({ items: [], total: 0 })
+      .mockResolvedValueOnce({ items: [{ id: 2, name: '往期汇报' }], total: 1 })
+    renderLayout()
+    await fireEvent.click(await screen.findByRole('button', { name: '查看已归档内容' }))
+    expect(await screen.findByText('往期汇报')).toBeTruthy()
+    expect(catalogApiMocks.listProjects).toHaveBeenLastCalledWith(expect.objectContaining({ workspace_id: 1, status: 'archived' }))
+    expect(screen.queryByRole('button', { name: /恢复|删除|预览/ })).toBeNull()
+  })
+
+  it('深链指向其他空间项目时不挂载编辑器、助手和项目标题', async () => {
+    setRoute({ name: 'pages', params: { workspaceId: '1', projectId: '2' }, query: {}, meta: {} })
+    catalogApiMocks.getProject.mockResolvedValue({ id: 2, name: '其他空间项目', workspace_id: 7 })
+    renderLayout()
+    expect(await screen.findByText(/链接与空间不匹配/)).toBeTruthy()
+    expect(screen.queryByTestId('route-view')).toBeNull()
+    expect(screen.queryByTestId('agent-sidebar')).toBeNull()
+    expect(screen.queryByTestId('project-quick-switcher')).toBeNull()
   })
 
   it('窄窗口受限模式应保留明确提示', () => {
@@ -187,7 +211,7 @@ describe('AdminLayout', () => {
   it('点击 Dock 底部胶囊应打开素材/组件抽屉', async () => {
     renderLayout()
 
-    await fireEvent.click(screen.getByRole('button', { name: '打开素材 / 组件侧栏' }))
+    await fireEvent.click(await screen.findByRole('button', { name: '打开素材 / 组件侧栏' }))
 
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(await screen.findByTestId('asset-panel')).toBeInTheDocument()

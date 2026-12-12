@@ -1,7 +1,7 @@
 <!-- 文件功能：后台主布局，统一承载顶部栏、左侧 AI 助手、主工作区与右侧工作空间 Dock。 -->
 <template>
   <div data-testid="admin-layout" class="admin-layout flex h-screen min-w-0 overflow-hidden bg-canvas text-text">
-    <aside v-if="sidebarsVisible && canUseAgent" class="admin-layout-agent">
+    <aside v-if="sidebarsVisible && canEdit" class="admin-layout-agent">
       <AgentGlobalSidebar
         :expanded="agentSidebarExpanded"
         :workspace-id="workspaceId"
@@ -18,7 +18,7 @@
     </aside>
 
     <AgentFloatingTrigger
-      v-if="sidebarsVisible && workspaceId && canUseAgent"
+      v-if="sidebarsVisible && workspaceId && canEdit"
       :expanded="agentSidebarExpanded"
       @update:expanded="handleAgentSidebarUpdate"
     />
@@ -49,7 +49,7 @@
             <WorkspaceSwitcher />
           </div>
           <nav
-            v-if="!globalPageTitle && headerBreadcrumbs.length > 0"
+            v-if="!globalPageTitle && !scopeBlocked && headerBreadcrumbs.length > 0"
             aria-label="当前位置"
             class="admin-layout-breadcrumb flex min-w-0 items-center gap-2 text-sm font-semibold text-text-muted"
           >
@@ -101,7 +101,7 @@
               <p>该空间已归档、访问权限已变化或链接与空间不匹配。已停止自动保存和预览续签。</p>
               <UiButton @click="router.replace('/')">返回可用空间</UiButton>
             </div>
-            <div v-else-if="workspaceId && !workspaceQuery.data.value" class="p-4 text-sm" role="status">正在检查工作空间权限…</div>
+            <div v-else-if="scopeLoading" class="p-4 text-sm" role="status">正在检查工作空间权限…</div>
             <WorkspaceReader v-else-if="reader && workspaceQuery.data.value" :key="route.fullPath" :space="workspaceQuery.data.value" />
             <RouterView v-else v-slot="{ Component }">
               <Transition name="page" mode="out-in">
@@ -115,6 +115,7 @@
           v-if="workspaceDockVisible && workspaceId"
           :workspace-id="workspaceId"
           :active-key="activeWorkspaceRouteKey"
+          :hide-library="!canEdit"
           @navigate="handleDockNavigate"
         />
       </div>
@@ -131,7 +132,7 @@
       </div>
       <template #footer><UiButton variant="secondary" @click="localDrafts = []">已复制，关闭</UiButton></template>
     </UiDialog>
-    <LibraryDrawerHost v-if="!reader && !scopeBlocked" :workspace-id="workspaceId" />
+    <LibraryDrawerHost v-if="canEdit" :workspace-id="workspaceId" />
 
     <div data-testid="admin-layout-restricted-notice" class="admin-layout-restricted-notice" role="status">
       当前窗口宽度较小，已隐藏辅助面板。建议使用至少 960px 宽的桌面窗口进行完整创作。
@@ -284,7 +285,7 @@ const projectQuery = useQuery(
   computed(() => ({
     queryKey: ['project', projectId.value],
     queryFn: () => getProject(projectId.value as number),
-    enabled: !!projectId.value && workspaceQuery.data.value?.status !== 'archived',
+    enabled: !!projectId.value && workspaceQuery.isSuccess.value && workspaceQuery.data.value?.status !== 'archived',
   })),
 )
 
@@ -292,7 +293,7 @@ const pageQuery = useQuery(
   computed(() => ({
     queryKey: ['page', pageId.value],
     queryFn: () => getPage(pageId.value as number),
-    enabled: !!pageId.value && workspaceQuery.data.value?.status !== 'archived',
+    enabled: !!pageId.value && workspaceQuery.isSuccess.value && workspaceQuery.data.value?.status !== 'archived',
     refetchInterval: 30_000,
     refetchOnWindowFocus: 'always' as const,
   })),
@@ -309,10 +310,14 @@ const scopeBlocked = computed(() => {
   const project = projectQuery.data.value
   const page = pageQuery.data.value
   return workspaceQuery.isError.value || workspaceQuery.data.value?.status === 'archived'
+    || !!(projectId.value && projectQuery.isError.value) || !!(pageId.value && pageQuery.isError.value)
     || !!(projectId.value && project?.workspace_id && project.workspace_id !== workspaceId.value)
     || !!(pageId.value && page?.workspace_id && (page.workspace_id !== workspaceId.value || page.project_id !== projectId.value))
 })
-const canUseAgent = computed(() => !scopeBlocked.value && !reader.value && (!workspaceId.value || !!workspaceQuery.data.value))
+// 深链中的空间、项目、页面必须对应同一条归属链，核对完成前不挂载自动保存和助手。
+const scopeLoading = computed(() => !!workspaceId.value && (!workspaceQuery.data.value
+  || !!(projectId.value && !projectQuery.data.value) || !!(pageId.value && !pageQuery.data.value)))
+const canEdit = computed(() => !scopeBlocked.value && !reader.value && !scopeLoading.value)
 
 /** 从可编辑降到只读或失去访问权时，先收回草稿，再卸载带写入能力的子树。 */
 watch(() => scopeBlocked.value || reader.value, disabled => {
