@@ -11881,6 +11881,346 @@
         }
       }
     },
+    "/api/admin/backups": {
+      "get": {
+        "tags": [
+          "admin-backups"
+        ],
+        "summary": "Overview",
+        "description": "返回配置、恢复点和任务进度。",
+        "operationId": "overview_api_admin_backups_get",
+        "parameters": [
+          {
+            "name": "wp_user_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Wp User Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupOverview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/backups/policy": {
+      "put": {
+        "tags": [
+          "admin-backups"
+        ],
+        "summary": "Update Policy",
+        "description": "更新仓库的执行时间和保留策略。",
+        "operationId": "update_policy_api_admin_backups_policy_put",
+        "parameters": [
+          {
+            "name": "wp_user_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Wp User Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupPolicy"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupPolicy"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/backups/snapshots": {
+      "post": {
+        "tags": [
+          "admin-backups"
+        ],
+        "summary": "Create Snapshot",
+        "description": "手动创建一个不会自动过期的恢复点。",
+        "operationId": "create_snapshot_api_admin_backups_snapshots_post",
+        "parameters": [
+          {
+            "name": "wp_user_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Wp User Session"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupJob"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/backups/snapshots/{sid}/verify": {
+      "post": {
+        "tags": [
+          "admin-backups"
+        ],
+        "summary": "Verify Snapshot",
+        "description": "启动全量回读及恢复版本预检。",
+        "operationId": "verify_snapshot_api_admin_backups_snapshots__sid__verify_post",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Sid"
+            }
+          },
+          {
+            "name": "wp_user_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Wp User Session"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupJob"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/backups/snapshots/{sid}": {
+      "delete": {
+        "tags": [
+          "admin-backups"
+        ],
+        "summary": "Delete Snapshot",
+        "description": "删除单个恢复点及不再被引用的文件。",
+        "operationId": "delete_snapshot_api_admin_backups_snapshots__sid__delete",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Sid"
+            }
+          },
+          {
+            "name": "wp_user_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Wp User Session"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupJob"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/backups/jobs/{job_id}/cancel": {
+      "post": {
+        "tags": [
+          "admin-backups"
+        ],
+        "summary": "Cancel",
+        "description": "按任务编号协作取消。",
+        "operationId": "cancel_api_admin_backups_jobs__job_id__cancel_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "wp_user_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Wp User Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupJob"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/settings": {
       "get": {
         "tags": [
@@ -31561,6 +31901,313 @@
         ],
         "title": "AuthUser",
         "description": "当前登录用户信息。"
+      },
+      "BackupJob": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "create",
+              "verify",
+              "delete"
+            ],
+            "title": "Action"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "title": "Snapshot Id"
+          },
+          "operator": {
+            "type": "string",
+            "title": "Operator"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "default": "running"
+          },
+          "phase": {
+            "type": "string",
+            "title": "Phase",
+            "default": "准备中"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "default": 0
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed",
+            "default": 0
+          },
+          "processed_bytes": {
+            "type": "integer",
+            "title": "Processed Bytes",
+            "default": 0
+          },
+          "bytes_per_second": {
+            "type": "integer",
+            "title": "Bytes Per Second",
+            "default": 0
+          },
+          "remaining_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Seconds"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "action",
+          "snapshot_id",
+          "operator",
+          "started_at"
+        ],
+        "title": "BackupJob",
+        "description": "任务进度只报告脱敏后的错误，保留触发者供审计。"
+      },
+      "BackupOverview": {
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "notice": {
+            "type": "string",
+            "title": "Notice",
+            "default": ""
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "directory": {
+            "type": "string",
+            "title": "Directory",
+            "default": ""
+          },
+          "free_bytes": {
+            "type": "integer",
+            "title": "Free Bytes",
+            "default": 0
+          },
+          "used_bytes": {
+            "type": "integer",
+            "title": "Used Bytes",
+            "default": 0
+          },
+          "next_run": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Run"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/BackupPolicy"
+          },
+          "snapshots": {
+            "items": {
+              "$ref": "#/components/schemas/BackupSnapshot"
+            },
+            "type": "array",
+            "title": "Snapshots"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/BackupJob"
+            },
+            "type": "array",
+            "title": "Jobs"
+          },
+          "maintenance": {
+            "type": "boolean",
+            "title": "Maintenance",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "available",
+          "timezone"
+        ],
+        "title": "BackupOverview",
+        "description": "后台轮询视图，未启用时允许查看部署提示。"
+      },
+      "BackupPolicy": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": false
+          },
+          "time": {
+            "type": "string",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Time",
+            "default": "03:00"
+          },
+          "daily": {
+            "type": "integer",
+            "maximum": 365,
+            "minimum": 1,
+            "title": "Daily",
+            "default": 7
+          },
+          "weekly": {
+            "type": "integer",
+            "maximum": 104,
+            "minimum": 0,
+            "title": "Weekly",
+            "default": 4
+          },
+          "monthly": {
+            "type": "integer",
+            "maximum": 120,
+            "minimum": 0,
+            "title": "Monthly",
+            "default": 6
+          },
+          "screenshots": {
+            "type": "boolean",
+            "title": "Screenshots",
+            "default": true
+          },
+          "builds": {
+            "type": "boolean",
+            "title": "Builds",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "BackupPolicy",
+        "description": "按平台时区每天执行，日、周、月保留集合取并集，手动快照独立保留。"
+      },
+      "BackupSnapshot": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "automatic": {
+            "type": "boolean",
+            "title": "Automatic"
+          },
+          "database": {
+            "type": "string",
+            "enum": [
+              "sqlite",
+              "postgresql"
+            ],
+            "title": "Database"
+          },
+          "revision": {
+            "type": "string",
+            "title": "Revision"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "screenshots": {
+            "type": "boolean",
+            "title": "Screenshots"
+          },
+          "builds": {
+            "type": "boolean",
+            "title": "Builds"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "logical_bytes": {
+            "type": "integer",
+            "title": "Logical Bytes"
+          },
+          "added_bytes": {
+            "type": "integer",
+            "title": "Added Bytes"
+          },
+          "database_bytes": {
+            "type": "integer",
+            "title": "Database Bytes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "created_at",
+          "automatic",
+          "database",
+          "revision",
+          "version",
+          "source",
+          "screenshots",
+          "builds",
+          "count",
+          "logical_bytes",
+          "added_bytes",
+          "database_bytes"
+        ],
+        "title": "BackupSnapshot",
+        "description": "恢复点对外仅显示统计及兼容信息，不含对象路径或秘密。"
       },
       "Body_create_project_template_package_preview_artifact_api_workspaces__workspace_id__template_packages_preview_artifact_post": {
         "properties": {

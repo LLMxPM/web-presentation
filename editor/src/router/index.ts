@@ -172,6 +172,12 @@ const routes = [
             component: () => import('@/views/AdminSettingsView.vue'),
             meta: { hideSidebars: true, platformAdmin: true, globalPageTitle: '设置与管理' },
           },
+          {
+            path: 'platform/backups',
+            name: 'platformBackups',
+            component: () => import('@/views/AdminBackupsView.vue'),
+            meta: { hideSidebars: true, platformAdmin: true, globalPageTitle: '设置与管理' },
+          },
         ],
       },
       {

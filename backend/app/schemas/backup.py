@@ -1,0 +1,72 @@
+"""文件功能：定义平台备份策略、恢复点、任务进度与管理员接口契约。"""
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class BackupPolicy(BaseModel):
+    """按平台时区每天执行，日、周、月保留集合取并集，手动快照独立保留。"""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    enabled: bool = False
+    time: str = Field(default="03:00", pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
+    daily: int = Field(default=7, ge=1, le=365)
+    weekly: int = Field(default=4, ge=0, le=104)
+    monthly: int = Field(default=6, ge=0, le=120)
+    screenshots: bool = True
+    builds: bool = True
+
+
+class BackupSnapshot(BaseModel):
+    """恢复点对外仅显示统计及兼容信息，不含对象路径或秘密。"""
+
+    id: str = Field(pattern="^[0-9a-f]{32}$")
+    created_at: datetime
+    automatic: bool
+    database: Literal["sqlite", "postgresql"]
+    revision: str
+    version: str
+    source: str
+    screenshots: bool
+    builds: bool
+    count: int
+    logical_bytes: int
+    added_bytes: int
+    database_bytes: int
+
+
+class BackupJob(BaseModel):
+    """任务进度只报告脱敏后的错误，保留触发者供审计。"""
+
+    id: str
+    action: Literal["create", "verify", "delete"]
+    snapshot_id: str
+    operator: str
+    status: Literal["running", "succeeded", "failed", "cancelled"] = "running"
+    phase: str = "准备中"
+    started_at: datetime
+    finished_at: datetime | None = None
+    total: int = 0
+    completed: int = 0
+    processed_bytes: int = 0
+    bytes_per_second: int = 0
+    remaining_seconds: int | None = None
+    message: str = ""
+
+
+class BackupOverview(BaseModel):
+    """后台轮询视图，未启用时允许查看部署提示。"""
+
+    available: bool
+    notice: str = ""
+    timezone: str
+    directory: str = ""
+    free_bytes: int = 0
+    used_bytes: int = 0
+    next_run: datetime | None = None
+    policy: BackupPolicy = Field(default_factory=BackupPolicy)
+    snapshots: list[BackupSnapshot] = Field(default_factory=list)
+    jobs: list[BackupJob] = Field(default_factory=list)
+    maintenance: bool = False

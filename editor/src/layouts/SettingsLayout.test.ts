@@ -105,6 +105,7 @@ describe('SettingsLayout', () => {
     expect(screen.queryByText('平台管理')).toBeNull()
     expect(screen.queryByText('用户管理')).toBeNull()
     expect(screen.queryByText('系统设置')).toBeNull()
+    expect(screen.queryByText('备份与恢复')).toBeNull()
   })
 
   it('平台管理员访问时同时展示个人设置与平台管理两组导航', () => {
@@ -125,6 +126,7 @@ describe('SettingsLayout', () => {
     expect(screen.getByText('平台管理')).toBeTruthy()
     expect(screen.getByText('用户管理')).toBeTruthy()
     expect(screen.getByText('系统设置')).toBeTruthy()
+    expect(screen.getByText('备份与恢复')).toBeTruthy()
   })
 
   it('导航链接应透传 returnTo 查询参数', () => {

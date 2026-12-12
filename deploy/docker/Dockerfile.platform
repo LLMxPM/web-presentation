@@ -40,6 +40,9 @@ COPY packages/render-contracts /app/packages/render-contracts
 RUN uv sync --package backend --frozen --no-dev --no-install-project
 
 
+FROM postgres:18-bookworm AS backup-client
+FROM postgres:16-bookworm AS backup-client16
+
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim AS platform-runtime
 
 LABEL org.opencontainers.image.title="web-presentation"
@@ -62,11 +65,17 @@ RUN set -eux; \
         | xargs -0 -r sed -i "s|deb.debian.org|${DEBIAN_MIRROR}|g"; \
     fi; \
     apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl nginx \
+    && apt-get install -y --no-install-recommends ca-certificates curl nginx libpq5 liblz4-1 libzstd1 \
     && rm -f /etc/nginx/sites-enabled/default /etc/nginx/sites-available/default \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app/backend
+
+# 在独立备份线程执行原生工具，兼容平台使用的 PostgreSQL 16。
+COPY --from=backup-client /usr/lib/postgresql/18/bin/pg_dump /usr/lib/postgresql/18/bin/pg_restore /usr/local/bin/
+COPY --from=backup-client /usr/lib/*/libpq.so.5.* /usr/local/lib/
+COPY --from=backup-client16 /usr/lib/postgresql/16/bin/pg_dump /usr/lib/postgresql/16/bin/pg_restore /usr/local/lib/wp-pg16/
+RUN ldconfig && pg_dump --version && pg_restore --version && /usr/local/lib/wp-pg16/pg_dump --version
 
 COPY --from=backend-deps /app/.venv /app/.venv
 COPY backend/ /app/backend/

@@ -1,5 +1,7 @@
 # 备份与恢复
 
+单 Backend 进程推荐使用[应用备份与离线恢复](./application-backup.md)。它支持本地和 S3 业务文件，备份目标是独立文件系统目录或 NAS 挂载。下文保留手动运维方案和部署配置核对清单，多副本环境继续采用运维方案。
+
 生产环境备份应覆盖数据库、资源文件、构建产物、密钥和**与数据匹配的版本信息**。只备份容器镜像或只备份数据库，都不能证明平台可恢复。完整清单、恢复顺序、RPO/RTO 目标与隔离演练入口见下文；对应架构项 AR-06 / W06，验收以 M07 为准。
 
 ## 1. 备份清单（缺一不可）
@@ -17,7 +19,7 @@
 
 `lite-data` volume 同时保存 SQLite 数据库、本地资源、截图、构建产物和 Runtime RSA 私钥。备份时应完整备份该 volume；只复制 `web_presentation.db` 会遗漏资源文件和密钥。
 
-容器运行中备份 SQLite 文件时，应同时复制 `web_presentation.db`、`web_presentation.db-wal` 和 `web_presentation.db-shm`；更推荐先停止容器或使用 volume 级快照。定时基线与 Demo 重置使用 [`sqlite-demo-backup.sh`](../../../deploy/scripts/sqlite-demo-backup.sh) / [`sqlite-demo-restore.sh`](../../../deploy/scripts/sqlite-demo-restore.sh)。
+运行中逐个复制 SQLite 文件不能保证数据库一致。请使用内置备份或停机后完整复制数据卷。定时基线与 Demo 重置使用 [`sqlite-demo-backup.sh`](../../../deploy/scripts/sqlite-demo-backup.sh) / [`sqlite-demo-restore.sh`](../../../deploy/scripts/sqlite-demo-restore.sh)。
 
 ### 1.2 PostgreSQL 与本地资源
 

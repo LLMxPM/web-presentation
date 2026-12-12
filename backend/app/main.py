@@ -49,6 +49,7 @@ from app.db.session import get_session_factory
 from app.db.profile import resolve_deployment_profile
 from app.db.sqlite_single_process import SqliteSingleProcessGuard, ensure_sqlite_single_process
 from app.services.bootstrap_service import BootstrapService
+from app.services.backups.manager import BackupManager
 from app.services.ai_model_catalog_service import AiModelCatalogService, run_model_catalog_sync_loop
 from app.services.asset_binding_service import run_asset_binding_expiry_loop
 from app.services.system_settings_service import load_system_settings_on_startup, run_system_settings_version_sync_loop
@@ -191,9 +192,12 @@ async def lifespan(app: FastAPI):
         if is_database_connectivity_error(exc):
             _raise_database_connectivity_error(exc, phase="Backend 启动时")
         raise
+    backup_schedule = asyncio.create_task(app.state.backups.scheduler(), name="backup-scheduler")
     try:
         yield
     finally:
+        await _stop_background_task(backup_schedule)
+        await app.state.backups.shutdown()
         await agent_background_run_manager.shutdown()
         if ai_process_monitor_task is not None:
             await _stop_background_task(ai_process_monitor_task)
@@ -247,6 +251,8 @@ def create_app() -> FastAPI:
         enforce_mock_model_request_fence()
     app = FastAPI(title=settings.app_name, lifespan=lifespan)
     app.state.agent_background_run_manager = AgentBackgroundRunManager()
+    app.state.backups = BackupManager()
+    app.middleware("http")(app.state.backups.window.middleware)
     # 单进程守卫在 lifespan 中获取：本模块底部有模块级 create_app()，
     # 在导入期抢文件锁会让任何 import app 的脚本/测试都可能失败。
     app.state.sqlite_single_process_guard = None

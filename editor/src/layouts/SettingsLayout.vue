@@ -98,7 +98,7 @@
 import { computed } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
-import { AlertTriangle, Bot, Code2, Cpu, Key, Settings, ShieldCheck, Sparkles, Terminal, UserCog, Wrench } from '@lucide/vue'
+import { AlertTriangle, Bot, Code2, Cpu, DatabaseBackup, Key, Settings, ShieldCheck, Sparkles, Terminal, UserCog, Wrench } from '@lucide/vue'
 
 import { ADMIN_SETTINGS_QUERY_KEY, fetchAdminSettings } from '@/api/adminSettings'
 import { useAuthStore } from '@/stores/auth'
@@ -145,6 +145,7 @@ const platformNavItems = computed(() => [
     icon: Settings,
     warningCount: safeModeWarnings.value.length,
   },
+  { label: '备份与恢复', path: '/settings/platform/backups', icon: DatabaseBackup },
 ])
 
 /**

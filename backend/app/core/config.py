@@ -107,6 +107,9 @@ class AppSettings(BaseSettings):
     client_error_log_max_bytes: int = 16384
     database_url: str = "postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/web_presentation"
     database_connect_timeout_seconds: float = 10.0
+    # 备份仓库及恢复密钥由部署端指定，禁止由浏览器传入服务器文件路径。
+    backup_root: str = ""
+    backup_key_file: str = ""
     # SQLite 写路径打点：默认关闭，仅基线采集期开启（监听器本身有开销）
     database_write_path_metrics_enabled: bool = False
     default_admin_username: str = "admin"

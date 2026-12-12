@@ -19,6 +19,8 @@ production env 版通过 `deploy/.env` 管理环境变量，模板来自 `deploy
 
 ## 数据与缓存
 
+单进程部署可在 Backend 设置 `BACKUP_ROOT`（独立可写目录）和 `BACKUP_KEY_FILE`（仓库外的恢复密钥文件），均为绝对路径。未配置时不启用内置备份。只向 Backend 挂载，密钥另行离线保管。详见[应用备份](../operations/application-backup.md)。
+
 | 变量 | 说明 |
 | :--- | :--- |
 | `DATABASE_URL` | 主数据库连接串；常规部署使用 PostgreSQL，SQLite 轻量模式使用 `sqlite+aiosqlite:////app/backend/data/web_presentation.db` |

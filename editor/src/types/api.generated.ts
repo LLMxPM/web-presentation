@@ -758,6 +758,63 @@ export type AuthUser = {
   "preview_size_presets": (PreviewSizePreset)[]
 }
 
+export type BackupJob = {
+  "id": string
+  "action": "create" | "verify" | "delete"
+  "snapshot_id": string
+  "operator": string
+  "status"?: "running" | "succeeded" | "failed" | "cancelled"
+  "phase"?: string
+  "started_at": string
+  "finished_at"?: (string) | (null)
+  "total"?: number
+  "completed"?: number
+  "processed_bytes"?: number
+  "bytes_per_second"?: number
+  "remaining_seconds"?: (number) | (null)
+  "message"?: string
+}
+
+export type BackupOverview = {
+  "available": boolean
+  "notice"?: string
+  "timezone": string
+  "directory"?: string
+  "free_bytes"?: number
+  "used_bytes"?: number
+  "next_run"?: (string) | (null)
+  "policy"?: BackupPolicy
+  "snapshots"?: (BackupSnapshot)[]
+  "jobs"?: (BackupJob)[]
+  "maintenance"?: boolean
+}
+
+export type BackupPolicy = {
+  "enabled"?: boolean
+  "time"?: string
+  "daily"?: number
+  "weekly"?: number
+  "monthly"?: number
+  "screenshots"?: boolean
+  "builds"?: boolean
+}
+
+export type BackupSnapshot = {
+  "id": string
+  "created_at": string
+  "automatic": boolean
+  "database": "sqlite" | "postgresql"
+  "revision": string
+  "version": string
+  "source": string
+  "screenshots": boolean
+  "builds": boolean
+  "count": number
+  "logical_bytes": number
+  "added_bytes": number
+  "database_bytes": number
+}
+
 export type Body_create_project_template_package_preview_artifact_api_workspaces__workspace_id__template_packages_preview_artifact_post = {
   "archive": string
 }

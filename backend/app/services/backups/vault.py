@@ -1,0 +1,208 @@
+"""文件功能：管理备份目录、认证清单、跨进程排他锁、按内容寻址的文件和安全回收。"""
+
+import os
+import re
+import shutil
+from contextlib import contextmanager
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from app.core.config import AppSettings
+from app.db.profile import resolve_deployment_profile
+from app.schemas.backup import BackupPolicy, BackupSnapshot
+
+from .crypto import BackupError, load_json, read_key, save_json
+
+
+def safe_name(name: str) -> str:
+    """仅接受平台管理的相对对象键，避免恢复时越界或覆盖密钥。"""
+    parts = name.split("/")
+    if (
+        parts[0]
+        not in {"assets", "page-screenshots", "build-artifacts", "ai-agent-attachments", "ai-agent-tool-images"}
+        or len(parts) < 2
+        or any(not part or part in (".", "..") or part.endswith((" ", ".")) for part in parts)
+        or "\\" in name
+        or ":" in name
+        or "\0" in name
+    ):
+        raise BackupError("发现不安全或未知的对象路径。")
+    return name
+
+
+def expired(snapshots: list[BackupSnapshot], policy: BackupPolicy, zone: ZoneInfo) -> set[str]:
+    """分别选取最近 N 个自然日、周、月内各自最新的自动恢复点。"""
+    ordered = sorted((s for s in snapshots if s.automatic), key=lambda s: s.created_at, reverse=True)
+    remove = {s.id for s in ordered}
+    for fmt, limit in (("%Y%m%d", policy.daily), ("%G%V", policy.weekly), ("%Y%m", policy.monthly)):
+        periods = set()
+        for item in ordered:
+            period = item.created_at.astimezone(zone).strftime(fmt)
+            if period not in periods and len(periods) < limit:
+                periods.add(period)
+                remove.discard(item.id)
+    return remove
+
+
+class Vault:
+    """每个独立仓库绑定一个恢复密钥；仅在首次主动写入时初始化。"""
+
+    def __init__(self, root: Path, key_path: Path):
+        """密钥和备份目录不允许嵌套。"""
+        self.root = root.resolve()
+        if not self.root.is_dir() or self.root == self.root.parent:
+            raise BackupError("请预先挂载独立、可写的备份目录。")
+        if key_path.resolve().is_relative_to(self.root):
+            raise BackupError("请将恢复密钥放在备份目录以外。")
+        self.key = read_key(key_path)
+        self.objects = self.root / "objects"
+        self.snapshots = self.root / "snapshots"
+        if self.objects.is_symlink() or self.snapshots.is_symlink():
+            raise BackupError("备份仓库不能使用符号链接子目录。")
+        if self.ready:
+            if self.read("identity") != "wp-backup-v1":
+                raise BackupError("备份格式不支持。")
+        elif (
+            any(
+                p.name not in {".lock", "lost+found"} and not p.name.startswith(".writing-")
+                for p in self.root.iterdir()
+            )
+            and not self.ready
+        ):
+            raise BackupError("仓库标记缺失，请使用独立空目录或完整备份仓库。")
+
+    @classmethod
+    def configured(cls, settings: AppSettings):
+        """业务端仅接受部署者配置的绝对路径。"""
+        if resolve_deployment_profile(settings).multi_process_requested:
+            raise BackupError("当前仅支持单进程 Backend，检测到多副本或多进程设置。")
+        root, key = Path(settings.backup_root), Path(settings.backup_key_file)
+        if not root.is_absolute() or not key.is_absolute():
+            raise BackupError("请在 Backend 配置 BACKUP_ROOT 和 BACKUP_KEY_FILE 的绝对路径。")
+        data = settings.page_screenshot_local_root_path.resolve()
+        if root.resolve().is_relative_to(data) or data.is_relative_to(root.resolve()):
+            raise BackupError("请使用与业务数据互相独立的备份目录。")
+        return cls(root, key)
+
+    @property
+    def ready(self) -> bool:
+        """没有仓库标识时禁止恢复或删除。"""
+        return (self.root / "identity").is_file()
+
+    @contextmanager
+    def exclusive(self, *, initialize: bool = False):
+        """系统级非阻塞锁，进程意外退出时自动释放。"""
+        with (self.root / ".lock").open("a+b") as file:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+
+                    file.seek(0)
+                    msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError as exc:
+                raise BackupError("仓库正在使用或挂载目录不支持排他锁。") from exc
+            if not self.ready:
+                if not initialize:
+                    raise BackupError("仓库尚未初始化。")
+                self.write("identity", "wp-backup-v1")
+            elif self.read("identity") != "wp-backup-v1":
+                raise BackupError("仓库身份不匹配。")
+            yield
+
+    def read(self, name: str):
+        """名称为仓库内部固定相对路径或经过验证的恢复点 ID。"""
+        return load_json(self.root / name, self.key, name)
+
+    def write(self, name: str, value) -> None:
+        """清单和配置总是原子发布。"""
+        save_json(self.root / name, self.key, name, value)
+
+    def policy(self) -> BackupPolicy:
+        """无策略的仓库默认关闭自动任务。"""
+        return (
+            BackupPolicy.model_validate(self.read("policy")) if (self.root / "policy").exists() else BackupPolicy()
+        )
+
+    def blob(self, digest: str) -> Path:
+        """严格限制摘要格式，防止借助清单访问仓库外文件。"""
+        if not re.fullmatch("[0-9a-f]{64}", digest):
+            raise BackupError("对象摘要格式异常。")
+        path = self.objects / digest[:2] / digest
+        if path.parent.is_symlink() or path.is_symlink():
+            raise BackupError("对象仓库路径不安全。")
+        return path
+
+    def summary(self, sid: str) -> BackupSnapshot:
+        """公开清单仅在数据和索引都完成后才存在。"""
+        if not re.fullmatch("[0-9a-f]{32}", sid):
+            raise BackupError("恢复点编号无效。")
+        summary = BackupSnapshot.model_validate(self.read(f"snapshots/{sid}.meta"))
+        if summary.id != sid:
+            raise BackupError("恢复点编号不一致。")
+        return summary
+
+    def history(self) -> list[BackupSnapshot]:
+        """显式列目录，避免 glob 忽略 NAS 读取错误后把仓库误判为空。"""
+        try:
+            names = os.listdir(self.snapshots)
+        except FileNotFoundError:
+            # 新仓库直到首次发布才创建快照目录。
+            names = []
+        return sorted(
+            (self.summary(name[:-5]) for name in names if name.endswith(".meta")),
+            key=lambda s: s.created_at,
+            reverse=True,
+        )
+
+    def index(self, summary: BackupSnapshot) -> dict:
+        """验证索引结构，避免回收时漏掉仍被引用的内容。"""
+        data = self.read(f"snapshots/{summary.id}.index")
+        objects = data["objects"]
+        if len(objects) != summary.count:
+            raise BackupError("恢复点对象数量不一致。")
+        for name, (digest, size) in objects.items():
+            safe_name(name)
+            if size <= 0 or not self.blob(digest).is_file():
+                raise BackupError(f"备份中缺少对象 {name}。")
+        return data
+
+    def discard_unpublished(self, sid: str) -> None:
+        """任务取消或失败后清除专属暂存文件，共享内容由下次成功回收。"""
+        if not (self.snapshots / f"{sid}.meta").exists():
+            for ext in ("db", "index"):
+                (self.snapshots / f"{sid}.{ext}").unlink(missing_ok=True)
+
+    def collect(self, remove: set[str]) -> None:
+        """先验证所有保留索引，撤下待删清单后才允许回收无引用的密文。"""
+        history = self.history()
+        if not history or not remove.issubset(item.id for item in history):
+            raise BackupError("无法确认恢复点清单，已停止清理。")
+        live = set()
+        for item in history:
+            if item.id not in remove:
+                if not (self.snapshots / f"{item.id}.db").is_file():
+                    raise BackupError("存在缺少数据库的恢复点，已停止清理。")
+                live.update(ref[0] for ref in self.index(item)["objects"].values())
+        for item in history:
+            if item.id in remove:
+                for ext in ("meta", "index", "db"):
+                    (self.snapshots / f"{item.id}.{ext}").unlink(missing_ok=True)
+        for path in self.objects.glob("*/*"):
+            if re.fullmatch("[0-9a-f]{64}", path.name) and path.name not in live and path == self.blob(path.name):
+                path.unlink()
+
+    def usage(self) -> tuple[int, int]:
+        """返回仓库所用字节和当前文件系统剩余字节。"""
+        size = 0
+        for path in self.root.rglob("*"):
+            try:
+                if path.is_file():
+                    size += path.stat().st_size
+            except FileNotFoundError:
+                # 并发写临时文件会在目录扫描期间原子改名。
+                continue
+        return size, shutil.disk_usage(self.root).free
