@@ -60,10 +60,12 @@ describe('assets api', () => {
     postMock.mockResolvedValueOnce({ data: { id: 1 } })
 
     const file = new File(['hello'], 'cover.png', { type: 'image/png' })
-    await uploadWorkspaceAsset(3, file, 'image', [], undefined, undefined, true)
+    await uploadWorkspaceAsset(3, file, 'image', [], undefined, undefined, true, { expected_asset_id: 5, expected_revision: 2 })
 
     const [, formData] = postMock.mock.calls[postMock.mock.calls.length - 1]
     expect((formData as FormData).get('overwrite')).toBe('true')
+    expect((formData as FormData).get('expected_asset_id')).toBe('5')
+    expect((formData as FormData).get('expected_revision')).toBe('2')
   })
 
   it('更新资源时传入 description，应写入请求体', async () => {

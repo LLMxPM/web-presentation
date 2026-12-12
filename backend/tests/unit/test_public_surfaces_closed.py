@@ -77,7 +77,8 @@ async def test_build_artifacts_protected_access_flow(monkeypatch):
     app.dependency_overrides[get_current_user] = lambda: mock_auth
 
     try:
-        monkeypatch.setattr(ProjectService, "get", AsyncMock(return_value=None))
+        from types import SimpleNamespace
+        monkeypatch.setattr(ProjectService, "get", AsyncMock(return_value=SimpleNamespace(workspace_id=1)))
         monkeypatch.setattr(ProjectBuildService, "get_job_by_project_and_id", AsyncMock(return_value=job))
 
         mock_proxy_result = BuildArtifactProxyResult(

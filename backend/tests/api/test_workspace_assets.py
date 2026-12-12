@@ -404,6 +404,18 @@ async def test_asset_upload_same_name_should_require_overwrite_confirmation(
     )
     assert conflict_response.status_code == 409
     assert conflict_response.json()["code"] == "ASSET_NAME_CONFLICT"
+    baseline = conflict_response.json()["data"]
+    assert baseline == {"expected_asset_id": first_response.json()["id"], "expected_revision": 1}
+    for change, status in (({"expected_asset_id": baseline["expected_asset_id"] + 1}, 409), ({}, 200), ({}, 409)):
+        result = await authenticated_client.post(
+            f"/api/workspaces/{workspace_id}/assets/upload",
+            files={"file": ("cover.png", b"new-png", "image/png")},
+            data={"asset_type": "image", "overwrite": "true", **baseline, **change},
+        )
+        if status == 409:
+            assert result.status_code == 409 and result.json()["code"] == "EDIT_CONFLICT"
+        else:
+            assert result.status_code == 200 and result.json()["revision"] == 2
 
 
 async def test_asset_upload_same_name_should_overwrite_existing_asset(

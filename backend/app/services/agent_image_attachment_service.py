@@ -369,6 +369,8 @@ class AgentImageAttachmentService:
         tags: list[str],
         overwrite: bool,
         operator_id: int,
+        expected_asset_id: int | None = None,
+        expected_revision: int | None = None,
     ) -> AgentImageAttachmentItem:
         """把图片附件保存为工作空间 image 资源，并回填 promoted_asset_id。"""
 
@@ -380,6 +382,8 @@ class AgentImageAttachmentService:
             description=description,
             tags=tags,
             overwrite=overwrite,
+            expected_asset_id=expected_asset_id,
+            expected_revision=expected_revision,
             operator_id=operator_id,
         )
         return item
@@ -395,6 +399,8 @@ class AgentImageAttachmentService:
         tags: list[str],
         overwrite: bool,
         operator_id: int,
+        expected_asset_id: int | None = None,
+        expected_revision: int | None = None,
         require_user_upload: bool = False,
     ) -> tuple[AgentImageAttachmentItem, WorkspaceAsset, bool]:
         """幂等保存图片附件，并返回附件、资源和本次是否新建。"""
@@ -435,6 +441,8 @@ class AgentImageAttachmentService:
             name,
             description,
             overwrite=overwrite,
+            expected_asset_id=expected_asset_id,
+            expected_revision=expected_revision,
         )
         attachment.promoted_asset_id = asset.id
         attachment.last_promoted_asset_id = asset.id

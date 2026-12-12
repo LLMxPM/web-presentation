@@ -165,6 +165,7 @@ async def upload_asset(
     description: str | None = Form(None),
     tags: str | None = Form(None),
     expected_revision: int | None = Form(None, ge=1),
+    expected_asset_id: int | None = Form(None, ge=1),
     overwrite: bool = Form(False),
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> AssetResponse:
@@ -186,7 +187,8 @@ async def upload_asset(
         "description": description,
         "tags": parsed_tags,
         "expected_revision": expected_revision,
-            "overwrite": overwrite,
+        "expected_asset_id": expected_asset_id,
+        "overwrite": overwrite,
     }
     fingerprint = IdempotencyService.calculate_request_fingerprint(
         http_method="POST",
@@ -203,6 +205,7 @@ async def upload_asset(
             description=description,
             tags=parsed_tags,
             expected_revision=expected_revision,
+            expected_asset_id=expected_asset_id,
             overwrite=overwrite,
             commit=False,
         )

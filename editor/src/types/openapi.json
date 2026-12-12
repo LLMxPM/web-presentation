@@ -29877,6 +29877,30 @@
             "type": "boolean",
             "title": "Overwrite",
             "default": false
+          },
+          "expected_asset_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Asset Id"
+          },
+          "expected_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision"
           }
         },
         "type": "object",
@@ -34007,6 +34031,18 @@
             ],
             "title": "Expected Revision"
           },
+          "expected_asset_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Asset Id"
+          },
           "overwrite": {
             "type": "boolean",
             "title": "Overwrite",
@@ -34069,6 +34105,18 @@
               }
             ],
             "title": "Expected Revision"
+          },
+          "expected_asset_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Asset Id"
           },
           "overwrite": {
             "type": "boolean",

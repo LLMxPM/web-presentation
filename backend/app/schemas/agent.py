@@ -141,6 +141,8 @@ class AgentImageAttachmentPromoteRequest(BaseModel):
     description: str | None = Field(default=None, max_length=1024)
     tags: list[str] = Field(default_factory=list)
     overwrite: bool = False
+    expected_asset_id: int | None = Field(default=None, ge=1)
+    expected_revision: int | None = Field(default=None, ge=1)
 
 
 class AgentContextStatusItem(SchemaBase):

@@ -210,6 +210,7 @@ class AssetService:
         overwrite: bool = False,
         expected_revision: int | None = None,
         commit: bool = True,
+        expected_asset_id: int | None = None,
     ) -> WorkspaceAsset:
         """保存上传资源；覆盖写入时自动生成历史归档副本。"""
 
@@ -231,6 +232,11 @@ class AssetService:
         existing_by_name = await self._get_asset_by_name(workspace_id, asset_name)
         existing_by_original_name = await self._get_active_asset_by_original_name(workspace_id, original_name)
         overwrite_target = existing_by_original_name or existing_by_name
+        # 确认期间原目标可能被改名、归档或由同名新对象取代，单看版本号无法区分。
+        if overwrite and expected_asset_id is not None and (
+            overwrite_target is None or overwrite_target.id != expected_asset_id
+        ):
+            raise AppException(409, "EDIT_CONFLICT", "同名资源已变更，请重新确认覆盖目标。")
         if overwrite_target is not None:
             self._ensure_model3d_overwrite_guard(asset_type, overwrite_target)
             self._ensure_can_write_current_asset(overwrite_target)
@@ -240,7 +246,12 @@ class AssetService:
                     if existing_by_original_name is not None
                     else f'资源 name "{asset_name}" 已存在，请确认是否覆盖。'
                 )
-                raise AppException(status_code=409, code="ASSET_NAME_CONFLICT", detail=detail)
+                raise AppException(
+                    409, "ASSET_NAME_CONFLICT", detail,
+                    data={"expected_asset_id": overwrite_target.id, "expected_revision": overwrite_target.revision},
+                )
+            await require_baseline(self.session, workspace_id, expected_asset_id, "expected_asset_id")
+            await require_baseline(self.session, workspace_id, expected_revision, "revision")
 
         # 三维资源在写盘前完成解析与预算校验，避免为非法内容落盘孤立 blob。
         analysis_metadata = self._build_analysis_metadata(asset_type, original_name, content_type, content)

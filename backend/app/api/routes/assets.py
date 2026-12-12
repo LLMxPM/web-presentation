@@ -85,6 +85,7 @@ async def upload_asset_file(
     name: Annotated[str | None, Form()] = None,
     description: Annotated[str | None, Form()] = None,
     expected_revision: int | None = Form(None, ge=1),
+    expected_asset_id: int | None = Form(None, ge=1),
     overwrite: Annotated[bool, Form()] = False,
 ) -> AssetResponse:
     """上传资源到工作空间；覆盖已有资源时自动生成历史归档副本。"""
@@ -103,6 +104,7 @@ async def upload_asset_file(
         name,
         description,
         expected_revision=expected_revision,
+        expected_asset_id=expected_asset_id,
         overwrite=overwrite,
     )
     return await build_asset_response(session, workspace_id, asset)

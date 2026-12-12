@@ -398,6 +398,7 @@ async def test_apply_component_edits_should_normalize_generic_dicts_before_enque
                     "new_text": "新标题",
                 }
             ],
+            draft_revision=8,
             base_draft_hash="a" * 64,
             base_published_version_no=0,
         )
@@ -407,6 +408,7 @@ async def test_apply_component_edits_should_normalize_generic_dicts_before_enque
         "edits": [
             {"type": "replace_exact", "old_text": "旧标题", "new_text": "新标题"}
         ],
+        "draft_revision": 8,
         "base_draft_hash": "a" * 64,
         "base_published_version_no": 0,
         "change_note": None,

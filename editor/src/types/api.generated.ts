@@ -199,6 +199,8 @@ export type AgentImageAttachmentPromoteRequest = {
   "description"?: (string) | (null)
   "tags"?: (string)[]
   "overwrite"?: boolean
+  "expected_asset_id"?: (number) | (null)
+  "expected_revision"?: (number) | (null)
 }
 
 export type AgentMessageAttachmentItem = {
@@ -874,6 +876,7 @@ export type Body_upload_asset_api_v1_assets_post = {
   "description"?: (string) | (null)
   "tags"?: (string) | (null)
   "expected_revision"?: (number) | (null)
+  "expected_asset_id"?: (number) | (null)
   "overwrite"?: boolean
 }
 
@@ -884,6 +887,7 @@ export type Body_upload_asset_file_api_workspaces__workspace_id__assets_upload_p
   "name"?: (string) | (null)
   "description"?: (string) | (null)
   "expected_revision"?: (number) | (null)
+  "expected_asset_id"?: (number) | (null)
   "overwrite"?: boolean
 }
 

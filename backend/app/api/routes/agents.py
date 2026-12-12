@@ -585,6 +585,8 @@ async def promote_agent_image_attachment(
         description=payload.description,
         tags=payload.tags,
         overwrite=payload.overwrite,
+        expected_asset_id=payload.expected_asset_id,
+        expected_revision=payload.expected_revision,
         operator_id=current.user.id,
     )
 

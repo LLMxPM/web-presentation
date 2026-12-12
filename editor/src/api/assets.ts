@@ -75,6 +75,7 @@ export async function uploadWorkspaceAsset(
   name?: string,
   description?: string,
   overwrite = false,
+  target?: { expected_asset_id: number; expected_revision: number } | null,
 ): Promise<AssetResponse> {
   const formData = new FormData()
   formData.append('file', file)
@@ -82,6 +83,10 @@ export async function uploadWorkspaceAsset(
   formData.append('tags', JSON.stringify(tags))
   if (overwrite) {
     formData.append('overwrite', 'true')
+    if (target) {
+      formData.append('expected_asset_id', String(target.expected_asset_id))
+      formData.append('expected_revision', String(target.expected_revision))
+    }
   }
   if (name !== undefined) {
     formData.append('name', name)
