@@ -4,11 +4,12 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { beforeEach, expect, it, vi } from 'vitest'
 import AdminBackupsView from './AdminBackupsView.vue'
 import { createConfirm } from '@/utils/message'
-import { fetchBackups, runBackup, saveBackupPolicy } from '@/api/adminBackups'
+import { downloadBackupKey, enableBackup, fetchBackups, prepareBackup, runBackup, saveBackupPolicy } from '@/api/adminBackups'
 
 vi.mock('@/utils/message', () => ({ createConfirm: vi.fn(), Message: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/api/adminBackups', () => ({
   fetchBackups: vi.fn(), saveBackupPolicy: vi.fn(), runBackup: vi.fn(), backupSize: String,
+  prepareBackup: vi.fn(), downloadBackupKey: vi.fn(), enableBackup: vi.fn(),
 }))
 
 /** 每个用例隔离轮询缓存。 */
@@ -29,7 +30,42 @@ it('未配置仓库时显示部署引导并禁用写入', async () => {
   vi.mocked(fetchBackups).mockResolvedValue({ available: false, timezone: 'Asia/Shanghai', notice: '请检查挂载' })
   mount()
   await screen.findByText('请检查挂载')
-  expect(screen.getByRole('button', { name: '立即备份' }).hasAttribute('disabled')).toBe(true)
+  expect(screen.queryByRole('button', { name: '立即备份' })).toBeNull()
+})
+
+it('首次开启要先确认密钥，密码用后清空，首次策略只随任务提交', async () => {
+  const initial = { available: false, state: 'not_initialized' as const, timezone: 'Asia/Shanghai' }
+  const pending = { ...initial, state: 'key_pending' as const, setup_id: 'a'.repeat(32),
+    policy: { time: '03:00', daily: 7, weekly: 4, monthly: 6, screenshots: true, builds: true } }
+  vi.mocked(fetchBackups).mockResolvedValueOnce(initial).mockResolvedValue(pending)
+  vi.mocked(prepareBackup).mockResolvedValue(pending)
+  mount()
+  await fireEvent.click(await screen.findByRole('button', { name: '开始设置' }))
+  expect(prepareBackup).toHaveBeenCalledWith('initialize')
+  const start = await screen.findByRole('button', { name: '立即备份并开启计划' })
+  expect(start.hasAttribute('disabled')).toBe(true)
+  const password = screen.getByLabelText('当前管理员密码') as HTMLInputElement
+  await fireEvent.update(password, 'test-password')
+  await fireEvent.click(screen.getByRole('button', { name: '下载恢复密钥' }))
+  await waitFor(() => expect(password.value).toBe(''))
+  expect(downloadBackupKey).toHaveBeenCalledWith('test-password')
+  await fireEvent.click(screen.getByText('我已单独保存恢复密钥'))
+  await fireEvent.update(screen.getByLabelText('每日执行时间'), '04:25')
+  await fireEvent.click(start)
+  await waitFor(() => expect(enableBackup).toHaveBeenCalledWith({
+    setup_id: pending.setup_id, key_saved: true, policy: { ...pending.policy, enabled: true, time: '04:25' },
+  }))
+  expect(saveBackupPolicy).not.toHaveBeenCalled()
+})
+
+it('密钥不匹配时只能检测，不能创建、下载或覆盖', async () => {
+  vi.mocked(fetchBackups).mockResolvedValue({ available: false, state: 'key_mismatch', timezone: 'UTC' })
+  mount()
+  await screen.findByText('无法解锁备份仓库')
+  expect(screen.queryByText('开始设置')).toBeNull()
+  expect(screen.queryByText('下载恢复密钥')).toBeNull()
+  await fireEvent.click(screen.getByRole('button', { name: '重新检测' }))
+  expect(prepareBackup).toHaveBeenCalledWith('check')
 })
 
 it('取消确认不创建任务，确认后只发起一次备份', async () => {

@@ -10,6 +10,7 @@ load_install_parameters
 umask 077
 data_dir="$TRIM_PKGVAR/data"
 mkdir -p -- "$data_dir" || fail_install '无法创建应用数据目录。'
+mkdir -p -- "$TRIM_PKGVAR/backups" || fail_install '无法创建备份目录。'
 password_path=''
 config_path=$(mktemp "$TRIM_PKGVAR/.web-presentation.XXXXXXXX") || fail_install '无法创建临时配置文件。'
 trap 'rm -f -- "$config_path"; if [[ -n $password_path ]]; then rm -f -- "$password_path"; fi' EXIT

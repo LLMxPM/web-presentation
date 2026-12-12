@@ -14,9 +14,6 @@ services:
     restart: unless-stopped
     working_dir: /app/backend
     environment:
-      # 应用级加密备份可选。先生成密钥，并同时启用下方独立仓库挂载。
-      # BACKUP_ROOT: /app/backups
-      # BACKUP_KEY_FILE: /app/backend/data/backup.key
       BACKEND_PUBLIC_BASE_URL: "http://127.0.0.1:8080"
       RUNTIME_PUBLIC_BASE_URL: "http://preview.localhost:8080/runtime"
       # 受信局域网单 IP 部署可设为 "false"，并将上方两项改为实际 IP 与其 /runtime 地址。
@@ -27,7 +24,8 @@ services:
       CORS_ORIGINS: '["http://127.0.0.1:8080","http://localhost:8080"]'
     volumes:
       - lite-data:/app/backend/data
-      # - /mnt/nas/wp-backups:/app/backups
+      # 在平台管理中开启。使用 NAS 时将下一行替换为 /mnt/nas/wp-backups:/app/backups。
+      - lite-backups:/app/backups
     ports:
       - "8080:80"
     healthcheck:
@@ -40,3 +38,4 @@ services:
 
 volumes:
   lite-data:
+  lite-backups:

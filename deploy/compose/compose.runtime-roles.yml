@@ -81,6 +81,7 @@ services:
       RUNTIME_BUILD_WORKER_CREDENTIAL_FILE: "/run/secrets/build_worker_credential"
     volumes:
       - backend-data:/app/backend/data
+      - backend-backups:/app/backups
     expose:
       - "8000"
     depends_on:
@@ -323,6 +324,7 @@ secrets:
 
 volumes:
   backend-data:
+  backend-backups:
 
 networks:
   # 公开入口网络：Gateway、Backend、预览角色与 Renderer；Gateway 只能通过主机名 runtime 到达预览。

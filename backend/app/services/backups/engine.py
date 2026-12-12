@@ -10,7 +10,7 @@ from cryptography.hazmat.primitives import serialization
 
 from app.core.time_utils import utc_now
 from app.db.backup import capture, connect, references, restore_database
-from app.schemas.backup import BackupSnapshot
+from app.schemas.backup import BackupPolicy, BackupSnapshot
 from app.services.signing_identity import load_signing_keyring, resolve_ai_secret_key
 
 from .crypto import BLOCK, BackupError, Writer, atomic_file, decrypt
@@ -88,12 +88,14 @@ def validate(vault: Vault, item: BackupSnapshot, progress, target: Path | None =
     return private
 
 
-async def create(vault: Vault, settings, window, progress, automatic: bool) -> BackupSnapshot:
+async def create(
+    vault: Vault, settings, window, progress, automatic: bool, initial_policy: BackupPolicy | None = None
+) -> BackupSnapshot:
     """先传大文件；仅在最后取快照及补齐差量期间阻止写请求，发布前全量校验。"""
     from app.core.config import get_settings
 
     sid = progress.job.snapshot_id
-    policy = vault.policy()
+    policy = initial_policy or vault.policy()
     copier = Copier(vault, settings, progress)
     with connect(settings.database_url) as conn:
         preliminary = references(conn, policy)
@@ -136,6 +138,8 @@ async def create(vault: Vault, settings, window, progress, automatic: bool) -> B
     )
     vault.write(f"snapshots/{sid}.index", {"objects": objects, "database_hash": db_hash, "secrets": private})
     validate(vault, summary, progress)
+    if initial_policy:
+        compatible(summary)
     progress.check()
     vault.write(f"snapshots/{sid}.meta", summary.model_dump(mode="json"))
     return summary

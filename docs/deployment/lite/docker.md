@@ -9,6 +9,7 @@
 ```bash
 # 1. 创建持久化数据卷（存储数据库、上传资产、自动生成的加密密钥与截图）
 docker volume create web-presentation-lite-data
+docker volume create web-presentation-lite-backups
 
 # 2. 拉取统一镜像
 docker pull llmxpm/web-presentation:sqlite-lite
@@ -19,6 +20,7 @@ docker run -d \
   --restart unless-stopped \
   -p 8080:80 \
   -v web-presentation-lite-data:/app/backend/data \
+  -v web-presentation-lite-backups:/app/backups \
   llmxpm/web-presentation:sqlite-lite
 ```
 
@@ -57,6 +59,7 @@ services:
       - "8080:80"
     volumes:
       - lite-data:/app/backend/data
+      - lite-backups:/app/backups
     environment:
       # 外部访问地址（局域网请将 127.0.0.1 替换为实际主机 IP，如 192.168.1.20）
       BACKEND_PUBLIC_BASE_URL: "http://127.0.0.1:8080"
@@ -67,6 +70,7 @@ services:
 
 volumes:
   lite-data:
+  lite-backups:
 ```
 
 ### 启动与健康检查

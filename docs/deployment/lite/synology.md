@@ -30,6 +30,7 @@
    - **存储空间设置**：
      - 点击“添加文件夹”，选择刚才创建的 `/docker/web-presentation/data`。
      - 装载路径填写：`/app/backend/data`。
+     - 另建同级 `backups` 目录，读写挂载到 `/app/backups`。
      - 权限保持默认的“读写”。
    - **环境**：
      - **极简体验可完全留空！** 平台所有密钥（含 AI 凭据 Fernet 密钥）与内部通信凭证均由系统启动时自动生成并持久化保存在上述数据文件夹中。
@@ -58,5 +59,5 @@
 ## 5. 日常维护与数据备份
 
 - **日常升级**：在 Container Manager 映像列表重新下载最新 `sqlite-lite` 映像，然后在容器列表选择“操作” -> “重置”，即可完成无损升级。
-- **数据备份**：只要备份 `/docker/web-presentation/data` 目录即可完整保留数据库、上传素材和加密密钥。
+- **数据备份**：在平台管理中[开启备份](../operations/application-backup.md)，另存恢复密钥。迁移时保留 `data` 和 `backups` 两个目录。
 - 更多日常运维和反向代理排障技巧，请阅读 [SQLite 单体版日常维护指南](./maintenance.md)。

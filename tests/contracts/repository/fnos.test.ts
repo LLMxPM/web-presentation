@@ -61,6 +61,7 @@ describe('飞牛浏览器地址', () => {
   ])('安装 %s 和 %s，服务端口 %s', (business, preview, port, workbench, runtime) => {
     const result = lifecycle('install_callback', business, preview, port)
     expect(result.status, result.stderr).toBe(0)
+    expect(fs.statSync(path.join(dir, 'backups')).isDirectory()).toBe(true)
     const lines = fs.readFileSync(path.join(dir, config), 'utf8').split('\n')
     expect(lines).toEqual(expect.arrayContaining([
       `BACKEND_PUBLIC_BASE_URL=${workbench}`,
@@ -92,6 +93,7 @@ describe('飞牛浏览器地址', () => {
     expect(lifecycle('upgrade_init', 'nas', 'preview', '80').status).toBe(0)
     for (let attempt = 0; attempt < 2; attempt++) {
       expect(lifecycle('upgrade_callback', 'nas', 'preview', '80').status).toBe(0)
+      expect(fs.statSync(path.join(dir, 'backups')).isDirectory()).toBe(true)
       expect(fs.readFileSync(file, 'utf8')).toBe(old.replaceAll(':80', ''))
     }
   })

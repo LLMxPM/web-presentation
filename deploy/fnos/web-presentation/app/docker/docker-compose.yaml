@@ -13,6 +13,7 @@ services:
       - "${TRIM_APPDEST:-/var/apps/@APP_NAME@/target}:/fnos-entry"
       - "${TRIM_PKGVAR:-/var/apps/@APP_NAME@/var}:/fnos:ro"
       - "${TRIM_PKGVAR:-/var/apps/@APP_NAME@/var}/data:/app/backend/data"
+      - "${TRIM_PKGVAR:-/var/apps/@APP_NAME@/var}/backups:/app/backups"
     healthcheck:
       test:
         - CMD-SHELL

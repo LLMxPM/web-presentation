@@ -4,27 +4,19 @@
 
 ## 首次启用
 
-1. 在宿主机准备一个仅供本实例使用的空目录。例如 `/mnt/nas/wp-backups`。确认 NAS 已真实挂载，服务账号有读写权限。不要与业务目录嵌套、多个实例共用或放在网站静态目录中。
-2. 在已有 Backend 容器内生成一次恢复密钥。以下命令在仓库根执行，Lite 已经使用默认数据卷。生产版替换 Compose 文件和服务名为实际 Backend。
+新版官方 Compose 和飞牛应用已挂载独立备份目录。单进程 Backend 默认使用 `/app/backups`，托管密钥保存在业务数据卷的 `backup.key`（默认 `/app/backend/data/backup.key`）。安装不会生成密钥或自动启动任务。
 
-   ```sh
-   docker compose -f deploy/compose/compose.sqlite-lite.yml exec platform-lite \
-     python -m app.scripts.backup keygen --key-file /app/backend/data/backup.key
-   ```
+1. 平台管理员进入「设置与管理 → 平台管理 → 备份与恢复」，点击「开始设置」。平台会检测目录可写性、排他锁、刷盘和同目录原子改名，成功后生成独立恢复密钥。
+2. 通过 HTTPS 或本机回环地址访问时，输入当前管理员密码，点击「下载恢复密钥」。局域网普通 HTTP 请从服务器数据卷另存 `backup.key` 或改用 HTTPS。将密钥单独保存在安全的离线位置，确认已保存。首次设置完成后不再提供下载。丢失密钥无法解密，密钥与备份一起泄漏会暴露所有用户数据和模型凭证。
+3. 选择每日时间，或关闭自动备份。高级设置可调整保留份数、截图和构建包范围。在空闲时点击「立即备份并开启计划」或「仅备份一次」。首次备份包含完整回读和迁移版本检查，成功后才保存策略。首次恢复点按手动备份长期保留。失败或取消后检查任务提示，沿用同一密钥重试。
 
-   已存在的文件不会被覆盖。**现在就把密钥单独保存在安全的离线位置**。也可以在安全环境生成后通过只读 secret 文件挂载。丢失密钥无法解密。密钥与备份一起泄漏会暴露所有用户数据和模型凭证。
-3. 在原服务的 `environment` 里添加以下两项，在原 `volumes` 列表里追加独立目录。保留原数据卷。只在 Backend 或 Lite 容器配置。已有生产 `env_file` 也可用相同变量名。
+独立卷可能仍位于业务数据所在硬盘。要防范整盘故障，请使用不同设备上的持久化目录。目录检测无法判断实际挂载的设备是否符合预期。不要把目录放进网站静态目录。
 
-   ```yaml
-   environment:
-     BACKUP_ROOT: /app/backups
-     BACKUP_KEY_FILE: /app/backend/data/backup.key
-   volumes:
-     - lite-data:/app/backend/data
-     - /mnt/nas/wp-backups:/app/backups
-   ```
+## 旧部署、NAS 和外部密钥
 
-4. 在维护时段用更新的配置重新创建服务。登录平台管理员，进入「设置与管理 → 平台管理 → 备份与恢复」。先执行一次手动备份，确认恢复预检成功，再安排定时任务。
+- 已设置 `BACKUP_ROOT`、`BACKUP_KEY_FILE` 的实例保留原配置和挂载。既有仓库继续使用原密钥与计划。显式配置的外部密钥由部署方保管，平台不会生成或提供下载。仓库已存在但密钥缺失时，先恢复原密钥，切勿重新生成。
+- 未挂载的旧容器需保留原数据卷，追加一个专用空目录，例如 `/mnt/nas/wp-backups:/app/backups`，再重建一次 Backend 或 Lite 服务。新版模板改用 NAS 时，替换默认备份卷映射。确保 NAS 已实际挂载，服务账号可读写。首次设置后不要直接切到空目录，迁移时停用计划并完整移动仓库。
+- 非容器部署请预建独立持久目录，通过 `BACKUP_ROOT` 指定绝对路径。保持业务数据目录可写。仅在需要预置密钥时设置 `BACKUP_KEY_FILE`，例如只读挂载的 `/run/secrets/backup.key`。可在安全环境执行 `python -m app.scripts.backup keygen --key-file /secure/backup.key` 生成，已有文件不会被覆盖。
 
 默认不自动备份。需要使用本机 Python 命令时，在仓库根将示例中的 `python` 换成 `uv run --project backend python`。非容器的 PostgreSQL 部署需将与服务端主版本匹配的 `pg_dump` 和 `pg_restore` 加入 PATH。平台镜像内置 PG16 和 PG18 工具，已验证 PG16。请保持源库与恢复库主版本一致。
 

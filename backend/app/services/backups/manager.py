@@ -10,12 +10,13 @@ from zoneinfo import ZoneInfo
 from app.core.config import get_settings
 from app.core.time_utils import utc_now
 from app.db.backup import SnapshotError
-from app.schemas.backup import BackupJob, BackupOverview, BackupPolicy
+from app.schemas.backup import BackupActivation, BackupJob, BackupOverview, BackupPolicy
 
 from .crypto import BackupError, Cancelled
 from .engine import compatible, create, validate
 from .progress import Progress
-from .vault import Vault, expired
+from .setup import export_pending_key, prepare
+from .vault import SetupError, Vault, expired
 from .window import WriteWindow
 
 logger = logging.getLogger(__name__)
@@ -52,6 +53,16 @@ def record(vault: Vault, job: BackupJob) -> None:
     vault.write("jobs", [job.model_dump(mode="json"), *previous[:49]])
 
 
+def commit_policy(vault: Vault, policy: BackupPolicy) -> None:
+    """在仓库锁内提交策略，启用时只安排未来时间点。"""
+    old = vault.policy()
+    if policy.enabled and (not old.enabled or old.time != policy.time):
+        now = utc_now().astimezone(ZoneInfo(get_settings().app_timezone))
+        if now.strftime("%H:%M") >= policy.time:
+            vault.write("scheduled", now.date().isoformat())
+    vault.write("policy", policy.model_dump())
+
+
 class BackupManager:
     """控制面只在主事件循环分配任务，长耗时 IO 固定在独立线程。"""
 
@@ -67,7 +78,8 @@ class BackupManager:
         """活跃任务从内存读取进度，目录大小短期缓存避免反复扫描 NAS。"""
         zone = get_settings().app_timezone
         try:
-            vault = Vault.configured(get_settings())
+            vault = Vault.configured(get_settings(), allow_setup=True)
+            setup_id = vault.setup_id
             if time.monotonic() >= self.usage[0]:
                 self.usage = (time.monotonic() + 60, *vault.usage())
             jobs = logbook(vault)
@@ -79,7 +91,9 @@ class BackupManager:
             if active:
                 jobs = [active, *(item for item in jobs if item.id != active.id)]
             return BackupOverview(
-                available=True,
+                available=not setup_id,
+                state="key_pending" if setup_id else "ready",
+                setup_id=setup_id,
                 timezone=zone,
                 directory=str(vault.root),
                 used_bytes=self.usage[1],
@@ -91,11 +105,32 @@ class BackupManager:
                 next_run=schedule(vault, utc_now().astimezone(ZoneInfo(zone))),
             )
         except BackupError as exc:
-            return BackupOverview(available=False, timezone=zone, notice=str(exc))
+            state = exc.state if isinstance(exc, SetupError) else "storage_unavailable"
+            return BackupOverview(available=False, state=state, timezone=zone, notice=str(exc))
         except (OSError, ValueError, KeyError, TypeError):
             return BackupOverview(
-                available=False, timezone=zone, notice="无法读取备份仓库，请检查目录权限、挂载和清单。"
+                available=False, state="storage_unavailable", timezone=zone, notice="无法读取备份仓库，请检查目录权限、挂载和清单。"
             )
+
+    async def setup(self, initialize: bool, operator: str) -> BackupOverview:
+        """主动检测才试写，不让概览轮询产生文件或初始化密钥。"""
+        async with self.guard:
+            self.ensure_idle()
+            free = await asyncio.to_thread(prepare, get_settings(), initialize)
+            self.usage = (0.0, 0, 0)
+            result = await asyncio.to_thread(self.overview)
+            result.free_bytes = free
+            if initialize:
+                logger.info("管理员 %s 初始化备份仓库", operator)
+            return result
+
+    async def download_key(self, operator: str) -> bytes:
+        """导出与首次任务互斥，审计不记录密码或文件内容。"""
+        async with self.guard:
+            self.ensure_idle()
+            content = await asyncio.to_thread(export_pending_key, get_settings())
+            logger.info("管理员 %s 下载首次备份恢复密钥", operator)
+            return content
 
     async def save(self, policy: BackupPolicy, operator: str):
         """手动开启计划只影响未来时间点，避免保存后立即进入维护。"""
@@ -103,12 +138,7 @@ class BackupManager:
         def write():
             vault = Vault.configured(get_settings())
             with vault.exclusive(initialize=True):
-                old = vault.policy()
-                if policy.enabled and (not old.enabled or old.time != policy.time):
-                    now = utc_now().astimezone(ZoneInfo(get_settings().app_timezone))
-                    if now.strftime("%H:%M") >= policy.time:
-                        vault.write("scheduled", now.date().isoformat())
-                vault.write("policy", policy.model_dump())
+                commit_policy(vault, policy)
 
         async with self.guard:
             self.ensure_idle()
@@ -121,17 +151,23 @@ class BackupManager:
         if self.current:
             raise BackupError("已有任务正在执行，请稍后重试。")
 
-    async def start(self, action: str, operator: str, sid: str | None = None) -> BackupJob:
+    async def start(
+        self, action: str, operator: str, sid: str | None = None, activation: BackupActivation | None = None
+    ) -> BackupJob:
         """分配任务后立即返回；已受理的任务独立于请求连接。"""
         async with self.guard:
             self.ensure_idle()
             settings = get_settings()
-            vault = await asyncio.to_thread(Vault.configured, settings)
+            vault = await asyncio.to_thread(Vault.configured, settings, allow_setup=bool(activation))
+            if activation and (
+                not activation.key_saved or activation.setup_id != await asyncio.to_thread(lambda: vault.setup_id)
+            ):
+                raise BackupError("请确认已保存本次设置的恢复密钥。")
             if sid and not (vault.snapshots / f"{sid}.meta").is_file():
                 raise BackupError("恢复点不存在。")
             progress = Progress(action, sid or uuid4().hex, operator)
             self.current = progress
-            self.worker = asyncio.create_task(self.run(vault, settings, progress), name="platform-backup")
+            self.worker = asyncio.create_task(self.run(vault, settings, progress, activation), name="platform-backup")
             return progress.job.model_copy()
 
     def stop(self, job_id: str, operator: str):
@@ -147,11 +183,11 @@ class BackupManager:
         logger.info("管理员 %s 请求取消备份任务 %s", operator, job_id)
         return self.current.job.model_copy()
 
-    async def run(self, vault, settings, progress):
+    async def run(self, vault, settings, progress, activation):
         """捕捉仓库自身故障，确保后台任务异常不会卡住调度。"""
         job = progress.job
         try:
-            await asyncio.to_thread(self.execute, vault, settings, progress)
+            await asyncio.to_thread(self.execute, vault, settings, progress, activation)
         except Exception as exc:  # noqa: BLE001 - 隔离任务线程并确保最终始终解除忙碌状态
             job.status = "failed"
             job.message = (
@@ -166,12 +202,14 @@ class BackupManager:
             self.last = job
             self.current = None
 
-    def execute(self, vault, settings, progress):
+    def execute(self, vault, settings, progress, activation):
         """从受理到回收持有文件锁；恢复点和任务记录分别原子提交。"""
         job = progress.job
         auto = job.operator == "scheduler"
         logger.info("开始平台备份任务 %s", job.model_dump())
-        with vault.exclusive(initialize=job.action == "create"):
+        with vault.exclusive(initialize=job.action == "create" and not activation and bool(settings.backup_key_file)):
+            if activation and activation.setup_id != vault.setup_id:
+                raise BackupError("备份设置已变化，请刷新后重试。")
             record(vault, job)
             try:
                 if job.action == "create":
@@ -183,7 +221,11 @@ class BackupManager:
                             raise Cancelled("计划已变更。")
                         vault.write("scheduled", now.date().isoformat())
                     try:
-                        asyncio.run(create(vault, settings, self.window, progress, auto))
+                        policy = activation.policy if activation else None
+                        asyncio.run(create(vault, settings, self.window, progress, auto, policy))
+                        if activation:
+                            commit_policy(vault, activation.policy)
+                            job.message = "首次备份完整性与版本检查通过，备份策略已保存。"
                     finally:
                         vault.discard_unpublished(job.snapshot_id)
                     progress.begin("回收过期备份")
@@ -214,16 +256,24 @@ class BackupManager:
                 record(vault, job)
 
     async def scheduler(self):
-        """每 30 秒检查一次，不依赖数据库任务表，未配置时不访问文件系统。"""
+        """每 30 秒检查一次，兼容默认挂载与显式指定的仓库。"""
 
         def due(settings):
             now = utc_now().astimezone(ZoneInfo(settings.app_timezone))
-            when = schedule(Vault.configured(settings), now)
+            try:
+                vault = Vault.configured(settings, allow_setup=True)
+            except SetupError as exc:
+                if exc.state in {"not_initialized", "unsupported"} or (
+                    exc.state == "storage_unavailable" and not settings.backup_root
+                ):
+                    return False
+                raise
+            when = schedule(vault, now)
             return when and when <= now
 
         while True:
             settings = get_settings()
-            if settings.backup_root and not self.current:
+            if not self.current:
                 try:
                     if await asyncio.to_thread(due, settings):
                         await self.start("create", "scheduler")

@@ -36,7 +36,7 @@ bash deploy/fnos/build-fpk.sh "$release_tag" "$digest" .tmp/fnos/dist --nosign
 
 ## 数据与验证
 
-- fnOS 的 `TRIM_PKGVAR` 目录保存 `web-presentation.env` 和 `data/`。容器启动时读取访问地址，并用安装向导提供的密码初始化 `admin`。初始化成功后删除权限为 `0600` 的一次性密码文件；已有账号沿用原密码。`data/` 挂载到容器 `/app/backend/data`，包含数据库、资源、产物和密钥。备份时先停止应用，再完整备份应用数据目录。卸载前先备份，保留行为需在目标 fnOS 版本上验证。
+- fnOS 的 `TRIM_PKGVAR` 目录保存 `web-presentation.env`、`data/` 和 `backups/`。容器启动时读取访问地址，并用安装向导提供的密码初始化 `admin`。初始化成功后删除权限为 `0600` 的一次性密码文件，已有账号沿用原密码。`data/` 挂载到 `/app/backend/data`，`backups/` 挂载到 `/app/backups`。管理员可在平台管理中[开启应用备份](../../docs/deployment/operations/application-backup.md)。卸载前请另存完整仓库和恢复密钥，保留行为需在目标 fnOS 版本上验证。
 - 桌面入口通过飞牛统一网关连接安装目录下的 `workbench.sock`，由 Lite 网关返回工作台公开地址的跳转。工作台本身继续通过端口或 HTTPS 反代访问。
 - 覆盖升级时在向导中确认当前服务端口。早期测试包使用 `18080`。直连端口为 `80` 时，升级会从工作台、预览和 CORS 的 HTTP 地址中去除默认端口，保留端口映射、预览模式、账号和业务数据。
 - 旧地址包含非标准 IPv4 时，升级会在写入前停止。先停服并备份 `web-presentation.env`，将报错项改为标准点分十进制 IPv4 或有效主机名。同步核对 `CORS_ORIGINS` 与工作台地址一致，启用隔离时确保预览主机名独立，然后重新升级。

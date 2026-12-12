@@ -78,12 +78,139 @@ async def wait(client, response):
     assert response.status_code == 202, response.text
     for _ in range(250):
         result = (await client.get(URL)).json()
-        assert result["available"], result
+        assert result["available"] or result["state"] == "key_pending", result
         if result["jobs"] and result["jobs"][0]["status"] != "running":
             assert result["jobs"][0]["id"] == response.json()["id"]
             return result
         await asyncio.sleep(0.04)
     raise AssertionError("任务超时")
+
+
+@pytest.fixture
+def managed(repo, monkeypatch):
+    """保留已准备好的源库和空卷，移除外部密钥配置。"""
+    settings = get_settings()
+    monkeypatch.setattr(settings, "backup_key_file", "")
+    monkeypatch.setattr(settings, "cors_origins", ["https://wp.test", "http://nas.test"])
+    return settings.page_screenshot_local_root_path / "backup.key"
+
+
+@pytest.mark.parametrize("automatic", [True, False])
+async def test_setup_and_enable(managed, repo, authenticated_client, automatic):
+    """概览不写盘，首次密钥只能在安全来源二次认证后下载，启用成功后封闭。"""
+    client = authenticated_client
+    assert (await client.get(URL)).json()["state"] == "not_initialized"
+    assert not list(repo.root.iterdir())
+    with Vault.lock(repo.root):
+        assert (await client.post(URL + "/check")).status_code == 409
+    assert (await client.post(URL + "/check")).json()["free_bytes"] > 0
+    assert not managed.exists()
+    setup = (await client.post(URL + "/initialize")).json()
+    assert setup["state"] == "key_pending" and not setup["available"]
+    assert (await client.post(URL + "/initialize")).json()["setup_id"] == setup["setup_id"]
+    assert (await client.post(URL + "/snapshots")).status_code == 409
+    assert (await client.put(URL + "/policy", json={"enabled": True})).status_code == 409
+    url = URL + "/recovery-key/download"
+    login = {"password": "Admin123456"}
+    headers = {"origin": "https://wp.test"}
+    assert (await client.post(url, json=login, headers={"origin": "http://nas.test"})).status_code == 403
+    assert (await client.post(url, json={"password": "wrong"}, headers=headers)).status_code == 403
+    response = await client.post(url, json=login, headers=headers)
+    assert response.headers["cache-control"] == "no-store"
+    assert response.content == managed.read_bytes() and response.content.decode() not in str(setup)
+    payload = {"setup_id": setup["setup_id"], "policy": {"enabled": automatic, "time": "00:00", "builds": False}}
+    assert (await client.post(URL + "/enable", json={**payload, "key_saved": False})).status_code == 409
+    payload["key_saved"] = True
+    result = await wait(client, await client.post(URL + "/enable", json=payload))
+    assert result["state"] == "ready" and result["jobs"][0]["status"] == "succeeded", result
+    assert bool(result["next_run"]) == automatic
+    assert not result["snapshots"][0]["builds"]
+    assert (await client.post(URL + "/enable", json=payload)).status_code == 409
+    assert (await client.post(url, json=login, headers=headers)).status_code == 409
+    assert Vault.configured(get_settings()).policy().enabled == automatic
+
+
+async def test_failed_setup_retry(managed, repo, authenticated_client, app_session):
+    """迁移版本不匹配不发布也不开计划，修正后原密钥可重试。"""
+    client = authenticated_client
+    setup = (await client.post(URL + "/initialize")).json()
+    key = managed.read_bytes()
+    payload = {"setup_id": setup["setup_id"], "policy": {"enabled": True}, "key_saved": True}
+    rev = await app_session.scalar(text("SELECT version_num FROM alembic_version"))
+    await app_session.execute(text("UPDATE alembic_version SET version_num='old'"))
+    await app_session.commit()
+    result = await wait(client, await client.post(URL + "/enable", json=payload))
+    assert result["state"] == "key_pending" and result["jobs"][0]["status"] == "failed"
+    assert not result["snapshots"] and not result["next_run"] and not (repo.root / "policy").exists()
+    await app_session.execute(text("UPDATE alembic_version SET version_num=:v"), {"v": rev})
+    await app_session.commit()
+    result = await wait(client, await client.post(URL + "/enable", json=payload))
+    assert result["available"] and managed.read_bytes() == key
+
+
+async def test_lost_key_no_overwrite(managed, repo, authenticated_client):
+    """已有仓库不能重生成密钥，保留已有密钥时不能对错误挂载初始化。"""
+    client = authenticated_client
+    managed.write_bytes(Fernet.generate_key())
+    assert (await client.post(URL + "/initialize")).status_code == 409
+    managed.unlink()
+    assert (await client.post(URL + "/initialize")).is_success
+    managed.unlink()
+    assert (await client.get(URL)).json()["state"] == "key_mismatch"
+    assert (await client.post(URL + "/initialize")).status_code == 409
+    assert not managed.exists()
+    managed.write_bytes(Fernet.generate_key())
+    assert (await client.get(URL)).json()["state"] == "key_mismatch"
+    assert (await client.post(URL + "/initialize")).status_code == 409
+
+
+async def test_default_volume_and_cancel(managed, repo, authenticated_client, monkeypatch):
+    """无任何环境变量时通过预挂载路径启用，取消后不可留下自动计划。"""
+    from app.services.backups import vault
+
+    monkeypatch.setattr(vault, "DEFAULT_BACKUP_ROOT", repo.root)
+    monkeypatch.setattr(get_settings(), "backup_root", "")
+    client = authenticated_client
+    manager = client._transport.app.state.backups
+    setup = (await client.post(URL + "/initialize")).json()
+    payload = {"setup_id": setup["setup_id"], "policy": {"enabled": True}, "key_saved": True}
+    manager.window.active = 1
+    try:
+        response = await client.post(URL + "/enable", json=payload)
+        assert response.status_code == 202
+        assert (await client.post(URL + "/enable", json=payload)).status_code == 409
+        assert (await client.post(URL + "/jobs/" + response.json()["id"] + "/cancel")).is_success
+        result = await wait(client, response)
+        assert result["jobs"][0]["status"] == "cancelled"
+        assert result["state"] == "key_pending" and not result["next_run"] and not result["snapshots"]
+    finally:
+        manager.window.active = 0
+        await manager.shutdown()
+    result = await wait(client, await client.post(URL + "/enable", json=payload))
+    assert result["available"] and result["next_run"]
+
+
+async def test_setup_storage_errors(managed, repo, authenticated_client, monkeypatch):
+    """拒绝未知目录，密钥生成后仓库写失败可重试且不覆盖原文件。"""
+    client = authenticated_client
+    existing = repo.root / "unknown"
+    existing.write_bytes(b"present")
+    assert (await client.post(URL + "/initialize")).status_code == 409
+    assert list(repo.root.iterdir()) == [existing]
+    existing.unlink()
+    write = Vault.write
+
+    def reject_identity(self, name, value):
+        """模拟密钥与设置标记已写入后空间不足。"""
+        if name == "identity":
+            raise OSError("test")
+        write(self, name, value)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Vault, "write", reject_identity)
+        assert (await client.post(URL + "/initialize")).status_code == 503
+    assert not managed.exists() and not (repo.root / "setup").exists()
+    assert (await client.post(URL + "/initialize")).json()["state"] == "key_pending"
 
 
 async def test_admin_backup_recovery(repo, authenticated_client, tmp_path):
@@ -187,6 +314,8 @@ async def test_backup_permissions(client):
     assert (await client.post("/api/auth/login", json={k: user[k] for k in ("username", "password")})).is_success
     assert (await client.get(URL)).status_code == 403
     assert (await client.post(URL + "/snapshots")).status_code == 403
+    for action in ["/check", "/initialize", "/recovery-key/download", "/enable"]:
+        assert (await client.post(URL + action, json={})).status_code == 403
     for path in ("assets/../secrets", "assets/a\\b", "/etc/passwd", "ai_secret.key"):
         with pytest.raises(BackupError):
             safe_name(path)

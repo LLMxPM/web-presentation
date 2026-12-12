@@ -19,7 +19,7 @@ production env 版通过 `deploy/.env` 管理环境变量，模板来自 `deploy
 
 ## 数据与缓存
 
-单进程部署可在 Backend 设置 `BACKUP_ROOT`（独立可写目录）和 `BACKUP_KEY_FILE`（仓库外的恢复密钥文件），均为绝对路径。未配置时不启用内置备份。只向 Backend 挂载，密钥另行离线保管。详见[应用备份](../operations/application-backup.md)。
+单进程 Backend 默认使用预挂载的 `/app/backups` 和业务数据卷中的 `backup.key`，由管理员在界面首次设置。可分别用 `BACKUP_ROOT` 和 `BACKUP_KEY_FILE` 覆盖为绝对路径。显式指定密钥文件时由部署方自行提供并离线保管。详见[应用备份](../operations/application-backup.md)。
 
 | 变量 | 说明 |
 | :--- | :--- |

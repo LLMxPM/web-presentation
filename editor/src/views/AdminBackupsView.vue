@@ -4,25 +4,16 @@
     <SettingsPageHeader title="备份与恢复" description="备份整个平台的数据。相同文件只保存一次，每个恢复点均可独立选择。">
       <template #actions>
         <UiButton size="sm" variant="secondary" :loading="isFetching" @click="refetch()"><RefreshCw class="h-3.5 w-3.5" />刷新</UiButton>
-        <UiButton size="sm" :disabled="!data?.available || busy" @click="execute('create')"><DatabaseBackup class="h-3.5 w-3.5" />立即备份</UiButton>
+        <UiButton v-if="data?.available" size="sm" :disabled="busy" @click="execute('create')"><DatabaseBackup class="h-3.5 w-3.5" />立即备份</UiButton>
       </template>
     </SettingsPageHeader>
 
     <p v-if="isError" role="alert" class="text-danger">读取备份状态失败，请刷新重试。</p>
     <p v-if="!data && isFetching" class="text-text-muted">正在读取备份仓库…</p>
-    <section v-if="data && !data.available" class="space-y-3 rounded-ui-lg border border-border bg-surface p-5">
-      <h2 class="font-semibold text-text-strong">备份仓库未就绪</h2>
-      <p class="text-warning-strong">{{ data.notice }}</p>
-      <ol class="list-decimal space-y-2 pl-5 text-text-secondary">
-        <li>为 Backend 挂载独立空目录，例如 /app/backups，并设置 BACKUP_ROOT。</li>
-        <li>在持久化目录生成恢复密钥，设置 BACKUP_KEY_FILE，并将密钥另存到安全位置。</li>
-        <li>重启 Backend 后刷新本页。恢复时必须同时提供仓库和密钥。</li>
-      </ol>
-      <code class="block break-all rounded-ui-md bg-surface-muted p-3 text-xs">python -m app.scripts.backup keygen --key-file /app/backend/data/backup.key</code>
-    </section>
+    <BackupSetup v-if="data && !data.available" :overview="data" :busy="busy" @refresh="refetch()" />
 
-    <template v-if="data?.available">
-      <section class="rounded-ui-lg border border-border bg-surface">
+    <template v-if="data">
+      <section v-if="data.available" class="rounded-ui-lg border border-border bg-surface">
         <div class="grid grid-cols-2 gap-4 p-4 xl:grid-cols-4">
           <div v-for="stat in stats" :key="stat.name" class="min-w-0">
             <p class="text-xs text-text-muted">{{ stat.name }}</p>
@@ -48,6 +39,8 @@
           <span v-if="running.remaining_seconds"> · 预计还需 {{ running.remaining_seconds }} 秒</span>
         </p>
       </section>
+    </template>
+    <template v-if="data?.available">
       <BackupPolicyForm v-if="data.policy" :policy="data.policy" :disabled="busy" :saving="saving"
         :timezone="data.timezone" @save="save" />
 
@@ -120,6 +113,7 @@ import { DatabaseBackup, RefreshCw, ShieldCheck, Trash2 } from '@lucide/vue'
 import { backupSize, fetchBackups, runBackup, saveBackupPolicy } from '@/api/adminBackups'
 import SettingsPageHeader from '@/components/layout/SettingsPageHeader.vue'
 import BackupPolicyForm from '@/components/settings/BackupPolicyForm.vue'
+import BackupSetup from '@/components/settings/BackupSetup.vue'
 import { UiBadge, UiButton, UiDialog, UiIconButton } from '@/components/ui'
 import type { BackupJob, BackupPolicy, BackupSnapshot } from '@/types/api.generated'
 import { formatDateTime } from '@/utils/format'

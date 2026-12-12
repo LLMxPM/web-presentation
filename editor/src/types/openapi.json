@@ -11931,6 +11931,227 @@
         }
       }
     },
+    "/api/admin/backups/check": {
+      "post": {
+        "tags": [
+          "admin-backups"
+        ],
+        "summary": "Check",
+        "description": "主动检测挂载、排他锁、刷盘和原子改名。",
+        "operationId": "check_api_admin_backups_check_post",
+        "parameters": [
+          {
+            "name": "wp_user_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Wp User Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupOverview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/backups/initialize": {
+      "post": {
+        "tags": [
+          "admin-backups"
+        ],
+        "summary": "Initialize",
+        "description": "在已挂载的独立空目录中初始化托管备份。",
+        "operationId": "initialize_api_admin_backups_initialize_post",
+        "parameters": [
+          {
+            "name": "wp_user_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Wp User Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupOverview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/backups/recovery-key/download": {
+      "post": {
+        "tags": [
+          "admin-backups"
+        ],
+        "summary": "Download Key",
+        "description": "只向受信 HTTPS 或本机回环页面返回首次密钥，反向代理须配置公开业务源。",
+        "operationId": "download_key_api_admin_backups_recovery_key_download_post",
+        "parameters": [
+          {
+            "name": "wp_user_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Wp User Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupKeyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/backups/enable": {
+      "post": {
+        "tags": [
+          "admin-backups"
+        ],
+        "summary": "Enable",
+        "description": "绑定本次设置，首次快照验证成功后保存计划。",
+        "operationId": "enable_api_admin_backups_enable_post",
+        "parameters": [
+          {
+            "name": "wp_user_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Wp User Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupActivation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupJob"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/backups/policy": {
       "put": {
         "tags": [
@@ -31902,6 +32123,31 @@
         "title": "AuthUser",
         "description": "当前登录用户信息。"
       },
+      "BackupActivation": {
+        "properties": {
+          "setup_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Setup Id"
+          },
+          "key_saved": {
+            "type": "boolean",
+            "title": "Key Saved"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/BackupPolicy"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "setup_id",
+          "key_saved",
+          "policy"
+        ],
+        "title": "BackupActivation",
+        "description": "确认已在仓库之外保存本次设置的密钥，成功后才提交策略。"
+      },
       "BackupJob": {
         "properties": {
           "id": {
@@ -32006,11 +32252,52 @@
         "title": "BackupJob",
         "description": "任务进度只报告脱敏后的错误，保留触发者供审计。"
       },
+      "BackupKeyRequest": {
+        "properties": {
+          "password": {
+            "type": "string",
+            "format": "password",
+            "title": "Password",
+            "writeOnly": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "title": "BackupKeyRequest",
+        "description": "仅在首次设置时验证当前管理员密码，禁止记录明文。"
+      },
       "BackupOverview": {
         "properties": {
           "available": {
             "type": "boolean",
             "title": "Available"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "not_initialized",
+              "storage_unavailable",
+              "key_pending",
+              "key_mismatch",
+              "ready",
+              "unsupported"
+            ],
+            "title": "State",
+            "default": "ready"
+          },
+          "setup_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setup Id"
           },
           "notice": {
             "type": "string",

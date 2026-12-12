@@ -1,6 +1,6 @@
 # 快速部署
 
-本章节只覆盖“尽快跑起来”的 SQLite 单体版，适合体验、个人使用和小团队使用。三种部署方式（Docker 命令行、飞牛 fnOS、群晖 DSM）使用同一个统一镜像：`llmxpm/web-presentation:sqlite-lite`。如果需要 HTTPS、外部数据库、对象存储、备份策略或多实例，请直接阅读[生产部署指南](../production/README.md)。
+本章节介绍 SQLite 单体版，适合体验、个人使用和小团队使用。Docker 命令行、飞牛 fnOS、群晖 DSM 均使用 `llmxpm/web-presentation:sqlite-lite`。单体版可在平台管理中[开启自动备份](../operations/application-backup.md)。如果需要 HTTPS、外部数据库、对象存储或多实例，请阅读[生产部署指南](../production/README.md)。
 
 **形态说明（单容器即全部能力）**：`sqlite-lite` 是**单容器**部署，Backend、Runtime、Gateway 与页面截图 Chromium 浏览器均打包在同一个镜像内。你**不需要**准备任何 secret 密钥文件，**不需要**再启动第二个 Renderer 容器，也**不需要**配置复杂的必填环境变量——群晖 Container Manager、飞牛 fnOS 等图形界面路径也只需要创建一个容器即可完整运行。
 
@@ -32,6 +32,7 @@ docker run -d \
   --restart unless-stopped \
   -p 8080:80 \
   -v lite-data:/app/backend/data \
+  -v lite-backups:/app/backups \
   llmxpm/web-presentation:sqlite-lite
 ```
 
@@ -82,7 +83,7 @@ SQLite 单体版将 Backend（8000）、Runtime（7373）、Renderer（7400）�
 curl -fsS http://127.0.0.1:8080/healthz
 ```
 
-SQLite 数据库、上传资源、截图产物和持久化密钥均保存在挂载的 `lite-data` 数据卷（容器内 `/app/backend/data`）中。备份与迁移时只需完整备份该数据卷或主机对应目录即可；不要执行 `docker compose down -v`。
+SQLite 数据库、本地资源、截图产物和持久化密钥保存在 `lite-data`（容器内 `/app/backend/data`）。`lite-backups` 独立保存[应用备份](../operations/application-backup.md)。迁移时保留两个卷和离线恢复密钥，不要执行 `docker compose down -v`。
 
 ## 适用规模与故障域
 

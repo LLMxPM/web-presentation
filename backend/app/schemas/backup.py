@@ -3,7 +3,14 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
+
+
+class BackupKeyRequest(BaseModel):
+    """仅在首次设置时验证当前管理员密码，禁止记录明文。"""
+
+    model_config = ConfigDict(extra="forbid")
+    password: SecretStr
 
 
 class BackupPolicy(BaseModel):
@@ -17,6 +24,15 @@ class BackupPolicy(BaseModel):
     monthly: int = Field(default=6, ge=0, le=120)
     screenshots: bool = True
     builds: bool = True
+
+
+class BackupActivation(BaseModel):
+    """确认已在仓库之外保存本次设置的密钥，成功后才提交策略。"""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    setup_id: str = Field(pattern="^[0-9a-f]{32}$")
+    key_saved: bool
+    policy: BackupPolicy
 
 
 class BackupSnapshot(BaseModel):
@@ -60,6 +76,8 @@ class BackupOverview(BaseModel):
     """后台轮询视图，未启用时允许查看部署提示。"""
 
     available: bool
+    state: Literal["not_initialized", "storage_unavailable", "key_pending", "key_mismatch", "ready", "unsupported"] = "ready"
+    setup_id: str | None = None
     notice: str = ""
     timezone: str
     directory: str = ""

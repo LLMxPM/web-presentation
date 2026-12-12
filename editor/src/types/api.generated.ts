@@ -758,6 +758,12 @@ export type AuthUser = {
   "preview_size_presets": (PreviewSizePreset)[]
 }
 
+export type BackupActivation = {
+  "setup_id": string
+  "key_saved": boolean
+  "policy": BackupPolicy
+}
+
 export type BackupJob = {
   "id": string
   "action": "create" | "verify" | "delete"
@@ -775,8 +781,14 @@ export type BackupJob = {
   "message"?: string
 }
 
+export type BackupKeyRequest = {
+  "password": string
+}
+
 export type BackupOverview = {
   "available": boolean
+  "state"?: "not_initialized" | "storage_unavailable" | "key_pending" | "key_mismatch" | "ready" | "unsupported"
+  "setup_id"?: (string) | (null)
   "notice"?: string
   "timezone": string
   "directory"?: string

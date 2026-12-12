@@ -25,6 +25,7 @@ services:
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
     volumes:
       - backend-data:/app/backend/data
+      - backend-backups:/app/backups
     expose:
       - "8000"
     depends_on:
@@ -104,3 +105,4 @@ secrets:
 
 volumes:
   backend-data:
+  backend-backups:

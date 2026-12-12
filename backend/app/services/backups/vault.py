@@ -13,6 +13,8 @@ from app.schemas.backup import BackupPolicy, BackupSnapshot
 
 from .crypto import BackupError, load_json, read_key, save_json
 
+DEFAULT_BACKUP_ROOT = Path("/app/backups")
+
 
 def safe_name(name: str) -> str:
     """仅接受平台管理的相对对象键，避免恢复时越界或覆盖密钥。"""
@@ -44,6 +46,37 @@ def expired(snapshots: list[BackupSnapshot], policy: BackupPolicy, zone: ZoneInf
     return remove
 
 
+class SetupError(BackupError):
+    """以稳定状态区分部署限制、存储故障与密钥异常。"""
+
+    def __init__(self, state: str, message: str):
+        super().__init__(message)
+        self.state = state
+
+
+def backup_paths(settings: AppSettings) -> tuple[Path, Path]:
+    """统一解析服务端路径，缺少挂载时禁止自行建目录。"""
+    if resolve_deployment_profile(settings).multi_process_requested:
+        raise SetupError("unsupported", "当前仅支持单进程 Backend，检测到多副本或多进程设置。")
+    data = settings.page_screenshot_local_root_path.resolve()
+    root = Path(settings.backup_root) if settings.backup_root else DEFAULT_BACKUP_ROOT
+    key = Path(settings.backup_key_file) if settings.backup_key_file else data / "backup.key"
+    if not root.is_absolute() or not key.is_absolute() or not root.is_dir():
+        raise SetupError("storage_unavailable", "未找到独立备份目录，请检查挂载和绝对路径。")
+    root = root.resolve()
+    if root == root.parent or root.is_relative_to(data) or data.is_relative_to(root):
+        raise BackupError("请使用与业务数据互相独立的备份目录。")
+    if key.resolve().is_relative_to(root) or (not settings.backup_key_file and key.is_symlink()):
+        raise BackupError("恢复密钥位置不安全，请检查部署配置。")
+    return root, key
+
+
+def require_empty(root: Path) -> None:
+    """只允许明确的空仓库初始化，不能误认损坏仓库为新目录。"""
+    if any(p.name not in {".lock", "lost+found"} and not p.name.startswith(".writing-") for p in root.iterdir()):
+        raise BackupError("仓库标记缺失，请使用独立空目录或完整备份仓库。")
+
+
 class Vault:
     """每个独立仓库绑定一个恢复密钥；仅在首次主动写入时初始化。"""
 
@@ -54,45 +87,60 @@ class Vault:
             raise BackupError("请预先挂载独立、可写的备份目录。")
         if key_path.resolve().is_relative_to(self.root):
             raise BackupError("请将恢复密钥放在备份目录以外。")
-        self.key = read_key(key_path)
+        try:
+            self.key = read_key(key_path)
+        except BackupError as exc:
+            raise SetupError("key_mismatch", "恢复密钥缺失或无效，请恢复原密钥文件。") from exc
         self.objects = self.root / "objects"
         self.snapshots = self.root / "snapshots"
         if self.objects.is_symlink() or self.snapshots.is_symlink():
             raise BackupError("备份仓库不能使用符号链接子目录。")
         if self.ready:
-            if self.read("identity") != "wp-backup-v1":
+            try:
+                identity = self.read("identity")
+            except BackupError as exc:
+                raise SetupError("key_mismatch", "密钥不匹配或仓库标记损坏，请核对原仓库和密钥。") from exc
+            if identity != "wp-backup-v1":
                 raise BackupError("备份格式不支持。")
-        elif (
-            any(
-                p.name not in {".lock", "lost+found"} and not p.name.startswith(".writing-")
-                for p in self.root.iterdir()
-            )
-            and not self.ready
-        ):
-            raise BackupError("仓库标记缺失，请使用独立空目录或完整备份仓库。")
+        else:
+            require_empty(self.root)
 
     @classmethod
-    def configured(cls, settings: AppSettings):
-        """业务端仅接受部署者配置的绝对路径。"""
-        if resolve_deployment_profile(settings).multi_process_requested:
-            raise BackupError("当前仅支持单进程 Backend，检测到多副本或多进程设置。")
-        root, key = Path(settings.backup_root), Path(settings.backup_key_file)
-        if not root.is_absolute() or not key.is_absolute():
-            raise BackupError("请在 Backend 配置 BACKUP_ROOT 和 BACKUP_KEY_FILE 的绝对路径。")
-        data = settings.page_screenshot_local_root_path.resolve()
-        if root.resolve().is_relative_to(data) or data.is_relative_to(root.resolve()):
-            raise BackupError("请使用与业务数据互相独立的备份目录。")
-        return cls(root, key)
+    def configured(cls, settings: AppSettings, *, allow_setup: bool = False):
+        """显式外部密钥保留旧版行为，托管仓库必须完成首次设置。"""
+        root, key = backup_paths(settings)
+        if not settings.backup_key_file and not (root / "identity").is_file():
+            require_empty(root)
+            if key.exists():
+                raise BackupError("已存在密钥但仓库为空，请核对原挂载，或显式配置外部密钥。")
+            raise SetupError("not_initialized", "备份目录已连接，可开始设置。")
+        vault = cls(root, key)
+        if not allow_setup and vault.setup_id:
+            raise BackupError("请先保存恢复密钥并完成首次备份。")
+        return vault
+
+    @property
+    def setup_id(self) -> str | None:
+        """策略文件原子发布是首次开启的提交点，旧仓库没有设置标记。"""
+        if (self.root / "setup").exists() and not (self.root / "policy").exists():
+            value = self.read("setup")
+            if not isinstance(value, str) or not re.fullmatch("[0-9a-f]{32}", value):
+                raise BackupError("备份设置标识无效，请核对仓库。")
+            return value
+        return None
 
     @property
     def ready(self) -> bool:
         """没有仓库标识时禁止恢复或删除。"""
         return (self.root / "identity").is_file()
 
+    @staticmethod
     @contextmanager
-    def exclusive(self, *, initialize: bool = False):
+    def lock(root: Path):
         """系统级非阻塞锁，进程意外退出时自动释放。"""
-        with (self.root / ".lock").open("a+b") as file:
+        if (root / ".lock").is_symlink():
+            raise BackupError("仓库锁路径不安全。")
+        with (root / ".lock").open("a+b") as file:
             try:
                 if os.name == "nt":
                     import msvcrt
@@ -105,6 +153,12 @@ class Vault:
                     fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except OSError as exc:
                 raise BackupError("仓库正在使用或挂载目录不支持排他锁。") from exc
+            yield
+
+    @contextmanager
+    def exclusive(self, *, initialize: bool = False):
+        """持锁复核仓库身份，兼容显式指定密钥的空仓库。"""
+        with self.lock(self.root):
             if not self.ready:
                 if not initialize:
                     raise BackupError("仓库尚未初始化。")

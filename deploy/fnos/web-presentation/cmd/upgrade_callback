@@ -4,6 +4,7 @@ set -euo pipefail
 . "$(dirname -- "$0")/install_parameters"
 
 [[ -n ${TRIM_PKGVAR:-} && -s $TRIM_PKGVAR/web-presentation.env ]] || fail_install '找不到现有工作台配置。'
+mkdir -p -- "$TRIM_PKGVAR/backups" || fail_install '无法创建备份目录。'
 if grep -qx 'WP_FNOS_SERVICE_PORT=80' "$TRIM_PKGVAR/web-presentation.env"; then
     # 只改公开 HTTP 地址，HTTPS 自定义端口和 WP_FNOS_SERVICE_PORT 保持原样。
     sed -i -E '/^(BACKEND_PUBLIC_BASE_URL|RUNTIME_PUBLIC_BASE_URL|CORS_ORIGINS)=/s#(http://[a-zA-Z0-9.-]+):80(/|"|$)#\1\2#g' \

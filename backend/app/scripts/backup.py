@@ -1,13 +1,12 @@
 """文件功能：无需启动应用即可生成恢复密钥、列举、预检和恢复加密备份。"""
 
 import argparse
-import base64
 import os
 import sys
 from pathlib import Path
 
 from app.db.backup import SnapshotError
-from app.services.backups.crypto import BackupError
+from app.services.backups.crypto import BackupError, generate_key
 from app.services.backups.engine import compatible, restore, validate
 from app.services.backups.progress import Progress
 from app.services.backups.vault import Vault
@@ -25,8 +24,7 @@ def main() -> int:
     if not args.key_file:
         parser.error("请指定 --key-file")
     if args.action == "keygen":
-        with os.fdopen(os.open(args.key_file, os.O_CREAT | os.O_WRONLY | os.O_EXCL, 0o600), "wb") as file:
-            file.write(base64.urlsafe_b64encode(os.urandom(32)))
+        generate_key(Path(args.key_file))
         print("已生成恢复密钥，请单独离线保存。")
         return 0
     if not args.root:

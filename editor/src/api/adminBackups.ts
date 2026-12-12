@@ -1,6 +1,7 @@
 /** 文件功能：提供管理员备份策略、恢复点和任务接口，复用后端生成的契约。 */
 import { http } from '@/api/http'
-import type { BackupJob, BackupOverview, BackupPolicy } from '@/types/api.generated'
+import type { BackupActivation, BackupJob, BackupOverview, BackupPolicy } from '@/types/api.generated'
+import { downloadBlob } from '@/utils/zip-download'
 
 const root = '/admin/backups'
 
@@ -9,7 +10,24 @@ export async function fetchBackups() {
   return (await http.get<BackupOverview>(root)).data
 }
 
-/** 保存管理员设置，目录和密钥只允许部署侧设置。 */
+/** 显式检测存储或初始化，轮询不承担写入职责。 */
+export async function prepareBackup(action: 'check' | 'initialize') {
+  return (await http.post<BackupOverview>(root + '/' + action)).data
+}
+
+/** 按文本接收响应使 JSON 错误可读，下载内容只用于本次另存。 */
+export async function downloadBackupKey(password: string) {
+  const response = await http.post<string>(root + '/recovery-key/download', { password })
+  if (!/^[A-Za-z0-9_-]{43}=$/.test(response.data)) throw new Error('密钥下载不完整，请重试。')
+  downloadBlob(new Blob([response.data], { type: 'application/octet-stream' }), 'backup.key')
+}
+
+/** 首次任务受理后由概览轮询跟踪，策略随任务成功提交。 */
+export async function enableBackup(payload: BackupActivation) {
+  return (await http.post<BackupJob>(root + '/enable', payload)).data
+}
+
+/** 仅更新已启用仓库的策略。 */
 export async function saveBackupPolicy(policy: BackupPolicy) {
   return (await http.put<BackupPolicy>(root + '/policy', policy)).data
 }

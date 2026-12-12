@@ -28,7 +28,7 @@ English | [简体中文](./README.zh-CN.md)
 - **Workspace-Scoped Content Assistant**: Eliminates the need to switch chat sessions across projects; sessions are workspace-bound, and each Run snapshot locks its current focus and project working set with explicit permission checks per target.
 - **Isolated Visual Tooling**: Handles visual assets through stateless, single-turn vision analysis and durable background image generation tasks; the language model receives clean asset references while generated images are automatically ingested into workspace storage.
 - **Centralized Platform Governance**: Multi-tenant management for users, workspaces, projects, pages, components, assets, themes, styles, AI configurations, and build artifacts.
-- **平台备份与恢复**。单进程部署可在「设置与管理 → 平台管理 → 备份与恢复」手动或定时备份数据库及本地或 S3 文件。详见[应用备份指南](./docs/deployment/operations/application-backup.md)。
+- **平台备份与恢复**。官方单进程 Compose 和飞牛应用已挂载独立备份目录。在「设置与管理 → 平台管理 → 备份与恢复」另存恢复密钥，即可手动或定时备份数据库及本地或 S3 文件。详见[应用备份指南](./docs/deployment/operations/application-backup.md)。
 - **Open Model Integration**: Synchronize chat models via Models.dev or connect custom OpenAI-compatible endpoints; image generation uses dedicated providers, credentials, and capabilities.
 - **Self-Hosted & Private Deployment**: Easily deploy via a lightweight all-in-one SQLite container, multi-service Docker images, or Docker Compose templates, keeping your data, keys, and release workflows entirely under your control.
 
@@ -85,6 +85,7 @@ docker run -d \
   --restart unless-stopped \
   -p 8080:80 \
   -v web-presentation-lite-data:/app/backend/data \
+  -v web-presentation-lite-backups:/app/backups \
   llmxpm/web-presentation:sqlite-lite
 
 docker logs web-presentation

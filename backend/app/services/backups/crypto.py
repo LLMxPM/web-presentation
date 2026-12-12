@@ -25,6 +25,19 @@ class Cancelled(BackupError):
     """仅在安全的协作取消点抛出。"""
 
 
+def generate_key(path: Path) -> None:
+    """CLI 和首次设置共用，独占创建，禁止覆盖既有密钥。"""
+    fd = os.open(path, os.O_CREAT | os.O_WRONLY | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as file:
+            file.write(base64.urlsafe_b64encode(os.urandom(32)))
+            file.flush()
+            os.fsync(file.fileno())
+    except OSError:
+        path.unlink(missing_ok=True)
+        raise
+
+
 def read_key(path: Path) -> bytes:
     """恢复密钥独立文件存放，必须是随机生成的 32 字节 Base64。"""
     try:

@@ -2,16 +2,17 @@
 <template>
   <div class="settings-layout flex h-full min-h-0 w-full overflow-hidden bg-canvas">
     <!-- 左侧设置二级导航栏 -->
-    <aside class="settings-sidebar flex w-60 shrink-0 flex-col border-r border-border bg-surface px-3 py-4 select-none">
+    <aside class="settings-sidebar flex w-60 shrink-0 flex-col border-r border-border bg-surface px-3 py-4 select-none max-sm:w-12 max-sm:px-1">
       <div class="flex-1 space-y-6 overflow-y-auto">
         <!-- 个人设置组 (Account Scope) -->
         <div class="space-y-1.5">
-          <div class="px-2 text-[11px] font-bold uppercase tracking-wider text-text-muted">
+          <div class="px-2 text-[11px] font-bold uppercase tracking-wider text-text-muted max-sm:sr-only">
             个人设置
           </div>
           <nav class="space-y-0.5" aria-label="个人设置导航">
             <RouterLink
               v-for="item in accountNavItems"
+              :title="item.label"
               :key="item.path"
               :to="resolveItemLocation(item.path)"
               class="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors"
@@ -20,20 +21,21 @@
                 : 'text-text-secondary hover:bg-surface-hover hover:text-text'"
             >
               <component :is="item.icon" class="h-4 w-4 shrink-0" />
-              <span class="truncate">{{ item.label }}</span>
+              <span class="truncate max-sm:sr-only">{{ item.label }}</span>
             </RouterLink>
           </nav>
         </div>
 
         <!-- 平台管理组 (Platform Scope - 仅平台管理员可见) -->
         <div v-if="isPlatformAdmin" class="space-y-1.5">
-          <div class="flex items-center justify-between px-2 text-[11px] font-bold uppercase tracking-wider text-text-muted">
+          <div class="flex items-center justify-between px-2 text-[11px] font-bold uppercase tracking-wider text-text-muted max-sm:sr-only">
             <span>平台管理</span>
             <UiBadge tone="accent" size="sm">Admin</UiBadge>
           </div>
           <nav class="space-y-0.5" aria-label="平台管理导航">
             <RouterLink
               v-for="item in platformNavItems"
+              :title="item.label"
               :key="item.path"
               :to="resolveItemLocation(item.path)"
               class="flex items-center justify-between rounded-lg px-2.5 py-2 text-sm font-medium transition-colors"
@@ -43,11 +45,11 @@
             >
               <div class="flex items-center gap-2.5 min-w-0">
                 <component :is="item.icon" class="h-4 w-4 shrink-0" />
-                <span class="truncate">{{ item.label }}</span>
+                <span class="truncate max-sm:sr-only">{{ item.label }}</span>
               </div>
               <span
                 v-if="item.warningCount && item.warningCount > 0"
-                class="flex h-4 min-w-4 items-center justify-center rounded-full bg-warning px-1 text-[10px] font-bold text-text-inverse"
+                class="flex h-4 min-w-4 items-center justify-center rounded-full bg-warning px-1 text-[10px] font-bold text-text-inverse max-sm:sr-only"
                 :title="`存在 ${item.warningCount} 项安全模式降级警告`"
               >
                 {{ item.warningCount }}
