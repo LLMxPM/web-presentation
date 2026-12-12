@@ -37,6 +37,7 @@ from render_contracts.schema import ExecutionRequest, SnapshotRef, ViewportSpec
 from render_contracts.tokens import AdmissionTicket
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.background_loop_guard import BackgroundLoopErrorGuard
 from app.core.config import get_settings
 from app.core.time_utils import utc_now
 from app.db import metrics as write_path_metrics
@@ -70,6 +71,44 @@ class RenderCoordinator:
         self._category_counter = 0
         self._last_progress_at = 0.0
         self._progress_lock = asyncio.Lock()
+        self._last_worker_sync_at = 0.0
+        self._worker_sync_needed = False
+        self._worker_sync_error_guards: dict[str, BackgroundLoopErrorGuard] = {}
+        self._tick_error_guard = BackgroundLoopErrorGuard(
+            loop_name="render-coordinator",
+            base_interval=float(self.settings.render_scheduler_poll_interval_seconds),
+        )
+        self._last_tick_backoff_seconds: float | None = None
+
+    def _should_sync_workers(self) -> bool:
+        """判断本轮调度是否需要执行外部 Worker 能力探测与心跳同步。"""
+
+        last_sync_at = float(getattr(self, "_last_worker_sync_at", 0.0) or 0.0)
+        if last_sync_at <= 0.0 or bool(getattr(self, "_worker_sync_needed", False)):
+            return True
+        settings = getattr(self, "settings", None)
+        sync_interval = float(getattr(settings, "render_worker_sync_interval_seconds", 10.0) or 10.0)
+        return (time.monotonic() - last_sync_at) >= max(0.25, sync_interval)
+
+    def _get_worker_sync_guard(self, worker_id: str) -> BackgroundLoopErrorGuard:
+        """按 Worker ID 获取或创建能力探测失败节流器。"""
+
+        guards = getattr(self, "_worker_sync_error_guards", None)
+        if guards is None:
+            guards = {}
+            self._worker_sync_error_guards = guards
+        guard = guards.get(worker_id)
+        if guard is None:
+            settings = getattr(self, "settings", None)
+            sync_interval = float(getattr(settings, "render_worker_sync_interval_seconds", 10.0) or 10.0)
+            guard = BackgroundLoopErrorGuard(
+                loop_name=f"render-worker-sync:{worker_id}",
+                base_interval=sync_interval,
+                max_backoff=60.0,
+                log_repeat_interval=60.0,
+            )
+            guards[worker_id] = guard
+        return guard
 
     async def ensure_progress(self, *, min_interval: float | None = None) -> int:
         """节流驱动一轮调度，避免大量等待方同时打满 tick。"""
@@ -106,18 +145,40 @@ class RenderCoordinator:
                 await repository.expire_requests()
                 await repository.release_expired_attempt_leases()
                 await session.commit()
-                await self._sync_workers(session, repository)
-                await session.commit()
+                if self._should_sync_workers():
+                    await self._sync_workers(session, repository)
+                    self._last_worker_sync_at = time.monotonic()
+                    self._worker_sync_needed = False
+                    await session.commit()
                 processed += await self._cancel_active_attempts(session, repository)
                 await session.commit()
                 processed += await self._dispatch_once(session, repository)
                 processed += await self._reconcile_running(session, repository)
                 await session.commit()
-        except Exception:  # noqa: BLE001
-            logger.exception(
-                "渲染协调器调度轮次失败。",
-                extra={"event": "render.coordinator.tick.failed"},
-            )
+            tick_guard = getattr(self, "_tick_error_guard", None)
+            if tick_guard is not None:
+                tick_guard.record_success(
+                    logger,
+                    event="render.coordinator.tick.recovered",
+                    message="渲染协调器调度已恢复。",
+                )
+            self._last_tick_backoff_seconds = None
+        except Exception as exc:  # noqa: BLE001
+            tick_guard = getattr(self, "_tick_error_guard", None)
+            if tick_guard is not None:
+                settings = getattr(self, "settings", None)
+                self._last_tick_backoff_seconds = tick_guard.record_failure(
+                    logger,
+                    exc,
+                    event="render.coordinator.tick.failed",
+                    message="渲染协调器调度轮次失败。",
+                    database_url=getattr(settings, "database_url", None),
+                )
+            else:
+                logger.exception(
+                    "渲染协调器调度轮次失败。",
+                    extra={"event": "render.coordinator.tick.failed"},
+                )
         return processed
 
     async def run_forever(self, *, poll_interval: float | None = None) -> None:
@@ -136,7 +197,8 @@ class RenderCoordinator:
             finally:
                 write_path_metrics.record_tick((time.perf_counter() - tick_started) * 1000.0)
                 write_path_metrics.reset_loop_name(loop_token)
-            await asyncio.sleep(max(0.05, interval))
+            backoff = getattr(self, "_last_tick_backoff_seconds", None)
+            await asyncio.sleep(max(0.05, backoff if backoff is not None else interval))
 
     async def wait_for_terminal(
         self,
@@ -227,14 +289,24 @@ class RenderCoordinator:
                     slot_generation=capabilities.slot_generation,
                 )
                 await session.commit()
+                self._get_worker_sync_guard(endpoint.worker_id).record_success(
+                    logger,
+                    event="render.worker.capabilities.recovered",
+                    message="Renderer Worker 能力探测已恢复。",
+                    extra={"worker_id": endpoint.worker_id},
+                )
             except RenderExecutionError as exc:
-                logger.warning(
-                    "Renderer Worker 能力探测失败。",
+                self._get_worker_sync_guard(endpoint.worker_id).record_failure(
+                    logger,
+                    exc,
+                    event="render.worker.capabilities.failed",
+                    message="Renderer Worker 能力探测失败。",
                     extra={
-                        "event": "render.worker.capabilities.failed",
                         "worker_id": endpoint.worker_id,
                         "error_code": exc.error.code,
                     },
+                    log_traceback_on_first=False,
+                    level=logging.WARNING,
                 )
 
     async def _cancel_active_attempts(self, session: AsyncSession, repository: RenderRepository) -> int:
@@ -301,6 +373,7 @@ class RenderCoordinator:
                 idle_worker = worker
                 break
         if idle_worker is None:
+            self._worker_sync_needed = True
             await session.commit()
             return 0
         try:

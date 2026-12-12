@@ -21,6 +21,7 @@ MAX_LOG_DEPTH = 5
 
 _request_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="")
 _MANAGED_HANDLER_ATTR = "_web_presentation_managed_handler"
+_THIRD_PARTY_NOISY_LOGGERS = ("sqlalchemy", "alembic", "httpx", "httpx2", "httpcore")
 _LOG_RECORD_RESERVED = set(
     logging.LogRecord(
         name="",
@@ -95,7 +96,7 @@ def configure_app_logging(settings: AppSettings) -> None:
         for handler in list(uvicorn_logger.handlers):
             uvicorn_logger.removeHandler(handler)
     third_party_level = logging.INFO if log_level <= logging.DEBUG else logging.WARNING
-    for logger_name in ("sqlalchemy", "alembic"):
+    for logger_name in _THIRD_PARTY_NOISY_LOGGERS:
         logging.getLogger(logger_name).setLevel(third_party_level)
     uvicorn_access_logger = logging.getLogger("uvicorn.access")
     uvicorn_access_logger.setLevel(logging.WARNING)
@@ -122,7 +123,7 @@ def update_app_log_level(raw_level: str) -> int:
         logging.getLogger(logger_name).setLevel(log_level)
 
     third_party_level = logging.INFO if log_level <= logging.DEBUG else logging.WARNING
-    for logger_name in ("sqlalchemy", "alembic"):
+    for logger_name in _THIRD_PARTY_NOISY_LOGGERS:
         logging.getLogger(logger_name).setLevel(third_party_level)
 
     return log_level

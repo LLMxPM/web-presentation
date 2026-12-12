@@ -153,12 +153,17 @@ const DEFAULT_ARTIFACT_UPLOAD_MAX_ATTEMPTS = 3
 const DEFAULT_ARTIFACT_UPLOAD_RETRY_BASE_MS = 750
 
 /**
- * 输出远程构建调试日志，便于定位 Runtime 实际执行路径。
+ * 输出远程构建调试日志；中间细粒度阶段默认走 debug，仅完成摘要或重试走 info/warn。
  * @param stage 当前构建阶段
  * @param context 结构化上下文
+ * @param level 日志级别，默认 debug
  */
-function logRuntimeBuild(stage: string, context: RuntimeBuildLogContext = {}): void {
-  logRuntimeServer('info', `runtime.build.${stage}`, 'Runtime 构建阶段完成。', {
+function logRuntimeBuild(
+  stage: string,
+  context: RuntimeBuildLogContext = {},
+  level: 'debug' | 'info' | 'warn' = 'debug',
+): void {
+  logRuntimeServer(level, `runtime.build.${stage}`, 'Runtime 构建阶段完成。', {
     module: 'runtime.build',
     ...context,
   })
@@ -444,7 +449,7 @@ async function handleRuntimeDiagnosticsRequest(
       durationMs: requestDurationMs,
       status: diagnosticsSummary.status,
       diagnosticCount: diagnosticsSummary.diagnostics.length,
-    })
+    }, 'info')
   } catch (error) {
     logRuntimeBuildError('diagnostics.request.failed', error, {
       runtimeRoot: options.runtimeRoot,
@@ -766,7 +771,7 @@ async function uploadBuildArtifactWithRetry(
         maxAttempts: DEFAULT_ARTIFACT_UPLOAD_MAX_ATTEMPTS,
         error: formatUnknownError(error),
         cause: formatUnknownError((error as { cause?: unknown } | null)?.cause),
-      })
+      }, 'warn')
       await sleep(DEFAULT_ARTIFACT_UPLOAD_RETRY_BASE_MS * attempt, signal)
     } finally {
       archiveStream.destroy()

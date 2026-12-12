@@ -76,7 +76,7 @@ export function logClientDebug(stage: string, payload?: unknown): void {
  */
 export function logClientWarning(message: string, error?: unknown): void {
   if (import.meta.env.DEV) {
-    console.warn(message, sanitizeUnknown(error))
+    console.warn(message, summarizeErrorForLog(error))
   }
 }
 
@@ -88,7 +88,7 @@ export function logClientWarning(message: string, error?: unknown): void {
 export function reportClientError(error: unknown, options: Partial<ClientErrorPayload> = {}): void {
   const payload = buildClientErrorPayload(error, options)
   if (import.meta.env.DEV) {
-    console.error(payload.message, sanitizeUnknown(error))
+    console.error(payload.message, summarizeErrorForLog(error))
   }
   if (!shouldReportClientError() || shouldDropDuplicate(payload)) {
     return
@@ -163,6 +163,53 @@ function normalizeError(error: unknown): { name: string; message: string; stack:
     message: typeof error === 'string' ? error : JSON.stringify(sanitizeUnknown(error)),
     stack: '',
   }
+}
+
+/** 判断是否为 AxiosError 结构，避免把庞大的 config/transitional/headers 打入控制台。 */
+function isAxiosLikeError(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== 'object') {
+    return false
+  }
+  const candidate = value as Record<string, unknown>
+  return candidate.isAxiosError === true || candidate.name === 'AxiosError'
+}
+
+/**
+ * 为开发环境控制台提取精简、脱敏的错误摘要，避免 AxiosError 整包序列化刷屏。
+ * @param value 原始异常或上下文对象
+ * @returns 适合控制台输出的紧凑结构
+ */
+export function summarizeErrorForLog(value: unknown): unknown {
+  if (value === undefined) {
+    return undefined
+  }
+  if (isAxiosLikeError(value)) {
+    const config = (value.config && typeof value.config === 'object')
+      ? value.config as Record<string, unknown>
+      : null
+    const response = (value.response && typeof value.response === 'object')
+      ? value.response as Record<string, unknown>
+      : null
+    const rawStatus = response?.status ?? value.status ?? null
+    const method = typeof config?.method === 'string' ? config.method.toUpperCase() : ''
+    const url = typeof config?.url === 'string' ? sanitizeText(config.url) : ''
+    return {
+      name: sanitizeText(typeof value.name === 'string' ? value.name : 'AxiosError'),
+      message: sanitizeText(typeof value.message === 'string' ? value.message : ''),
+      code: typeof value.code === 'string' ? sanitizeText(value.code) : null,
+      status: typeof rawStatus === 'number' ? rawStatus : null,
+      method,
+      url,
+    }
+  }
+  if (value instanceof Error) {
+    return {
+      name: sanitizeText(value.name),
+      message: sanitizeText(value.message),
+      stack: sanitizeText(value.stack || ''),
+    }
+  }
+  return sanitizeUnknown(value)
 }
 
 function sanitizeUnknown(value: unknown): Record<string, unknown> | string | number | boolean | null {

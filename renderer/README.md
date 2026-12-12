@@ -9,7 +9,7 @@ Renderer 是独立的远程 Chromium 执行服务，负责页面截图、渲染�
 ```powershell
 uv sync --all-packages --all-groups --all-extras --locked
 uv run --project renderer playwright install chromium
-uv run --project renderer uvicorn wp_renderer.main:app --host 127.0.0.1 --port 7400
+uv run --project renderer uvicorn wp_renderer.main:app --host 127.0.0.1 --port 7400 --no-access-log
 ```
 
 Linux 首次安装使用 `playwright install --with-deps chromium`。配置按进程环境、`renderer/.env`、根 `.env` 的优先级读取，不受启动目录影响。先执行 `pnpm run env:check` 检查跨服务配置。

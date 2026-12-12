@@ -16,6 +16,7 @@ from sqlalchemy import or_, select, update
 from sqlalchemy.engine import Row
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.background_loop_guard import BackgroundLoopErrorGuard
 from app.core.config import get_settings
 from app.core.exceptions import AppException
 from app.core.time_utils import utc_now
@@ -757,20 +758,36 @@ async def run_project_build_queue_loop(
     settings = get_settings()
     factory = session_factory or get_session_factory()
     poll_interval = max(1.0, settings.project_build_queue_poll_interval_seconds)
+    error_guard = BackgroundLoopErrorGuard(
+        loop_name="project-build-queue",
+        base_interval=poll_interval,
+    )
     logger.info(
         "项目构建恢复循环已启动（不再同步派发，等待 Runtime Build Worker 领取）。",
         extra={"event": "project.build.queue.started", "mode": "recovery-only"},
     )
     while True:
+        delay = poll_interval
         try:
             async with factory() as session:
                 await recover_expired_build_jobs(session)
                 await fail_overdue_pending_build_jobs(session)
+            error_guard.record_success(
+                logger,
+                event="project.build.queue.recovered",
+                message="项目构建恢复循环已恢复。",
+            )
         except asyncio.CancelledError:
             raise
-        except Exception:
-            logger.exception("项目构建恢复循环异常。", extra={"event": "project.build.queue.failed"})
-        await asyncio.sleep(poll_interval)
+        except Exception as exc:  # noqa: BLE001
+            delay = error_guard.record_failure(
+                logger,
+                exc,
+                event="project.build.queue.failed",
+                message="项目构建恢复循环异常。",
+                database_url=get_settings().database_url,
+            )
+        await asyncio.sleep(delay)
 
 
 def _cap_lease_expiry(expires_at: datetime, deadline_at: datetime | None) -> datetime:

@@ -81,6 +81,33 @@ from app.services.runtime_artifact_store import RuntimeArtifactStore, run_runtim
 
 logger = logging.getLogger(__name__)
 access_logger = logging.getLogger("app.access")
+_SKIPPED_ACCESS_LOG_PATHS = frozenset({"/healthz"})
+_QUIET_ACCESS_LOG_PATHS = frozenset(
+    {
+        "/readyz",
+        "/.well-known/jwks.json",
+        "/internal/runtime/build-jobs/claim",
+    }
+)
+_QUIET_ACCESS_LOG_SLOW_THRESHOLD_MS = 1000.0
+
+
+def _resolve_access_log_level(path: str, status_code: int, duration_ms: float) -> int | None:
+    """判定当前请求应使用的访问日志等级。
+
+    探活 `/healthz` 完全跳过；高频内部轮询与探活在正常且快速响应时降级为 DEBUG，
+    异常状态码或慢请求仍保留 INFO 以便排障。
+    """
+
+    if path in _SKIPPED_ACCESS_LOG_PATHS:
+        return None
+    if (
+        path in _QUIET_ACCESS_LOG_PATHS
+        and status_code < 400
+        and duration_ms < _QUIET_ACCESS_LOG_SLOW_THRESHOLD_MS
+    ):
+        return logging.DEBUG
+    return logging.INFO
 
 
 @asynccontextmanager
@@ -363,20 +390,23 @@ def create_app() -> FastAPI:
             raise
 
         response.headers["X-Request-ID"] = request_id
-        if settings.access_log_enabled and path != "/healthz":
+        if settings.access_log_enabled:
             duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
-            access_logger.info(
-                "Backend 请求完成。",
-                extra={
-                    "event": "http.request.completed",
-                    "request_id": request_id,
-                    "method": request.method,
-                    "path": path,
-                    "status_code": response.status_code,
-                    "duration_ms": duration_ms,
-                    "client_ip": request.client.host if request.client else "",
-                },
-            )
+            access_level = _resolve_access_log_level(path, response.status_code, duration_ms)
+            if access_level is not None and access_logger.isEnabledFor(access_level):
+                access_logger.log(
+                    access_level,
+                    "Backend 请求完成。",
+                    extra={
+                        "event": "http.request.completed",
+                        "request_id": request_id,
+                        "method": request.method,
+                        "path": path,
+                        "status_code": response.status_code,
+                        "duration_ms": duration_ms,
+                        "client_ip": request.client.host if request.client else "",
+                    },
+                )
         reset_request_id(token)
         return response
 

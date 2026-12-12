@@ -183,6 +183,7 @@ class AppSettings(BaseSettings):
     render_request_timeout_seconds: float = 120.0
     render_max_attempts: int = 3
     render_scheduler_poll_interval_seconds: float = 0.25
+    render_worker_sync_interval_seconds: float = 10.0
     render_wait_poll_interval_seconds: float = 0.25
     render_attempt_lease_seconds: float = 180.0
     render_unknown_reconcile_after_seconds: float = 30.0
@@ -487,6 +488,7 @@ class AppSettings(BaseSettings):
         "page_screenshot_visual_ready_timeout_seconds",
         "render_request_timeout_seconds",
         "render_scheduler_poll_interval_seconds",
+        "render_worker_sync_interval_seconds",
         "render_wait_poll_interval_seconds",
         "render_attempt_lease_seconds",
         "render_unknown_reconcile_after_seconds",

@@ -13,6 +13,7 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.validation_result_formatter import build_validation_text
+from app.core.background_loop_guard import BackgroundLoopErrorGuard
 from app.core.config import get_settings
 from app.core.exceptions import AppException
 from app.core.text_normalizer import calculate_source_hash
@@ -947,6 +948,10 @@ async def run_api_mutation_worker_loop(session_factory: Callable[..., AsyncSessi
     """生命周期常驻：拉取并执行 ApiMutationJob。"""
 
     worker_id = f"worker-{uuid.uuid4().hex[:8]}"
+    error_guard = BackgroundLoopErrorGuard(
+        loop_name="api-mutation-worker",
+        base_interval=float(get_settings().mutation_job_error_poll_interval_seconds),
+    )
     logger.info("ApiMutationJob Worker 循环启动 (worker_id: %s)", worker_id)
     while True:
         try:
@@ -955,27 +960,62 @@ async def run_api_mutation_worker_loop(session_factory: Callable[..., AsyncSessi
                 job = await service.claim_next_pending_job()
             if job is not None:
                 await service.execute_job_with_lease(job)
+                error_guard.record_success(
+                    logger,
+                    event="api.mutation.worker.recovered",
+                    message="ApiMutationJob Worker 循环已恢复。",
+                )
             else:
+                error_guard.record_success(
+                    logger,
+                    event="api.mutation.worker.recovered",
+                    message="ApiMutationJob Worker 循环已恢复。",
+                )
                 await asyncio.sleep(float(get_settings().mutation_job_idle_poll_interval_seconds))
         except asyncio.CancelledError:
             logger.info("ApiMutationJob Worker 循环已取消")
             break
         except Exception as exc:
-            logger.warning("ApiMutationJob Worker 循环异常: %s", exc)
-            await asyncio.sleep(float(get_settings().mutation_job_error_poll_interval_seconds))
+            delay = error_guard.record_failure(
+                logger,
+                exc,
+                event="api.mutation.worker.failed",
+                message="ApiMutationJob Worker 循环异常",
+                database_url=get_settings().database_url,
+                log_traceback_on_first=False,
+                level=logging.WARNING,
+            )
+            await asyncio.sleep(delay)
 
 
 async def run_api_mutation_sweeper_loop(session_factory: Callable[..., AsyncSession]) -> None:
     """生命周期常驻：定期回收租约超时的孤儿 running 任务。"""
 
+    error_guard = BackgroundLoopErrorGuard(
+        loop_name="api-mutation-sweeper",
+        base_interval=5.0,
+    )
     logger.info("ApiMutationJob Sweeper 循环启动")
     while True:
         try:
             await asyncio.sleep(get_settings().mutation_job_recovery_interval_seconds)
             await MutationJobService.recover_expired_running_jobs()
+            error_guard.record_success(
+                logger,
+                event="api.mutation.sweeper.recovered",
+                message="ApiMutationJob Sweeper 循环已恢复。",
+            )
         except asyncio.CancelledError:
             logger.info("ApiMutationJob Sweeper 循环已取消")
             break
         except Exception as exc:
-            logger.warning("ApiMutationJob Sweeper 循环异常: %s", exc)
-            await asyncio.sleep(5.0)
+            delay = error_guard.record_failure(
+                logger,
+                exc,
+                event="api.mutation.sweeper.failed",
+                message="ApiMutationJob Sweeper 循环异常",
+                database_url=get_settings().database_url,
+                log_traceback_on_first=False,
+                level=logging.WARNING,
+            )
+            await asyncio.sleep(delay)

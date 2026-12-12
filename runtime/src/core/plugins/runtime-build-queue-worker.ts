@@ -58,6 +58,10 @@ export interface RuntimeBuildQueueWorkerOptions {
   workerCredential: string
   workerId?: string
   pollIntervalMs?: number
+  /** 连续轮询失败时的最大指数退避时长（毫秒），避免后端离线时高频空转。 */
+  maxErrorBackoffMs?: number
+  /** 相同错误的重复告警日志最小输出间隔（毫秒），防止刷爆 stderr。 */
+  errorLogRepeatIntervalMs?: number
   requestTimeoutMs?: number
   /**
    * 单实例并发消费者数量，应与 project lane 执行预算保持一致：每个消费者串行领取一个任务，
@@ -77,6 +81,8 @@ export interface RuntimeBuildQueueWorkerOptions {
 }
 
 const DEFAULT_POLL_INTERVAL_MS = 2000
+const DEFAULT_MAX_ERROR_BACKOFF_MS = 30_000
+const DEFAULT_ERROR_LOG_REPEAT_INTERVAL_MS = 60_000
 const DEFAULT_RENEW_INTERVAL_MS = 30_000
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
 const DEFAULT_BUILD_WORKER_TIMEOUT_MS = 600_000
@@ -159,9 +165,29 @@ interface ConsumerLoopParams {
  */
 async function runConsumerLoop(params: ConsumerLoopParams): Promise<void> {
   const { apiBaseUrl, consumerId, options, pollIntervalMs } = params
+  const maxErrorBackoffMs = Math.max(pollIntervalMs, options.maxErrorBackoffMs || DEFAULT_MAX_ERROR_BACKOFF_MS)
+  const errorLogRepeatIntervalMs = Math.max(0, options.errorLogRepeatIntervalMs ?? DEFAULT_ERROR_LOG_REPEAT_INTERVAL_MS)
+  let consecutiveFailures = 0
+  let suppressedFailures = 0
+  let lastErrorSignature = ''
+  let lastErrorLoggedAtMs = 0
+
   while (!params.isStopped()) {
+    let sleepMs = pollIntervalMs
     try {
       const claim = await claimBuildJob(apiBaseUrl, options.workerCredential, consumerId, options.requestTimeoutMs)
+      if (consecutiveFailures > 0) {
+        logRuntimeServer('info', 'runtime.build.worker.poll_recovered', 'Runtime Build Worker 领取循环已恢复。', {
+          module: 'runtime.build.worker',
+          workerId: consumerId,
+          previousFailures: consecutiveFailures,
+          suppressedFailures,
+        })
+        consecutiveFailures = 0
+        suppressedFailures = 0
+        lastErrorSignature = ''
+        lastErrorLoggedAtMs = 0
+      }
       if (claim.job_id && claim.build_token && claim.service_token) {
         const lease = startLeaseRenewal({
           apiBaseUrl,
@@ -191,13 +217,30 @@ async function runConsumerLoop(params: ConsumerLoopParams): Promise<void> {
         })
       }
     } catch (error) {
-      logRuntimeServer('warn', 'runtime.build.worker.poll_failed', 'Runtime Build Worker 领取循环单次失败。', {
-        module: 'runtime.build.worker',
-        workerId: consumerId,
-        error: error instanceof Error ? error.message : String(error),
-      })
+      consecutiveFailures += 1
+      const errorMessage = error instanceof Error ? error.message : String(error)
+      sleepMs = Math.min(maxErrorBackoffMs, pollIntervalMs * (2 ** Math.min(consecutiveFailures - 1, 5)))
+      const nowMs = Date.now()
+      const shouldLog = consecutiveFailures === 1
+        || errorMessage !== lastErrorSignature
+        || (nowMs - lastErrorLoggedAtMs) >= errorLogRepeatIntervalMs
+      if (shouldLog) {
+        logRuntimeServer('warn', 'runtime.build.worker.poll_failed', 'Runtime Build Worker 领取循环单次失败。', {
+          module: 'runtime.build.worker',
+          workerId: consumerId,
+          error: errorMessage,
+          consecutiveFailures,
+          suppressedFailures,
+          nextRetryMs: sleepMs,
+        })
+        suppressedFailures = 0
+        lastErrorSignature = errorMessage
+        lastErrorLoggedAtMs = nowMs
+      } else {
+        suppressedFailures += 1
+      }
     }
-    await sleep(pollIntervalMs)
+    await sleep(sleepMs)
   }
 }
 

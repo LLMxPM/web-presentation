@@ -49,4 +49,24 @@ describe('runtime-logger', () => {
     const payload = JSON.parse(String(infoSpy.mock.calls[0][0]))
     expect(payload.message).toBe('ready')
   })
+
+  it('should filter debug logs when RUNTIME_LOG_LEVEL is info and emit when debug', () => {
+    process.env.RUNTIME_LOG_FORMAT = 'json'
+    process.env.RUNTIME_LOG_LEVEL = 'info'
+    const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {})
+
+    logRuntimeServer('debug', 'runtime.build.workspace.created', 'Runtime 构建阶段完成。', {
+      module: 'runtime.build',
+    })
+    expect(infoSpy).not.toHaveBeenCalled()
+
+    process.env.RUNTIME_LOG_LEVEL = 'debug'
+    logRuntimeServer('debug', 'runtime.build.workspace.created', 'Runtime 构建阶段完成。', {
+      module: 'runtime.build',
+    })
+    expect(infoSpy).toHaveBeenCalledTimes(1)
+    const payload = JSON.parse(String(infoSpy.mock.calls[0][0]))
+    expect(payload.level).toBe('DEBUG')
+    expect(payload.event).toBe('runtime.build.workspace.created')
+  })
 })

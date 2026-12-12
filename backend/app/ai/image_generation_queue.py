@@ -17,6 +17,7 @@ from sqlalchemy.orm import selectinload
 from app.ai.external_task_control import sync_external_task_from_domain_job
 from app.ai.platform_runtime import PlatformAgentRuntimeStore
 from app.ai.platform_tools import recoverable_tool_error_result
+from app.core.background_loop_guard import BackgroundLoopErrorGuard
 from app.core.config import get_settings
 from app.core.exceptions import AppException
 from app.core.time_utils import utc_now
@@ -97,6 +98,10 @@ async def run_ai_image_generation_queue_loop(
     """持续执行图片任务，并为已结束任务恢复对应 deferred tool call。"""
 
     worker_id = f"ai-image:{build_durable_worker_id()}"
+    error_guard = BackgroundLoopErrorGuard(
+        loop_name="ai-image-generation-queue",
+        base_interval=_image_poll_interval(),
+    )
     while True:
         if not get_settings().ai_enabled:
             await asyncio.sleep(2)
@@ -114,12 +119,29 @@ async def run_ai_image_generation_queue_loop(
             _ = app
             if job_id is None:
                 await recover_interrupted_image_generation_jobs_on_startup(session_factory)
+                error_guard.record_success(
+                    logger,
+                    event="ai.image_generation.queue_recovered",
+                    message="图片生成队列循环已恢复。",
+                )
                 await asyncio.sleep(_image_poll_interval())
+            else:
+                error_guard.record_success(
+                    logger,
+                    event="ai.image_generation.queue_recovered",
+                    message="图片生成队列循环已恢复。",
+                )
         except asyncio.CancelledError:
             raise
-        except Exception:  # noqa: BLE001
-            logger.exception("图片生成队列循环异常。", extra={"event": "ai.image_generation.queue_error"})
-            await asyncio.sleep(max(1.0, _image_poll_interval() * 2))
+        except Exception as exc:  # noqa: BLE001
+            delay = error_guard.record_failure(
+                logger,
+                exc,
+                event="ai.image_generation.queue_error",
+                message="图片生成队列循环异常。",
+                database_url=get_settings().database_url,
+            )
+            await asyncio.sleep(delay)
         finally:
             write_path_metrics.record_tick((time.perf_counter() - tick_started) * 1000.0)
             write_path_metrics.reset_loop_name(loop_token)

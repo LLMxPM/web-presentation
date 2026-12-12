@@ -53,9 +53,31 @@ class RendererSettings(BaseSettings):
     max_component_scenarios: int = 16
     max_canvas_pixels: int = 16_000_000
     max_canvas_edge: int = 8192
+    log_level: str = "INFO"
+    log_format: str = "json"
     # 启动自检：默认实际启动一次 Chromium，验证事件循环与浏览器可执行。
     render_self_check_browser: bool = True
     render_self_check_timeout_seconds: float = 5.0
+
+    @field_validator("log_level")
+    @classmethod
+    def validate_log_level(cls, value: str) -> str:
+        """限制 Renderer 日志级别配置范围。"""
+
+        normalized = value.strip().upper()
+        if normalized not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
+            raise ValueError("LOG_LEVEL 仅支持 DEBUG, INFO, WARNING, ERROR, CRITICAL。")
+        return normalized
+
+    @field_validator("log_format")
+    @classmethod
+    def validate_log_format(cls, value: str) -> str:
+        """限制 Renderer 日志输出格式。"""
+
+        normalized = value.strip().lower()
+        if normalized not in {"json", "text"}:
+            raise ValueError("LOG_FORMAT 仅支持 json 或 text。")
+        return normalized
 
     @field_validator("render_self_check_timeout_seconds")
     @classmethod
