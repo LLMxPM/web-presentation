@@ -1,6 +1,17 @@
 <!-- 文件功能：从归档治理计划提取的尚未闭环事项接续，记录发布待验证事项与证据状态。 -->
 # 发布检查与待验证事项
 
+## 工作空间协作
+
+[实施状态与验证范围](../developer/projects/workspace-collaboration/progress.md)记录了 P0–P5 的代码、验证和设计调整。P6 尚待实测。试用开关 `WORKSPACE_COLLABORATION_ENABLED` 默认关闭，作用于整个实例。先用隔离实例和示例账号验证，避免用含私人源码的工作空间试用。
+
+- 升级前备份业务库、私有文件与密钥，核对有效所有者和成员。排空旧任务和旧实例，先迁移至 `20261212_0300` 或后续 head，再启动同版服务。核对每个 Backend 的开关、签名密钥环、预览域隔离与 Runtime 发布身份。多人协作建议保持 `PREVIEW_ORIGIN_ISOLATION_ENABLED=true`，同源执行的协作者代码会共享业务源站权限。
+- 在 SQLite、PostgreSQL 验证旧数据升级与备份恢复。用不同账号、独立浏览器会话和 CLI 复核邀请、双端冲突、共享截图、私有内容、退出后重新加入、账号停用与交接。
+- 预热两份 Runtime 缓存，在断网和副本切换下计时验证撤权，覆盖预览模块、素材、构建、SSE 与迟到任务。完成性能对比、演练记录和[验收矩阵](../developer/projects/workspace-collaboration/delivery.md)后再扩大使用范围。
+- 收紧授权时先关开关并逐一撤销不应继续存在的成员。关开关不会收回已授权内容。存在多人数据时不能直接回退到仅检查成员资格的旧程序。回退需隔离写流量并使用一致备份，核对期间新增内容和授权变化。
+
+## 其他发布事项
+
 以下事项从 [部署形态收敛与配置治理工作计划](../archive/architecture-2026-09/plans/deployment-form-and-config-governance-plan-2026-10-02.md) 提取，在计划归档后继续追踪。文档归档不代表验收完成。
 
 2026-10-16 文件鉴权修复新增发布条件，详见[文件存储鉴权规划](../archive/developer-work-2026-12/file-storage-auth-cache-plan.md)：

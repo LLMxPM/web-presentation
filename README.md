@@ -17,6 +17,8 @@ English | [简体中文](./README.zh-CN.md)
 
 ## Core Capabilities
 
+[Workspace collaboration](docs/user/workflows/team-and-workspace.md) supports in-app invitations, viewers, editors, ownership transfer and version checks on save. Members can read source and history across the workspace. New grants are disabled by default. See the [deployment checklist](docs/deployment/release-checklist.md#工作空间协作) before enabling a pilot.
+
 - **AI-Native Authoring**: Express page content as code and structured configurations; the Content Assistant inspects and mutates business objects across projects within the workspace via dedicated, fixed general-purpose tools.
 - **Automated Layout Diagnostic**: Performs DOM-based automated detection for common AI layout defects (e.g. overflow, awkward text wrapping, element overlap) to enable autonomous AI self-healing.
 - **Asset Abstraction & Reuse**: Accumulate media, components, themes, styles, and typography in workspace libraries, enabling PPT decks, visual cards, report pages, and display boards to share the same design foundation.
