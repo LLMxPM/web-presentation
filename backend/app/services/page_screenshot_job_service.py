@@ -12,6 +12,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.services.workspace_revocation import change_requester
 from app.core.config import get_settings
 from app.core.exceptions import AppException
 from app.core.time_utils import utc_now
@@ -201,6 +202,9 @@ class PageScreenshotJobService:
         if group.project_id is not None:
             await ProjectService(self.session).get(group.project_id, user_id=current.user.id)
         jobs = await self.job_group_service.list_jobs(group_id)
+        if group.project_id is None:
+            for job in jobs:
+                await self.page_service.get(job.page_id, user_id=current.user.id)
         return self.job_group_service.build_response(group_id=group_id, jobs=jobs)
 
     async def cancel_job(self, *, job_id: int, current: AuthContext) -> PageScreenshotJobResponse:
@@ -208,6 +212,10 @@ class PageScreenshotJobService:
 
         job = await self.get_job_by_id(job_id)
         await self.page_service.get(job.page_id, user_id=current.user.id)
+        if not await change_requester(self.session, job, current.user.id, remove=True):
+            await self.session.commit()
+            return PageScreenshotJobResponse.model_validate(job)
+        await self.session.flush()
         await request_job_cancellation(self.session, PageScreenshotJob, job_id=job_id, commit=False)
         self.session.expire_all()
         job = await self.get_job_by_id(job_id)
@@ -659,6 +667,7 @@ class PageScreenshotJobService:
             viewport=viewport,
         )
         if existing is not None:
+            await change_requester(self.session, existing, created_by)
             if job_group_id and not existing.job_group_id:
                 existing.job_group_id = job_group_id
             if job_group_id:
@@ -680,6 +689,7 @@ class PageScreenshotJobService:
                     status="pending",
                     attempt_count=0,
                     created_by=created_by,
+                    requesters=[created_by] if created_by is not None else [],
                 )
                 self.session.add(job)
                 await self.session.flush()
@@ -692,6 +702,7 @@ class PageScreenshotJobService:
             )
             if job is None:
                 raise
+            await change_requester(self.session, job, created_by)
         if job_group_id:
             await self.job_group_service.attach_job(group_id=job_group_id, job_id=job.id)
         return job

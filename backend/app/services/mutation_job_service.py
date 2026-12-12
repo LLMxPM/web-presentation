@@ -582,6 +582,12 @@ class MutationJobService:
         prepared_screenshot = await prepare_validation_screenshot(validation, workspace_id=owner_workspace or 0)
 
         async with session_factory() as session:
+            # 先用条件写取得事务锁，防止撤权与业务结果提交交错。
+            await session.execute(update(ApiMutationJob).where(
+                ApiMutationJob.id == job_id, ApiMutationJob.status == "running",
+                ApiMutationJob.lease_generation == generation,
+            ).values(heartbeat_at=ApiMutationJob.heartbeat_at))
+            now = utc_now()
             # 1. CAS 锁定任务行
             stmt = (
                 select(ApiMutationJob)

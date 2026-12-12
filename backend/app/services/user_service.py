@@ -3,6 +3,7 @@
 from sqlalchemy import or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.workspace_revocation import revoke_jobs
 from app.core.exceptions import AppException
 from app.core.security import hash_password
 from app.models.enums import RecordStatus, UserRole
@@ -58,6 +59,7 @@ class UserService:
             user.role = payload.role.value
         if payload.status is not None:
             if user.status != payload.status.value:
+                await revoke_jobs(self.session, uid=user_id)
                 user.access_version += 1
                 await revoke_pending(self.session, or_(Invite.sender_id == user_id, Invite.recipient_id == user_id))
             user.status = payload.status.value

@@ -80,7 +80,10 @@ class OrdinaryRunWriteFence:
             result = await session.execute(update(AiAgentProcessOwner).where(
                 AiAgentProcessOwner.owner_id == self.owner_id, AiAgentProcessOwner.expires_at > now,
             ).values(heartbeat_at=AiAgentProcessOwner.heartbeat_at))
-            if result.rowcount != 1 or not await self.is_owned(session, now=now):
+            run = await session.execute(update(AiAgentRun).where(
+                AiAgentRun.run_id == self.run_id, AiAgentRun.process_owner == self.owner_id,
+            ).values(updated_at=AiAgentRun.updated_at).execution_options(synchronize_session=False))
+            if result.rowcount != 1 or run.rowcount != 1:
                 raise AgentRunWriteFenceLost("普通 AI Run 已失去进程写围栏。")
 
     async def is_owned(self, session: AsyncSession, *, now: datetime) -> bool:

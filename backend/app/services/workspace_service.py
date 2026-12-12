@@ -5,6 +5,7 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.workspace_revocation import revoke_jobs
 from app.core.code_generator import CODE_PREFIX_WORKSPACE, create_with_generated_code
 from app.core.exceptions import AppException
 from app.core.time_utils import utc_now
@@ -92,6 +93,7 @@ class WorkspaceService:
         if payload.description is not None:
             workspace.description = payload.description
         if payload.status is not None and payload.status.value != workspace.status:
+            await revoke_jobs(self.session, wid=workspace_id)
             workspace.access_version += 1
             await revoke_pending(self.session, WorkspaceInvitation.workspace_id == workspace_id)
             workspace.status = payload.status.value
@@ -129,6 +131,7 @@ class WorkspaceService:
         if await self.repository.has_active_projects(workspace_id):
             raise AppException(status_code=409, code="WORKSPACE_HAS_PROJECTS", detail="当前工作空间下仍有项目，无法删除。")
 
+        await revoke_jobs(self.session, wid=workspace_id)
         workspace.deleted_at = utc_now()
         await self.session.commit()
 

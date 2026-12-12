@@ -281,11 +281,25 @@ class AgentRunStreamMixin:
         """从平台事件表按 event_index 回放并订阅实时事件。"""
 
         await self.ensure_session_access(session_id=session_id, agent_id=agent_id, scope=scope)
+        from app.db.session import get_session_factory
+        from app.services.workspace_access import require_access, verify_grant
+
+        uid, wid = self._current.user.id, scope.workspace_id
+        _, _, grant = await require_access(self._session, wid, uid, "agent")
+        if not await self._session.scalar(select(AiAgentRun.run_id).where(
+                AiAgentRun.run_id == run_id, AiAgentRun.session_id == session_id,
+                AiAgentRun.user_id == uid, AiAgentRun.workspace_id == wid, AiAgentRun.agent_id == agent_id)):
+            return
         async for chunk in stream_replay_then_subscribe(
             store=self._store,
             run_id=run_id,
             event_index=event_index if event_index is not None else -1,
         ):
+            async with get_session_factory()() as check:
+                try:
+                    await verify_grant(check, grant)
+                except AppException:
+                    return
             yield chunk
 
     async def cancel_active_run(

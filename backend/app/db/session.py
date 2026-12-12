@@ -32,6 +32,16 @@ class AgentWriteGuardedAsyncSession(AsyncSession):
     async def commit(self) -> None:
         """提交前在同一事务锁定围栏，失去租约时回滚全部业务写入。"""
 
+        grants = self.info.get("workspace_grants")
+        if grants:
+            from app.services.workspace_access import verify_grant
+
+            try:
+                for key in sorted(grants):
+                    await verify_grant(self, grants[key], lock=True)
+            except Exception:
+                await self.rollback()
+                raise
         write_fence = current_agent_run_write_fence()
         if write_fence is not None:
             try:

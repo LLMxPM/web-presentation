@@ -3,6 +3,7 @@
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.workspace_revocation import revoke_jobs
 from app.core.config import get_settings
 from app.core.exceptions import AppException
 from app.models.membership import MembershipEvent, WorkspaceInvitation as Invite
@@ -66,6 +67,7 @@ class MembershipService:
         if member.role != role:
             self.event(wid, "role" if role else "leave" if leaving else "remove", uid,
                        before_role=member.role, after_role=role)
+            await revoke_jobs(self.session, wid=wid, uid=uid)
             change(member, self.actor, role)
             await self.session.commit()
         return member_item(member, target, True) if role else None
@@ -91,6 +93,8 @@ class MembershipService:
         user = await self.session.get(User, target, populate_existing=True)
         if old.role != "owner" or new.role != "member" or user.status != "active":
             raise AppException(409, "INVALID_TRANSFER_TARGET", "仅能转让给在册且启用的编辑者。")
+        for affected in sorted((uid, target)):
+            await revoke_jobs(self.session, wid=wid, uid=affected)
         change(old, self.actor, None if recovery else "member")
         await self.session.flush()
         change(new, self.actor, "owner")

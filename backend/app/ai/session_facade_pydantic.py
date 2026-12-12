@@ -265,6 +265,7 @@ class AgentSessionFacade(AgentRunStreamMixin):
             raise _map_store_error(exc) from exc
         if model.workspace_id != resolved_workspace_id:
             raise AppException(status_code=403, code="AI_SESSION_SCOPE_MISMATCH", detail="会话范围与当前请求不一致。")
+        await AgentWorkScopeService(self._session, user_id=self._current.user.id).require_workspace_access(resolved_workspace_id)
         return self._store.map_session_item(model)
 
     async def get_runtime_snapshot(

@@ -118,3 +118,47 @@ async def test_content_role_and_token_intersection(team):
     assert (await team.viewer.get("/api/v1/workspaces", headers=headers)).json() == []
     assert (await team.owner.patch(team.url, json={"status": "active"})).status_code == 200
     assert (await team.viewer.get(path)).json()["name"] == "协作项目"
+
+async def create_shared_page(team):
+    """创建有默认项目的协作页面。"""
+    project = (await team.owner.post("/api/projects", json={"name": "协作", "workspace_id": team.a})).json()
+    page = await team.owner.post("/api/pages", json={"workspace_id": team.a, "project_id": project["id"],
+        "title": "首页", "file_type": "vue", "page_content": "<template><div>原稿</div></template>"})
+    assert page.status_code == 200, page.text
+    return page.json()
+
+
+async def test_revocation_fences_writes_and_shared_screenshot(team):
+    """撤权截断旧请求和独占任务，保留另一人的共享截图，空间归档再终结。"""
+    from app.core.exceptions import AppException
+    from app.db.session import get_session_factory
+    from app.models.api_mutation_job import ApiMutationJob
+    from app.models.page_screenshot_job import PageScreenshotJob
+    from app.services.workspace_access import require_access
+
+    page = await create_shared_page(team)
+    path = f"/api/pages/{page['id']}/screenshot-jobs"
+    first = (await team.editor.post(path, json={})).json()
+    again = (await team.owner.post(path, json={})).json()
+    assert first["id"] == again["id"]
+    uid = team.ids["editor"]
+    async with get_session_factory()() as session:
+        job = ApiMutationJob(workspace_id=team.a, created_by=uid, job_type="page_create",
+                             job_id="revoked", payload_json={}, status="running", worker_id="old")
+        session.add(job)
+        await session.commit()
+        job_id = job.id
+        session.info["workspace_action"] = "edit"
+        await require_access(session, team.a, uid, "edit")
+        await session.rollback()
+        assert (await team.owner.delete(team.url + f"/members/{uid}?expected_revision=1")).status_code == 204
+        with pytest.raises(AppException, match="授权"):
+            await session.commit()
+    async with get_session_factory()() as session:
+        stopped = await session.get(ApiMutationJob, job_id)
+        assert stopped.status == "canceled" and stopped.worker_id is None
+        shot = await session.get(PageScreenshotJob, first["id"])
+        assert shot.status == "pending" and shot.requesters == [team.ids["owner"]]
+    assert (await team.owner.patch(team.url, json={"status": "archived"})).status_code == 200
+    async with get_session_factory()() as session:
+        assert (await session.get(PageScreenshotJob, first["id"])).status == "cancelled"

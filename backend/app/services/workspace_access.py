@@ -61,4 +61,20 @@ async def require_access(session: AsyncSession, wid: int, uid: int, action: str 
     if action != "summary" and action not in permissions(member.role, space.status):
         raise AppException(403, "WORKSPACE_ACTION_DENIED", "当前空间角色不允许此操作。")
     versions = f"{account_version}.{space.access_version}.{member.revision}"
-    return space, member, WorkspaceGrant(uid, wid, action, versions)
+    grant = WorkspaceGrant(uid, wid, action, versions)
+    if action in ("edit", "delete", "agent", "preview") and "workspace_action" in session.info:
+        session.info.setdefault("workspace_grants", {}).setdefault((uid, wid), grant)
+    return space, member, grant
+
+
+async def verify_grant(session: AsyncSession, grant: WorkspaceGrant, *, lock: bool = False) -> None:
+    """用列投影复核最初授权，避免刷新脏实体覆盖本次修改。"""
+    uid, wid = grant.user_id, grant.workspace_id
+    if lock:
+        await lock_access(session, wid, uid)
+    row = (await session.execute(select(User.access_version, Workspace.access_version, Member.revision, Member.role)
+        .select_from(Member).join(User, User.id == Member.user_id).join(Workspace, Workspace.id == Member.workspace_id)
+        .where(User.id == uid, Workspace.id == wid, User.status == "active", Member.status == "active",
+               Workspace.status == "active", Workspace.deleted_at.is_(None)))).first()
+    if not row or grant.versions != f"{row[0]}.{row[1]}.{row[2]}" or grant.action not in ROLE_ACTIONS.get(row[3], ()):
+        raise AppException(403, "WORKSPACE_ACCESS_CHANGED", "工作空间授权已变化，请重新打开。")

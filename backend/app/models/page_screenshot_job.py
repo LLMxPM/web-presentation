@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -32,6 +32,7 @@ class PageScreenshotJob(TimestampMixin, Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     job_group_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    requesters: Mapped[list[int] | None] = mapped_column(JSON, nullable=True)
     source: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     page_id: Mapped[int] = mapped_column(ForeignKey("pages.id"), nullable=False, index=True)
     workspace_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
