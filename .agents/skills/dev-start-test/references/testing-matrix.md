@@ -19,8 +19,8 @@ pnpm run test:backend:runtime-state-parity
 - 分组入口沿用 marker 筛选，保留 `contracts/` 中显式标记的 unit 用例，不用目录过滤缩小门禁。默认报告最慢 15 项；定向排障可执行 `uv run --project backend pytest -c backend/pyproject.toml <测试文件> -k <名称>`，失败重跑可追加 `--lf`，提交前仍按改动范围补足门禁。
 - 迁移行为测试通过进程内 Alembic API 执行真实 `env.py`、DDL 与事务，仅复用 Python 导入缓存，每个用例仍独立建库。空库到 head 的 CLI、`os._exit` 崩溃回滚与真实 PG 对拍保留；不得用 stamp 或共享可写数据库替代。
 - `test:backend:pg-claim` 执行 PostgreSQL 认领形态与双库迁移对拍；提供 `P4_POSTGRES_DATABASE_URL` 时跑真实 PG，CI 以 `P4_POSTGRES_REQUIRED=1` 强制缺配置失败。
-- `test:backend:runtime-state-parity` 校验 Runtime 状态适配契约。
-- `test:lite:runtime-state-drill` 执行 lite 运行态演练（不在 `test:all` 内）。
+- `test:backend:runtime-state-parity` 校验 Runtime 状态适配契约。发布验收时将 `RUNTIME_STATE_PARITY_REDIS_URL` 指向专属 Redis 实例的非 0、非 15 库，确认真实 Redis 用例没有跳过。
+- `pnpm run test:lite:runtime-state-drill --mode <模式> --image <Lite 镜像 ID>` 依次运行 `restart-drill`、`redis-drill` 和 `baseline`（不在 `test:all` 内）。使用空闲回环端口，报告在 `test-results/lite-runtime-state/`。按项目预览续签核对重启后旧数据 410、新数据 200，断连时创建和续签均应为 503，恢复后可再次创建并续签。预览宿主页本身的 200 不能证明数据仍可用。
 
 ### Editor
 
@@ -157,6 +157,8 @@ Python 通道：test:backend → test:render-contracts → test:renderer → tes
 ## 4. 专项环境与交付前验证
 
 ### 本地多副本架构演练
+
+若 `seed` 在 `/api/ai/chat-provider-configs` 返回 422，先核对目录供应商和模型能力字段。演练使用支持 Chat Completions 的目录协议，必须固定指向容器内的 `http://mock:8090/v1`，不要使用真实供应商地址或密钥。
 
 使用 `scripts/testing/docker-architecture.py`，必须创建专属数据库、Redis、卷和回环端口，不能复用开发数据。阶段操作按依赖串行执行，结束后仅清理本项目；命令与证据边界见 [本地 Docker 架构演练](../../../../docs/developer/testing/docker-architecture-drill.md)。
 

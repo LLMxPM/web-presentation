@@ -18,6 +18,10 @@ def verify(drill: DockerDrill) -> None:
     upgrade = json.loads((drill.output / "release-upgrade.json").read_text(encoding="utf-8"))
     if upgrade.get("status") != "passed" or drill.context["images"] != upgrade["after"]["images"]:
         raise AssertionError("候选镜像升级尚未完成，不读取旧产物")
+    # 以升级前固定的镜像 ID 读取发布标签，未标注版本的本地构建只记录实际 ID。
+    original_image = upgrade["before"]["images"]["backend"]
+    labels = json.loads(command("docker", "image", "inspect", original_image, "--format", "{{json .Config.Labels}}"))
+    version = (labels or {}).get("org.opencontainers.image.version")
     old = json.loads((drill.output / "pipeline/pipeline.json").read_text(encoding="utf-8"))
     client = Client(drill)
     path = f"/api/projects/{old['project_id']}/build-jobs/{old['build_job_id']}/artifact"
@@ -40,7 +44,8 @@ def verify(drill: DockerDrill) -> None:
             if browser.get("status") != "passed":
                 raise AssertionError("重新下载的旧版 ZIP 浏览器加载失败")
             drill.save("release-old-artifact-on-candidate.json", {
-                "status": "passed", "created_by": "v0.3.1", "served_by": drill.context["images"]["backend"],
+                "status": "passed", "created_by": version or original_image, "source_image": original_image,
+                "served_by": drill.context["images"]["backend"],
                 "build_job_id": old["build_job_id"], "sha256": digest, "bytes": len(content), "browser": browser,
             })
     finally:

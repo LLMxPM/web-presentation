@@ -114,10 +114,7 @@ async def test_build_artifacts_protected_access_flow(monkeypatch):
             )
             monkeypatch.setattr(ProjectBuildArtifactProxyService, "get_artifact_file", AsyncMock(return_value=sub_result))
 
-            cookie_resp = await client.get(
-                "/build-artifacts/1/2/assets/app.js",
-                cookies=browse_resp.cookies,
-            )
+            cookie_resp = await client.get("/build-artifacts/1/2/assets/app.js")
             assert cookie_resp.status_code == 200
             assert cookie_resp.content == b"console.log('app.js');"
             assert cookie_resp.headers["Cache-Control"] == "private, no-cache"

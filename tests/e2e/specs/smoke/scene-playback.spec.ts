@@ -6,6 +6,7 @@
 import type { APIRequestContext } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { expect, test } from '../../fixtures/test-data'
+import { revealPlaybackControls } from '../../helpers/playback-controls'
 import { countStrongRedPixels, decodePngPixels } from '../../helpers/png-pixels'
 import { buildSceneAmbientPage, buildScenePage } from '../../helpers/scene-page-source'
 
@@ -146,6 +147,7 @@ for (const mode of ['manual', 'timer', 'scene_end'] as const) {
         await expect(controls.locator('[data-testid="playback-remaining"]')).toHaveText('本页手动')
         await page.waitForTimeout(2500)
         await expect(controls.locator('.runtime-playback-controls__page')).toHaveText('1 / 2')
+        await revealPlaybackControls(controls)
         await controls.getByRole('button', { name: '下一页' }).click()
       }
       await expect(runtime.locator('.page-content-wrapper .scene-advance-second')).toBeVisible({ timeout: 12_000 })
@@ -271,7 +273,8 @@ test('Scene 页面独立构建后仍能播放和导出静态 PDF', async ({ page
   const controls = page.getByRole('group', { name: '放映控制' })
   await expect(controls).toBeVisible()
   await expect(page.locator('.page-content-wrapper .scene-e2e-counter')).toHaveText('100', { timeout: 20_000 })
-  await page.getByRole('button', { name: '退出放映' }).click()
+  await revealPlaybackControls(controls)
+  await controls.getByRole('button', { name: '退出放映' }).click()
   await page.locator('.nav-button--export').click()
   const dialog = page.locator('[role="dialog"][aria-labelledby="export-dialog-title"]')
   await dialog.getByText('截图PDF', { exact: true }).click()

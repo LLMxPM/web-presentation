@@ -8,6 +8,7 @@ import type { APIRequestContext } from '@playwright/test'
 
 import { expect, test } from '../../fixtures/test-data'
 import { buildToneWav } from '../../helpers/media-fixtures'
+import { revealPlaybackControls } from '../../helpers/playback-controls'
 import { buildSkinnedGlb } from '../../helpers/skinned-glb'
 import { countStrongRedPixels, decodePngPixels } from '../../helpers/png-pixels'
 
@@ -190,6 +191,7 @@ usePageScene({ root, define(scene) {
     await runtime.locator('button[title="进入放映"]').click()
     const controls = runtime.getByRole('group', { name: '放映控制' })
     await expect(controls.locator('[data-testid="playback-remaining"]')).toHaveText('本页手动')
+    await revealPlaybackControls(controls)
     await controls.getByRole('button', { name: '下一页' }).click()
     await expect(runtime.getByRole('heading', { name: jointTitle }).last()).toBeVisible()
     // scene_end 等待模型动作与旁白实际结束；旁白必须真实推进，不用时长估计。

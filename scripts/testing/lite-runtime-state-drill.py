@@ -85,7 +85,7 @@ class LiteContainer:
             "--name",
             self.name,
             "-p",
-            f"{self.host_port}:80",
+            f"127.0.0.1:{self.host_port}:80",
             "-v",
             f"{self.data_dir}:/app/backend/data",
             "-e",
@@ -484,13 +484,13 @@ class DrillContext:
         self.asset_id = int(asset["id"])
         self.template_package = _build_minimal_template_package()
 
-    def create_project_preview(self) -> tuple[str, str]:
-        """创建项目预览 artifact，返回 artifact_id 与带令牌的预览地址。"""
+    def create_project_preview(self, route: str | None = None) -> tuple[str, str]:
+        """按指定入口创建项目预览，未指定时使用首条路由。"""
 
         _, payload = self.api.request(
             "POST",
             f"/api/projects/{self.project_id}/preview-artifacts",
-            body={"entry_descriptor": {"entry_type": "route", "route": self.entry_route}},
+            body={"entry_descriptor": {"entry_type": "route", "route": route or self.entry_route}},
         )
         return str(payload["artifact_id"]), str(payload["preview_url"])
 
@@ -531,11 +531,23 @@ class DrillContext:
         return int(payload["id"])
 
     def probe_preview(self, preview_url: str) -> int:
-        """访问带令牌的预览地址，返回状态码；用于确认 artifact 是否仍然可用。"""
+        """只探测预览宿主页，宿主页可达不代表运行态数据仍然存在。"""
 
         parts = urlsplit(preview_url)
         target = parts.path + (f"?{parts.query}" if parts.query else "")
         status, _ = self.api.request_ignoring_status("GET", target)
+        return status
+
+    def check_project_preview(self, preview: tuple[str, str], expected: int = 200) -> int:
+        """通过续签读取实际清单，正常时同时验证宿主页；不将票据写入报告。"""
+        artifact_id, preview_url = preview
+        status, payload = self.api.request_ignoring_status("POST", f"/api/preview-artifacts/{artifact_id}/access")
+        code = payload.get("code") if isinstance(payload, dict) else None
+        expected_code = {410: "PREVIEW_ARTIFACT_EXPIRED", 503: "RUNTIME_STATE_UNAVAILABLE"}.get(expected)
+        if status != expected or (expected_code and code != expected_code):
+            raise AssertionError(f"预览续签预期 {expected}/{expected_code}，实际 {status}/{code}")
+        if status == 200 and self.probe_preview(preview_url) != 200:
+            raise AssertionError("有效预览的宿主页不可访问")
         return status
 
 
@@ -605,10 +617,8 @@ def run_baseline(args: argparse.Namespace) -> dict[str, Any]:
 
             failures: list[str] = []
             for round_index in range(args.rounds):
-                for label in ("small", "medium", "large"):
-                    _, preview_url = drill.create_project_preview()
-                    if drill.probe_preview(preview_url) not in range(200, 400):
-                        failures.append(f"round={round_index} preview={label} 代理访问失败")
+                for index in range(1, len(drill.page_ids) + 1):
+                    drill.check_project_preview(drill.create_project_preview(f"/page-{index}"))
                 for factory in (drill.create_asset_preview, drill.create_template_preview):
                     _, preview_url = factory()
                     if drill.probe_preview(preview_url) not in range(200, 400):
@@ -676,17 +686,18 @@ def run_restart_drill(args: argparse.Namespace) -> dict[str, Any]:
             api = ApiClient(container.base_url, admin_password=getattr(container, "_admin_password", None))
             drill = DrillContext(container, api)
             drill.bootstrap(page_sizes={"small": 4 * 1024})
-            _, old_preview_url = drill.create_project_preview()
-            report["old_preview_available_before_restart"] = drill.probe_preview(old_preview_url) in range(200, 400)
+            old_preview = drill.create_project_preview()
+            report["old_preview_available_before_restart"] = drill.check_project_preview(old_preview) == 200
             build_job_id = drill.create_build_job()
 
             container.restart()
 
-            report["old_preview_status_after_restart"] = drill.probe_preview(old_preview_url)
-            _, new_preview_url = drill.create_project_preview()
-            report["new_preview_status_after_restart"] = drill.probe_preview(new_preview_url)
+            report["old_preview_status_after_restart"] = drill.check_project_preview(old_preview, 410)
+            report["new_preview_status_after_restart"] = drill.check_project_preview(drill.create_project_preview())
             _, pages = drill.api.request("GET", f"/api/pages?project_id={drill.project_id}&page=1&page_size=50")
             report["persisted_page_count"] = len(pages.get("items", []) if isinstance(pages, dict) else pages)
+            if report["persisted_page_count"] != len(drill.page_ids):
+                raise AssertionError("重启后 SQLite 页面数量不一致")
             _, jobs = drill.api.request("GET", f"/api/projects/{drill.project_id}/build-jobs")
             report["build_jobs_after_restart"] = [
                 {"id": item.get("id"), "status": item.get("status"), "error_message": item.get("error_message")}
@@ -768,8 +779,8 @@ def run_redis_drill(args: argparse.Namespace) -> dict[str, Any]:
             api = ApiClient(container.base_url, admin_password=getattr(container, "_admin_password", None))
             drill = DrillContext(container, api)
             drill.bootstrap(page_sizes={"small": 4 * 1024})
-            _, healthy_preview_url = drill.create_project_preview()
-            report["preview_before_disconnect"] = drill.probe_preview(healthy_preview_url) in range(200, 400)
+            healthy_preview = drill.create_project_preview()
+            report["preview_before_disconnect"] = drill.check_project_preview(healthy_preview) == 200
 
             docker("stop", redis_name)
             time.sleep(3)
@@ -781,12 +792,13 @@ def run_redis_drill(args: argparse.Namespace) -> dict[str, Any]:
             report["preview_create_error_while_disconnected"] = (
                 payload.get("code") if isinstance(payload, dict) else str(payload)[:120]
             )
-            report["read_status_while_disconnected"] = drill.probe_preview(healthy_preview_url)
+            if status != 503 or report["preview_create_error_while_disconnected"] != "RUNTIME_STATE_UNAVAILABLE":
+                raise AssertionError("Redis 断连时创建预览未按预期返回运行态不可用")
+            report["read_status_while_disconnected"] = drill.check_project_preview(healthy_preview, 503)
 
             docker("start", redis_name)
             time.sleep(5)
-            _, recovered_preview_url = drill.create_project_preview()
-            report["preview_after_recovery"] = drill.probe_preview(recovered_preview_url) in range(200, 400)
+            report["preview_after_recovery"] = drill.check_project_preview(drill.create_project_preview()) == 200
             metrics = container.runtime_metrics()
             report["metrics_after_recovery"] = metrics
             report["redis_keys_after_recovery"] = docker(
@@ -836,6 +848,8 @@ def main() -> int:
     report = runners[args.mode](args)
     _write_report(report)
     print(json.dumps(report, ensure_ascii=False, indent=2)[:4000])
+    if report.get("request_failures") or report.get("oom_killed") or report.get("sweep_failures"):
+        return 1
     return 0
 
 

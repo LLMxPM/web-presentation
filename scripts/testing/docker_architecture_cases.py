@@ -51,8 +51,16 @@ const message = ref('Rendered by Runtime')
 <style scoped>.probe { padding: 48px; color: #123456; background: #f8fafc; min-height: 100vh; } h1 { font-size: 48px; }</style>"""
     page = client.json("/api/pages", {"title": "Docker architecture probe", "workspace_id": workspace["id"], "project_id": project["id"], "page_content": source})
     client.json(f"/api/projects/{project['id']}/routes", {"routes": [{"route_type": "page", "route": "probe", "order": 0, "page_id": page["id"]}]}, "PUT")
-    provider = client.json("/api/ai/chat-provider-configs", {"name": "Docker local fixture", "custom": True, "base_url": "http://mock:8090/v1", "api_key": "isolated-fixture-only"})
-    model = client.json("/api/ai/chat-model-configs", {"name": "Docker controlled stream", "provider_config_id": provider["id"], "model_id": "docker-drill-chat", "capability_override": {"supports_tool_call": True}})
+    # 本地模拟服务只实现 Chat Completions，固定地址避免请求发往目录默认端点。
+    provider = client.json("/api/ai/chat-provider-configs", {
+        "name": "Docker local fixture", "catalog_provider_key": "deepseek", "endpoint_mode": "fixed",
+        "base_url": "http://mock:8090/v1", "api_key": "isolated-fixture-only",
+    })
+    model = client.json("/api/ai/chat-model-configs", {
+        "name": "Docker controlled stream", "provider_config_id": provider["id"], "model_id": "docker-drill-chat",
+        "capability_override": {"supports_tool_call": True, "context_tokens": 32768,
+                                "input_tokens": 24576, "output_tokens": 8192},
+    })
     client.json("/api/ai/chat-model-bindings/agent_coordinator", {"model_config_id": model["id"]}, "PUT")
     result = {"workspace_id": workspace["id"], "project_id": project["id"], "page_id": page["id"], "model_id": model["id"]}
     drill.save("seed.json", result)

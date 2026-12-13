@@ -86,10 +86,10 @@ uv run --project backend python scripts/testing/docker-architecture.py render-la
 
 ## 上一正式发布版的定向升级抽样
 
-本候选上一正式发布版为 `v0.3.1`，与下方固定 `4c7eee8` 的 M05 历史样本不是同一版本。先按[动画前版本联合验收记录](../../archive/developer-work-2026-10/pre-motion-joint-acceptance.md)的四个 digest 拉取并标记平台/Lite、Runtime、Renderer 镜像；一个项目只选 platform 或 Lite 作为 Backend，另一变体使用另一个专属项目。每个项目按 `setup` → `seed` → `browser-same` → `pipeline` → `browser-build` 执行旧版基线，保存旧 ZIP 摘要后运行：
+从正式 Release 核对上一版（例如 `v0.5.0` 候选对应 `v0.4.7`），分别拉取平台、Lite、Runtime、Renderer 镜像，记录每个镜像的 RepoDigests 和本地 ID。历史验收记录中的摘要仅适用于对应版本。每个项目只选 platform 或 Lite 作为 Backend，另一变体使用另一个专属项目。按 `setup` → `seed` → `browser-same` → `pipeline` → `browser-build` 执行旧版基线，保存旧 ZIP 摘要。将下列三个镜像变量设为实际候选镜像 ID 后运行：
 
 ```powershell
-uv run --project backend python scripts/testing/docker_architecture_release_upgrade.py --directory $drillDirectory --backend-image wp-platform:pre-motion-candidate --runtime-image wp-runtime:pre-motion-candidate --renderer-image wp-renderer:pre-motion-candidate
+uv run --project backend python scripts/testing/docker_architecture_release_upgrade.py --directory $drillDirectory --backend-image $backendImage --runtime-image $runtimeImage --renderer-image $rendererImage
 uv run --project backend python scripts/testing/docker-architecture.py browser-same --directory $drillDirectory
 uv run --project backend python scripts/testing/docker-architecture.py pipeline --directory $drillDirectory
 uv run --project backend python scripts/testing/docker-architecture.py browser-build --directory $drillDirectory
