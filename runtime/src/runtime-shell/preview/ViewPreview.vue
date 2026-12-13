@@ -318,7 +318,7 @@ onUnmounted(() => {
 
 .runtime-view-preview-placeholder--error {
   color: var(--shell-danger, #f87171);
-  background: linear-gradient(180deg, rgba(239, 68, 68, 0.08), rgba(22, 27, 38, 0.96));
+  background: linear-gradient(180deg, var(--shell-danger-soft, rgba(239, 68, 68, 0.14)), var(--shell-surface, #161b26));
 }
 
 .runtime-view-preview-source--unavailable > :not(.runtime-view-preview-static-placeholder) {

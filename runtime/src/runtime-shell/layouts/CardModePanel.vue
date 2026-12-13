@@ -137,7 +137,7 @@ function clampCardSize(value: number): number {
   min-height: 0;
   overflow: hidden;
   background:
-    radial-gradient(circle at 12% 0%, rgba(99, 102, 241, 0.14), transparent 34rem),
+    radial-gradient(circle at 12% 0%, var(--shell-stage-glow, rgba(99, 102, 241, 0.08)), transparent 34rem),
     var(--shell-bg-stage, #11141b);
   color: var(--shell-text-primary, #f1f5f9);
 }
@@ -152,7 +152,7 @@ function clampCardSize(value: number): number {
   padding: 0.75rem 1.5rem;
   border-bottom: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
   background: var(--shell-surface-glass-strong, rgba(16, 20, 29, 0.92));
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--shell-shadow-header, 0 8px 24px rgba(0, 0, 0, 0.35));
   backdrop-filter: blur(16px);
 }
 
@@ -213,7 +213,7 @@ function clampCardSize(value: number): number {
   height: var(--shell-control-lg, 36px);
   border: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
   border-radius: var(--shell-radius-md, 10px);
-  background: var(--shell-surface-elevated, #1c2333);
+  background: var(--shell-surface-control, #1c2333);
   padding: 0 0.75rem;
   color: var(--shell-text-secondary, #cbd5e1);
   font-size: 0.75rem;
@@ -238,7 +238,7 @@ function clampCardSize(value: number): number {
   height: var(--shell-control-lg, 36px);
   border: 1px solid var(--shell-border-strong, rgba(255, 255, 255, 0.16));
   border-radius: var(--shell-radius-md, 10px);
-  background: var(--shell-surface-elevated, #1c2333);
+  background: var(--shell-surface-control, #1c2333);
   padding: 0 0.875rem;
   color: var(--shell-text-primary, #f1f5f9);
   font-size: 0.75rem;

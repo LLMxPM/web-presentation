@@ -292,6 +292,48 @@ describe('BottomPreviewStrip', () => {
 
     app.unmount()
   })
+
+  it('存在分组时应启用等高对齐轨道、包裹独立项并展示分组页数徽章', async () => {
+    const { app, host } = mountBottomPreviewStrip({
+      navigationItems: [
+        createMenuItem('/home', '首页'),
+        {
+          ...createMenuItem('/chapter', '第一章'),
+          children: [
+            createMenuItem('/chapter/p1', '第一页'),
+            createMenuItem('/chapter/p2', '第二页'),
+          ],
+        },
+      ],
+    })
+
+    await nextTick()
+
+    const root = host.querySelector('.bottom-strip')
+    expect(root?.classList.contains('bottom-strip--grouped')).toBe(true)
+
+    const track = host.querySelector('.bottom-strip__track--grouped')
+    expect(track).not.toBeNull()
+    expect(track?.querySelector('.bottom-strip__standalone')).not.toBeNull()
+    expect(track?.querySelector('.bottom-strip__group-items')).not.toBeNull()
+
+    const firstThumb = track?.querySelector<HTMLElement>('.preview-thumbnail--compact')
+    expect(Number(firstThumb?.style.getPropertyValue('--preview-thumb-aspect'))).toBeCloseTo(1920 / 1080, 5)
+
+    const countBadge = track?.querySelector('.bottom-strip__group-count')
+    expect(countBadge?.textContent?.trim()).toBe('2')
+
+    const group = track?.querySelector('.bottom-strip__group')
+    const groupHeader = group?.querySelector<HTMLButtonElement>('.bottom-strip__group-header')
+    expect(groupHeader?.querySelector('.bottom-strip__group-icon')).not.toBeNull()
+    expect(group?.classList.contains('bottom-strip__group--collapsed')).toBe(false)
+
+    groupHeader?.click()
+    await nextTick()
+    expect(group?.classList.contains('bottom-strip__group--collapsed')).toBe(true)
+
+    app.unmount()
+  })
 })
 
 /**

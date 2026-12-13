@@ -150,7 +150,7 @@ function handleNavigate(path: string): void {
   border-radius: var(--shell-radius-md, 10px);
   background: var(--shell-surface, #161b26);
   text-align: left;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.32);
+  box-shadow: var(--shell-shadow-thumb, 0 10px 24px rgba(0, 0, 0, 0.32));
   cursor: pointer;
   height: max-content;
   transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
@@ -159,11 +159,12 @@ function handleNavigate(path: string): void {
 .presenter-console__tile:hover {
   border-color: var(--shell-border-strong, rgba(255, 255, 255, 0.16));
   background: var(--shell-surface-elevated, #1c2333);
+  box-shadow: var(--shell-shadow-thumb-hover, 0 8px 18px rgba(0, 0, 0, 0.42));
 }
 
 .presenter-console__tile--active {
   border-color: var(--shell-accent, #6366f1);
-  box-shadow: 0 0 0 1px var(--shell-accent, #6366f1), 0 14px 28px rgba(99, 102, 241, 0.25);
+  box-shadow: var(--shell-shadow-thumb-active, 0 0 0 2px var(--shell-accent, #6366f1), 0 6px 16px rgba(99, 102, 241, 0.28));
 }
 
 .presenter-console__tile-preview {

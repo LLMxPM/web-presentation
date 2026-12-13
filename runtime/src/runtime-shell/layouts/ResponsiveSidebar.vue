@@ -352,7 +352,7 @@ onUnmounted(() => {
 }
 
 .sidebar-nav-item--parent-active {
-  background: rgba(99, 102, 241, 0.1);
+  background: var(--shell-accent-subtle, rgba(99, 102, 241, 0.1));
   color: var(--shell-accent-text, #a5b4fc);
 }
 
@@ -411,7 +411,7 @@ onUnmounted(() => {
 
 .sidebar-shell-footer {
   flex-shrink: 0;
-  padding: 10px;
+  padding: 8px 10px;
   border-top: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
   background: var(--shell-surface-subtle, rgba(16, 20, 29, 0.6));
   display: flex;
@@ -430,8 +430,8 @@ onUnmounted(() => {
   justify-content: center;
   gap: 6px;
   border: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
-  border-radius: var(--shell-radius-md, 10px);
-  background: var(--shell-surface-elevated, #1c2333);
+  border-radius: 8px;
+  background: var(--shell-surface-control, #1c2333);
   color: var(--shell-text-secondary, #cbd5e1);
   font-size: 12px;
   font-weight: 500;

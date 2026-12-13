@@ -97,6 +97,7 @@
       :export-available="shouldShowPdfExportButton"
       :export-loading="exportDialogLoadState === 'loading'"
       :bottom-offset-px="floatingControlsBottomOffset"
+      :horizontal-offset-px="floatingControlsHorizontalOffset"
       @previous="handlePreviousPageAction"
       @next="handleNextPageAction"
       @open-card-mode="openCardMode"
@@ -250,7 +251,7 @@ const SIDEBAR_COLLAPSED_WIDTH = 64
 const MOBILE_BREAKPOINT_PX = 768
 const PADDING_SIZE = 56
 const FLOATING_HUD_RESERVED_HEIGHT = 52
-const BOTTOM_PREVIEW_RAIL_HEIGHT = 148
+const BOTTOM_PREVIEW_RAIL_HEIGHT = 156
 const BOTTOM_PREVIEW_COLLAPSED_HEIGHT = 32
 const BOTTOM_PREVIEW_BOTTOM_OFFSET = 12
 const BOTTOM_PREVIEW_PAGE_GAP = 8
@@ -321,6 +322,15 @@ const floatingControlsBottomOffset = computed(() => {
     return 14
   }
   return effectiveBottomPreviewRailHeight.value + BOTTOM_PREVIEW_BOTTOM_OFFSET + 10
+})
+
+/** 底部轻浮动控制坞水平偏移量，桌面端存在侧栏时对齐主舞台中心。 */
+const floatingControlsHorizontalOffset = computed(() => {
+  if (isFullscreen.value || !isSidebarMenuVisible.value || isMobileViewport.value) {
+    return 0
+  }
+  const sidebarWidth = isCollapsed.value ? SIDEBAR_COLLAPSED_WIDTH : SIDEBAR_EXPANDED_WIDTH
+  return sidebarWidth / 2
 })
 
 /** 布局层 CSS 变量，统一同步主题样式与缩略图占位尺寸。 */
@@ -874,12 +884,12 @@ const scaleRatio = computed(() => {
   height: var(--bottom-preview-shell-height);
   box-sizing: border-box;
   z-index: var(--shell-z-nav, 100);
-  padding: 0.5rem 0.625rem;
+  padding: 6px 10px 7px;
   border-radius: var(--shell-radius-lg, 14px);
   background: var(--shell-surface-glass-strong, rgba(16, 20, 29, 0.92));
   border: 1px solid var(--shell-border-strong, rgba(255, 255, 255, 0.16));
   box-shadow: var(--shell-shadow-float, 0 14px 36px rgba(0, 0, 0, 0.45));
-  backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px) saturate(1.15);
 }
 
 .bottom-preview-wrapper--collapsed {

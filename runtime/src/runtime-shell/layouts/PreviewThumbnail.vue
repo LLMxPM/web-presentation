@@ -9,8 +9,9 @@
     :class="{
       'preview-thumbnail--active': active,
       'preview-thumbnail--with-caption': showCaption && !fillHeight,
+      'preview-thumbnail--compact': fillHeight,
     }"
-    :style="fillHeight ? previewFrameStyle : undefined"
+    :style="fillHeight ? compactThumbnailStyle : undefined"
     :title="item.title"
     :aria-current="active ? 'page' : undefined"
     :data-preview-thumbnail-path="item.path"
@@ -115,6 +116,15 @@ const previewFrameStyle = computed(() => ({
 }))
 
 /**
+ * 紧凑横排态的缩略图样式，提供宽高比数值以支持外层以确定高度推导宽度。
+ * @returns 包含 aspect-ratio 与 --preview-thumb-aspect 的样式对象
+ */
+const compactThumbnailStyle = computed(() => ({
+  ...previewFrameStyle.value,
+  '--preview-thumb-aspect': String(resolvedPageConfig.value.width / resolvedPageConfig.value.height),
+}))
+
+/**
  * 解析菜单元数据中的页面组件路径。
  * @returns 可用于缩略预览的组件路径；缺失或类型不匹配时返回空字符串
  */
@@ -131,11 +141,16 @@ const componentPath = computed(() => {
   transition: background-color 150ms ease, color 150ms ease;
 }
 
+.preview-thumbnail:focus-visible {
+  outline: 2px solid var(--shell-accent, #6366f1);
+  outline-offset: 2px;
+}
+
 .preview-thumbnail--with-caption {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 6px;
+  gap: 4px;
+  padding: 5px;
 }
 
 .preview-thumbnail--with-caption:hover {
@@ -143,24 +158,36 @@ const componentPath = computed(() => {
 }
 
 .preview-thumbnail--active.preview-thumbnail--with-caption {
-  background: var(--shell-accent-soft, rgba(99, 102, 241, 0.18));
+  background: var(--shell-accent-subtle, rgba(99, 102, 241, 0.1));
 }
 
 .preview-thumbnail__frame {
+  isolation: isolate;
   background: var(--shell-surface-elevated, #1c2333);
   border: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--shell-shadow-thumb, 0 4px 12px rgba(0, 0, 0, 0.3));
   transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.preview-thumbnail--compact {
+  height: var(--preview-thumb-height, 100%);
+  width: calc(var(--preview-thumb-height) * var(--preview-thumb-aspect));
+}
+
+.preview-thumbnail--compact .preview-thumbnail__frame {
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
 }
 
 .preview-thumbnail:hover .preview-thumbnail__frame {
   border-color: var(--shell-border-strong, rgba(255, 255, 255, 0.16));
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shell-shadow-thumb-hover, 0 8px 18px rgba(0, 0, 0, 0.42));
 }
 
 .preview-thumbnail__frame--active {
   border-color: var(--shell-accent, #6366f1);
-  box-shadow: 0 0 0 1px var(--shell-accent, #6366f1), 0 8px 20px rgba(99, 102, 241, 0.25);
+  box-shadow: var(--shell-shadow-thumb-active, 0 0 0 2px var(--shell-accent, #6366f1), 0 6px 16px rgba(99, 102, 241, 0.28));
 }
 
 .preview-thumbnail__fallback {
@@ -180,29 +207,41 @@ const componentPath = computed(() => {
   height: 18px;
   padding: 0 5px;
   border-radius: 5px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(9, 11, 16, 0.78);
-  color: var(--shell-text-primary, #f1f5f9);
+  border: 1px solid var(--shell-badge-border, rgba(255, 255, 255, 0.16));
+  background: var(--shell-badge-bg, rgba(9, 11, 16, 0.76));
+  color: var(--shell-badge-text, #f8fafc);
   font-size: 10px;
   font-weight: 700;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
   backdrop-filter: blur(6px);
   pointer-events: none;
 }
 
+.preview-thumbnail--compact .preview-thumbnail__badge {
+  left: 4px;
+  bottom: 4px;
+  min-width: 17px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 9px;
+}
+
 .preview-thumbnail--active .preview-thumbnail__badge {
-  border-color: var(--shell-accent-border, rgba(129, 140, 248, 0.5));
+  border-color: transparent;
   background: var(--shell-accent, #6366f1);
   color: #ffffff;
 }
 
 .preview-thumbnail__scrim {
-  background: linear-gradient(180deg, transparent 60%, rgba(5, 7, 9, 0.28) 100%);
-  opacity: 0.75;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+  opacity: 1;
 }
 
 .preview-thumbnail:hover .preview-thumbnail__scrim {
-  opacity: 0.35;
+  opacity: 0.75;
 }
 
 .preview-thumbnail__caption {
@@ -217,14 +256,19 @@ const componentPath = computed(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
   line-height: 1.3;
-  color: var(--shell-text-secondary, #cbd5e1);
+  color: var(--shell-text-muted, #94a3b8);
+  transition: color 150ms ease;
+}
+
+.preview-thumbnail:hover .preview-thumbnail__caption-title {
+  color: var(--shell-text-primary, #f1f5f9);
 }
 
 .preview-thumbnail--active .preview-thumbnail__caption-title {
-  color: var(--shell-text-primary, #f1f5f9);
+  color: var(--shell-accent-text, #a5b4fc);
   font-weight: 600;
 }
 </style>

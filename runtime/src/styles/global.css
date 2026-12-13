@@ -78,6 +78,8 @@
   --shell-bg-console: #0d1017;
   --shell-surface: #161b26;
   --shell-surface-elevated: #1c2333;
+  --shell-surface-control: #1c2333;
+  --shell-surface-group: rgba(255, 255, 255, 0.045);
   --shell-surface-subtle: rgba(16, 20, 29, 0.6);
   --shell-surface-glass: rgba(16, 20, 29, 0.82);
   --shell-surface-glass-strong: rgba(16, 20, 29, 0.92);
@@ -94,10 +96,16 @@
   /* 边框与景深阴影 */
   --shell-border: rgba(255, 255, 255, 0.09);
   --shell-border-strong: rgba(255, 255, 255, 0.16);
+  --shell-border-group: rgba(255, 255, 255, 0.13);
   --shell-canvas-border: rgba(255, 255, 255, 0.1);
   --shell-shadow-canvas: 0 24px 64px rgba(0, 0, 0, 0.55), 0 4px 16px rgba(0, 0, 0, 0.35);
   --shell-shadow-float: 0 14px 36px rgba(0, 0, 0, 0.45);
   --shell-shadow-dialog: 0 28px 64px rgba(0, 0, 0, 0.65);
+  --shell-shadow-thumb: 0 4px 12px rgba(0, 0, 0, 0.3);
+  --shell-shadow-thumb-hover: 0 8px 18px rgba(0, 0, 0, 0.42);
+  --shell-shadow-thumb-active: 0 0 0 2px var(--shell-accent), 0 6px 16px rgba(99, 102, 241, 0.28);
+  --shell-shadow-header: 0 8px 24px rgba(0, 0, 0, 0.35);
+  --shell-shadow-accent: 0 2px 10px rgba(99, 102, 241, 0.36);
 
   /* 文字层级 */
   --shell-text-primary: #f1f5f9;
@@ -106,9 +114,15 @@
   --shell-text-subtle: #64748b;
   --shell-notes-text: #e2e8f0;
 
+  /* 角标对比色 */
+  --shell-badge-bg: rgba(9, 11, 16, 0.76);
+  --shell-badge-text: #f8fafc;
+  --shell-badge-border: rgba(255, 255, 255, 0.16);
+
   /* 品牌强调与状态色 */
   --shell-accent: #6366f1;
   --shell-accent-hover: #4f46e5;
+  --shell-accent-subtle: rgba(99, 102, 241, 0.1);
   --shell-accent-soft: rgba(99, 102, 241, 0.18);
   --shell-accent-border: rgba(129, 140, 248, 0.5);
   --shell-accent-text: #a5b4fc;
@@ -151,9 +165,11 @@
   --shell-bg-console: #f1f5f9;
   --shell-surface: #ffffff;
   --shell-surface-elevated: #f8fafc;
-  --shell-surface-subtle: rgba(248, 250, 252, 0.9);
-  --shell-surface-glass: rgba(255, 255, 255, 0.86);
-  --shell-surface-glass-strong: rgba(255, 255, 255, 0.95);
+  --shell-surface-control: #ffffff;
+  --shell-surface-group: rgba(15, 23, 42, 0.045);
+  --shell-surface-subtle: #f8fafc;
+  --shell-surface-glass: rgba(255, 255, 255, 0.88);
+  --shell-surface-glass-strong: rgba(255, 255, 255, 0.96);
   --shell-surface-hover: rgba(15, 23, 42, 0.06);
   --shell-surface-active: rgba(15, 23, 42, 0.1);
   --shell-control-bg: rgba(15, 23, 42, 0.06);
@@ -164,12 +180,18 @@
   --shell-scrollbar-hover: rgba(15, 23, 42, 0.3);
   --shell-stage-glow: rgba(79, 70, 229, 0.05);
 
-  --shell-border: rgba(15, 23, 42, 0.1);
-  --shell-border-strong: rgba(15, 23, 42, 0.18);
-  --shell-canvas-border: rgba(15, 23, 42, 0.1);
-  --shell-shadow-canvas: 0 20px 50px rgba(15, 23, 42, 0.14), 0 4px 12px rgba(15, 23, 42, 0.08);
-  --shell-shadow-float: 0 12px 32px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
+  --shell-border: rgba(15, 23, 42, 0.08);
+  --shell-border-strong: rgba(15, 23, 42, 0.14);
+  --shell-border-group: rgba(15, 23, 42, 0.12);
+  --shell-canvas-border: rgba(15, 23, 42, 0.09);
+  --shell-shadow-canvas: 0 18px 44px rgba(15, 23, 42, 0.1), 0 4px 12px rgba(15, 23, 42, 0.06);
+  --shell-shadow-float: 0 10px 28px rgba(15, 23, 42, 0.11), 0 2px 6px rgba(15, 23, 42, 0.05);
   --shell-shadow-dialog: 0 24px 60px rgba(15, 23, 42, 0.2);
+  --shell-shadow-thumb: 0 1px 3px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
+  --shell-shadow-thumb-hover: 0 4px 12px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --shell-shadow-thumb-active: 0 0 0 2px var(--shell-accent), 0 4px 12px rgba(79, 70, 229, 0.18);
+  --shell-shadow-header: 0 4px 16px rgba(15, 23, 42, 0.06);
+  --shell-shadow-accent: 0 2px 8px rgba(79, 70, 229, 0.28);
 
   --shell-text-primary: #0f172a;
   --shell-text-secondary: #334155;
@@ -177,9 +199,14 @@
   --shell-text-subtle: #94a3b8;
   --shell-notes-text: #1e293b;
 
+  --shell-badge-bg: rgba(15, 23, 42, 0.76);
+  --shell-badge-text: #ffffff;
+  --shell-badge-border: rgba(255, 255, 255, 0.22);
+
   --shell-accent: #4f46e5;
   --shell-accent-hover: #4338ca;
-  --shell-accent-soft: rgba(79, 70, 229, 0.12);
+  --shell-accent-subtle: rgba(79, 70, 229, 0.06);
+  --shell-accent-soft: rgba(79, 70, 229, 0.1);
   --shell-accent-border: rgba(79, 70, 229, 0.38);
   --shell-accent-text: #4338ca;
   --shell-success: #047857;

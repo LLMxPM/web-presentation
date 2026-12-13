@@ -5,7 +5,7 @@
 <template>
   <div
     class="floating-hud"
-    :style="{ bottom: `${bottomOffsetPx}px` }"
+    :style="{ bottom: `${bottomOffsetPx}px`, left: `calc(50% + ${horizontalOffsetPx}px)` }"
     data-testid="floating-preview-controls"
     role="toolbar"
     aria-label="预览控制"
@@ -179,10 +179,13 @@ interface Props {
   exportLoading: boolean
   /** 距底部的避让偏移像素。 */
   bottomOffsetPx?: number
+  /** 补偿侧边导航栏宽度的水平居中偏移像素。 */
+  horizontalOffsetPx?: number
 }
 
 withDefaults(defineProps<Props>(), {
   bottomOffsetPx: 14,
+  horizontalOffsetPx: 0,
 })
 
 const emit = defineEmits<{
@@ -204,22 +207,26 @@ const emit = defineEmits<{
   z-index: var(--shell-z-hud, 120);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   max-width: calc(100vw - 24px);
-  padding: 5px 7px;
+  padding: 4px 6px;
   border-radius: var(--shell-radius-pill, 9999px);
-  border: 1px solid var(--shell-border-strong, rgba(255, 255, 255, 0.16));
+  border: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
   background: var(--shell-surface-glass, rgba(16, 20, 29, 0.82));
   color: var(--shell-text-primary, #f1f5f9);
   box-shadow: var(--shell-shadow-float, 0 14px 36px rgba(0, 0, 0, 0.45));
-  backdrop-filter: blur(16px);
-  opacity: 0.84;
-  transition: opacity 180ms ease, bottom 220ms ease, border-color 180ms ease;
+  backdrop-filter: blur(18px) saturate(1.2);
+  opacity: 1;
+  transition:
+    left 220ms cubic-bezier(0.4, 0, 0.2, 1),
+    bottom 220ms ease,
+    border-color 180ms ease,
+    background-color 180ms ease;
 }
 
 .floating-hud:hover,
 .floating-hud:focus-within {
-  opacity: 1;
+  background: var(--shell-surface-glass-strong, rgba(16, 20, 29, 0.92));
   border-color: var(--shell-border-strong, rgba(255, 255, 255, 0.16));
 }
 
@@ -231,7 +238,7 @@ const emit = defineEmits<{
 
 .floating-hud__divider {
   width: 1px;
-  height: 18px;
+  height: 16px;
   background: var(--shell-border, rgba(255, 255, 255, 0.09));
   flex-shrink: 0;
 }
@@ -305,8 +312,8 @@ const emit = defineEmits<{
   justify-content: center;
   gap: 5px;
   height: var(--shell-control-md, 32px);
-  padding: 0 12px;
-  border: 1px solid var(--shell-accent-border, rgba(129, 140, 248, 0.5));
+  padding: 0 13px;
+  border: 1px solid transparent;
   border-radius: var(--shell-radius-pill, 9999px);
   background: var(--shell-accent, #6366f1);
   color: #ffffff;
@@ -314,7 +321,8 @@ const emit = defineEmits<{
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 150ms ease;
+  box-shadow: var(--shell-shadow-accent, 0 2px 10px rgba(99, 102, 241, 0.36));
+  transition: background-color 150ms ease, box-shadow 150ms ease;
 }
 
 .fullscreen-button:hover {

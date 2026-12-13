@@ -1153,4 +1153,26 @@ describe('ResponsiveLayout 键盘快捷键', () => {
 
     app.unmount()
   })
+
+  it('桌面端轻浮动控制坞应随侧栏宽度水平居中于舞台，切到底栏后归零', async () => {
+    mockMenuMode.value = 'text'
+    const { host, app } = await mountLayout()
+
+    const hud = host.querySelector<HTMLElement>('[data-testid="floating-preview-controls"]')
+    expect(hud?.style.left).toBe('calc(50% + 130px)')
+
+    const collapseButton = host.querySelector<HTMLButtonElement>('[data-testid="sidebar-stub-collapse"]')
+    collapseButton?.click()
+    await nextTick()
+    expect(hud?.style.left).toBe('calc(50% + 32px)')
+
+    app.unmount()
+
+    mockMenuMode.value = 'bottom-preview'
+    const bottom = await mountLayout()
+    const bottomHud = bottom.host.querySelector<HTMLElement>('[data-testid="floating-preview-controls"]')
+    expect(bottomHud?.style.left).toBe('calc(50% + 0px)')
+
+    bottom.app.unmount()
+  })
 })

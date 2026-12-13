@@ -48,10 +48,10 @@ const emit = defineEmits<{
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  height: 48px;
-  padding: 0 10px 0 14px;
+  height: 46px;
+  padding: 0 10px 0 12px;
   border-bottom: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
-  background: var(--shell-surface-subtle, rgba(16, 20, 29, 0.6));
+  background: var(--shell-surface, #161b26);
   flex-shrink: 0;
 }
 

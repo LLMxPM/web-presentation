@@ -3,7 +3,13 @@
 -->
 
 <template>
-  <div class="bottom-strip" :class="{ 'bottom-strip--collapsed': collapsed }">
+  <div
+    class="bottom-strip"
+    :class="{
+      'bottom-strip--collapsed': collapsed,
+      'bottom-strip--grouped': hasGroupSections,
+    }"
+  >
     <div class="bottom-strip__bar" :class="{ 'bottom-strip__bar--collapsed': collapsed }">
       <span
         v-if="!collapsed && appTitle"
@@ -62,11 +68,17 @@
     </div>
 
     <div v-if="!collapsed" class="flex-1 min-h-0 relative flex items-center w-full">
+      <div
+        v-if="canScrollLeft"
+        class="bottom-strip__fade bottom-strip__fade--left"
+        aria-hidden="true"
+      ></div>
+
       <transition name="fade">
         <button
           v-if="canScrollLeft"
           type="button"
-          class="bottom-strip__scroll-btn left-0 -translate-x-2 z-30"
+          class="bottom-strip__scroll-btn left-1 z-30"
           aria-label="向左滚动缩略图"
           @click.stop.prevent="scrollBy(-300)"
         >
@@ -76,8 +88,11 @@
 
       <div
         ref="scrollContainer"
-        class="flex-1 h-full flex items-stretch gap-2.5 overflow-x-auto overflow-y-hidden scrollbar-none px-2 py-1"
-        :class="hasHorizontalOverflow ? 'justify-start' : 'justify-center'"
+        class="bottom-strip__track flex-1 h-full flex items-stretch gap-2.5 overflow-x-auto overflow-y-hidden scrollbar-none"
+        :class="[
+          hasHorizontalOverflow ? 'justify-start' : 'justify-center',
+          hasGroupSections ? 'bottom-strip__track--grouped' : '',
+        ]"
         @scroll="handleScroll"
       >
         <template v-for="section in previewSections" :key="section.id">
@@ -95,7 +110,10 @@
               :title="isGroupCollapsed(section.id) ? `展开分组 ${section.title}` : `折叠分组 ${section.title}`"
               @click="toggleGroupCollapse(section.id)"
             >
+              <Folder v-if="isGroupCollapsed(section.id)" :size="12" class="bottom-strip__group-icon shrink-0" />
+              <FolderOpen v-else :size="12" class="bottom-strip__group-icon shrink-0" />
               <span class="truncate">{{ section.title }}</span>
+              <span class="bottom-strip__group-count">{{ section.items.length }}</span>
               <ChevronRight
                 :size="12"
                 class="shrink-0 transition-transform duration-200"
@@ -103,7 +121,7 @@
               />
             </button>
 
-            <div v-if="!isGroupCollapsed(section.id)" class="flex-1 min-h-0 flex items-stretch gap-2">
+            <div v-if="!isGroupCollapsed(section.id)" class="bottom-strip__group-items">
               <PreviewThumbnail
                 v-for="item in section.items"
                 :key="item.path"
@@ -112,28 +130,35 @@
                 :page-config="resolvedPageConfig"
                 :page-number="resolvePageNumber(item)"
                 fill-height
-                class="flex-none h-full"
+                class="flex-none"
               />
             </div>
           </section>
 
-          <PreviewThumbnail
-            v-else
-            :item="section.item"
-            :active="isActiveRoute(section.item)"
-            :page-config="resolvedPageConfig"
-            :page-number="resolvePageNumber(section.item)"
-            fill-height
-            class="flex-none h-full"
-          />
+          <div v-else class="bottom-strip__standalone">
+            <PreviewThumbnail
+              :item="section.item"
+              :active="isActiveRoute(section.item)"
+              :page-config="resolvedPageConfig"
+              :page-number="resolvePageNumber(section.item)"
+              fill-height
+              class="flex-none"
+            />
+          </div>
         </template>
       </div>
+
+      <div
+        v-if="canScrollRight"
+        class="bottom-strip__fade bottom-strip__fade--right"
+        aria-hidden="true"
+      ></div>
 
       <transition name="fade">
         <button
           v-if="canScrollRight"
           type="button"
-          class="bottom-strip__scroll-btn right-0 translate-x-2 z-30"
+          class="bottom-strip__scroll-btn right-1 z-30"
           aria-label="向右滚动缩略图"
           @click.stop.prevent="scrollBy(300)"
         >
@@ -146,7 +171,7 @@
 
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted, nextTick, watch } from 'vue'
-import { ChevronDown, ChevronLeft, ChevronRight, LayoutGrid, PanelLeft } from '@lucide/vue'
+import { ChevronDown, ChevronLeft, ChevronRight, Folder, FolderOpen, LayoutGrid, PanelLeft } from '@lucide/vue'
 import { useRoute } from 'vue-router'
 
 import PreviewThumbnail from '@/runtime-shell/layouts/PreviewThumbnail.vue'
@@ -318,6 +343,9 @@ const previewSections = computed<PreviewSection[]>(() => {
   })
 })
 
+/** 是否包含分组章节，用于统一独立项与分组内缩略图的高度和基线。 */
+const hasGroupSections = computed(() => previewSections.value.some(section => section.kind === 'group'))
+
 /** 按展开顺序计算所有页面页码。 */
 const leafPageNumberMap = computed(() => {
   const map = new Map<string, number>()
@@ -398,12 +426,39 @@ const isActiveRoute = (item: MenuItem): boolean => {
 
 <style scoped>
 .bottom-strip {
+  --strip-shell-overhead: 15px;
+  --strip-bar-h: 24px;
+  --strip-bar-gap: 5px;
+  --strip-track-pad-y: 2px;
+  --strip-group-header-h: 18px;
+  --strip-group-gap: 4px;
+  --strip-group-pad-top: 4px;
+  --strip-group-pad-bottom: 6px;
+  --strip-track-inner-h: calc(
+    var(--bottom-preview-shell-height, 156px)
+    - var(--strip-shell-overhead)
+    - var(--strip-bar-h)
+    - var(--strip-bar-gap)
+    - var(--strip-track-pad-y) * 2
+  );
+  --strip-group-overhead: calc(
+    var(--strip-group-pad-top)
+    + var(--strip-group-pad-bottom)
+    + var(--strip-group-header-h)
+    + var(--strip-group-gap)
+    + 2px
+  );
+  --preview-thumb-height: var(--strip-track-inner-h);
   height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--strip-bar-gap);
   min-height: 0;
   position: relative;
+}
+
+.bottom-strip--grouped {
+  --preview-thumb-height: calc(var(--strip-track-inner-h) - var(--strip-group-overhead));
 }
 
 .bottom-strip--collapsed {
@@ -413,13 +468,13 @@ const isActiveRoute = (item: MenuItem): boolean => {
 
 .bottom-strip__bar {
   position: relative;
-  height: 28px;
+  height: var(--strip-bar-h);
   width: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  padding: 0 12px;
+  padding: 0 8px;
 }
 
 .bottom-strip__bar--collapsed {
@@ -428,15 +483,15 @@ const isActiveRoute = (item: MenuItem): boolean => {
 
 .bottom-strip__brand {
   position: absolute;
-  left: 6px;
+  left: 4px;
   display: flex;
   align-items: center;
   gap: 6px;
   max-width: calc(50% - 4.5rem);
   overflow: hidden;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
-  color: var(--shell-text-secondary, #cbd5e1);
+  color: var(--shell-text-primary, #f1f5f9);
 }
 
 .bottom-strip__collapse-btn {
@@ -444,12 +499,12 @@ const isActiveRoute = (item: MenuItem): boolean => {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-width: 44px;
-  height: 24px;
+  min-width: 40px;
+  height: 22px;
   padding: 0 10px;
   border: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
   border-radius: var(--shell-radius-pill, 9999px);
-  background: var(--shell-surface-elevated, #1c2333);
+  background: var(--shell-surface-control, #1c2333);
   color: var(--shell-text-muted, #94a3b8);
   cursor: pointer;
   z-index: 10;
@@ -464,12 +519,12 @@ const isActiveRoute = (item: MenuItem): boolean => {
 
 .bottom-strip__actions {
   position: absolute;
-  right: 4px;
+  right: 2px;
   top: 50%;
   transform: translateY(-50%);
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
 }
 
 .bottom-strip__action-btn {
@@ -477,12 +532,12 @@ const isActiveRoute = (item: MenuItem): boolean => {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  height: 26px;
-  padding: 0 9px;
-  border: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
-  border-radius: var(--shell-radius-pill, 9999px);
-  background: var(--shell-surface-elevated, #1c2333);
-  color: var(--shell-text-secondary, #cbd5e1);
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--shell-radius-sm, 6px);
+  background: transparent;
+  color: var(--shell-text-muted, #94a3b8);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
@@ -491,8 +546,27 @@ const isActiveRoute = (item: MenuItem): boolean => {
 
 .bottom-strip__action-btn:hover {
   background: var(--shell-surface-hover, rgba(255, 255, 255, 0.08));
-  border-color: var(--shell-border-strong, rgba(255, 255, 255, 0.16));
+  border-color: var(--shell-border, rgba(255, 255, 255, 0.09));
   color: var(--shell-text-primary, #f1f5f9);
+}
+
+.bottom-strip__fade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 28px;
+  z-index: 25;
+  pointer-events: none;
+}
+
+.bottom-strip__fade--left {
+  left: 0;
+  background: linear-gradient(90deg, var(--shell-surface-glass-strong, rgba(16, 20, 29, 0.92)) 15%, transparent);
+}
+
+.bottom-strip__fade--right {
+  right: 0;
+  background: linear-gradient(270deg, var(--shell-surface-glass-strong, rgba(16, 20, 29, 0.92)) 15%, transparent);
 }
 
 .bottom-strip__scroll-btn {
@@ -518,43 +592,110 @@ const isActiveRoute = (item: MenuItem): boolean => {
   background: var(--shell-surface-elevated, #1c2333);
 }
 
+.bottom-strip__track {
+  padding: var(--strip-track-pad-y) 8px;
+}
+
+.bottom-strip__standalone {
+  flex: none;
+  height: 100%;
+  display: flex;
+  align-items: stretch;
+  box-sizing: border-box;
+}
+
+.bottom-strip__track--grouped .bottom-strip__standalone {
+  padding-top: calc(var(--strip-group-pad-top) + var(--strip-group-header-h) + var(--strip-group-gap) + 1px);
+  padding-bottom: calc(var(--strip-group-pad-bottom) + 1px);
+}
+
 .bottom-strip__group {
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 4px 6px 6px;
+  gap: var(--strip-group-gap);
+  padding: var(--strip-group-pad-top) 7px var(--strip-group-pad-bottom);
   border-radius: var(--shell-radius-md, 10px);
-  border: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
-  background: var(--shell-surface-subtle, rgba(16, 20, 29, 0.6));
+  border: 1px solid var(--shell-border-group, rgba(255, 255, 255, 0.13));
+  background: var(--shell-surface-group, rgba(255, 255, 255, 0.045));
+  box-sizing: border-box;
+}
+
+.bottom-strip__group-items {
+  height: var(--preview-thumb-height);
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .bottom-strip__group--active {
   border-color: var(--shell-accent-border, rgba(129, 140, 248, 0.5));
-  background: rgba(99, 102, 241, 0.08);
+  background: var(--shell-accent-subtle, rgba(99, 102, 241, 0.1));
 }
 
 .bottom-strip__group--collapsed {
+  height: 100%;
   justify-content: center;
+  align-items: center;
+  padding: 0 10px;
+  min-width: 88px;
 }
 
 .bottom-strip__group-header {
+  position: sticky;
+  left: 8px;
+  align-self: flex-start;
+  z-index: 26;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  max-width: 160px;
-  padding: 0 4px;
+  gap: 5px;
+  height: var(--strip-group-header-h);
+  max-width: 176px;
+  padding: 0 2px;
   border: 0;
   background: transparent;
-  color: var(--shell-text-muted, #94a3b8);
+  color: var(--shell-text-primary, #f1f5f9);
   font-size: 11px;
   font-weight: 600;
-  line-height: 1.2;
+  line-height: 1;
   cursor: pointer;
   flex-shrink: 0;
 }
 
-.bottom-strip__group--active .bottom-strip__group-header {
+.bottom-strip__group--collapsed .bottom-strip__group-header {
+  position: static;
+  height: 100%;
+  max-width: 160px;
+  padding: 0 4px;
+}
+
+.bottom-strip__group-icon {
+  color: var(--shell-text-muted, #94a3b8);
+}
+
+.bottom-strip__group-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 14px;
+  padding: 0 4px;
+  border-radius: 9999px;
+  background: var(--shell-control-bg, rgba(255, 255, 255, 0.08));
+  color: var(--shell-text-muted, #94a3b8);
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.bottom-strip__group--active .bottom-strip__group-header,
+.bottom-strip__group--active .bottom-strip__group-icon {
+  color: var(--shell-accent-text, #a5b4fc);
+}
+
+.bottom-strip__group--active .bottom-strip__group-count {
+  background: var(--shell-accent-soft, rgba(99, 102, 241, 0.18));
   color: var(--shell-accent-text, #a5b4fc);
 }
 

@@ -5,14 +5,27 @@
  * 文件用途：验证侧边缩略图栏底部的视图切换与卡片模式入口。
  */
 
-import { createApp, h, nextTick } from 'vue'
+import { createApp, defineComponent, h, nextTick } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import SidePreviewStrip from './SidePreviewStrip.vue'
+import type { MenuItem } from '@/core/types/menu'
 
 vi.mock('vue-router', () => ({
   useRoute: () => ({ path: '/home' }),
   useRouter: () => ({ push: vi.fn() }),
+  RouterLink: defineComponent({
+    name: 'RouterLinkStub',
+    props: {
+      to: {
+        type: [String, Object],
+        required: true,
+      },
+    },
+    setup(props, { slots }) {
+      return () => h('a', { href: String(props.to) }, slots.default?.())
+    },
+  }),
 }))
 
 afterEach(() => {
@@ -69,6 +82,45 @@ describe('SidePreviewStrip', () => {
 
     app.unmount()
   })
+
+  it('存在分组时应在分组头部展示子页数量徽章并支持展开态卡片与收起态状态切换', async () => {
+    const { app, host } = mountSidePreviewStrip({
+      navigationItems: [
+        {
+          id: '/group',
+          title: '章节一',
+          path: '/group',
+          order: 1,
+          hidden: false,
+          disabled: false,
+          children: [
+            { id: '/group/a', title: '子页 A', path: '/group/a', order: 1, hidden: false, disabled: false },
+            { id: '/group/b', title: '子页 B', path: '/group/b', order: 2, hidden: false, disabled: false },
+            { id: '/group/c', title: '子页 C', path: '/group/c', order: 3, hidden: false, disabled: false },
+          ],
+        },
+      ],
+    })
+
+    await nextTick()
+
+    const group = host.querySelector('.side-strip-group')
+    const badge = host.querySelector('.side-strip-group__count')
+    expect(badge?.textContent?.trim()).toBe('3')
+    expect(group?.querySelector('.side-strip-group__icon')).not.toBeNull()
+    expect(group?.classList.contains('side-strip-group--expanded')).toBe(false)
+
+    host.querySelector<HTMLButtonElement>('.side-strip-group__header')?.click()
+    await nextTick()
+    expect(group?.classList.contains('side-strip-group--expanded')).toBe(true)
+    expect(group?.querySelector('.side-strip-group__list')).not.toBeNull()
+
+    host.querySelector<HTMLButtonElement>('button[title="收起侧边栏"]')?.click()
+    await nextTick()
+    expect(group?.classList.contains('side-strip-group--collapsed')).toBe(true)
+
+    app.unmount()
+  })
 })
 
 /**
@@ -77,6 +129,7 @@ describe('SidePreviewStrip', () => {
  * @returns 挂载后的 Vue 应用与宿主 DOM
  */
 function mountSidePreviewStrip(options: {
+  navigationItems?: MenuItem[]
   modeToggleAvailable?: boolean
   cardModeAvailable?: boolean
   onToggleMenuMode?: () => void
@@ -86,7 +139,7 @@ function mountSidePreviewStrip(options: {
   document.body.appendChild(host)
 
   const app = createApp(SidePreviewStrip, {
-    navigationItems: [],
+    navigationItems: options.navigationItems ?? [],
     appConfig: {
       title: '测试项目',
     },

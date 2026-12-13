@@ -17,9 +17,17 @@
           class="h-full overflow-y-auto overflow-x-hidden px-2.5 py-2.5 side-strip-scroll"
           :class="isCollapsed ? 'scrollbar-none' : ''"
         >
-          <ul class="list-none m-0 p-0 space-y-3">
+          <ul class="list-none m-0 p-0 space-y-2.5">
             <li v-for="item in navigationItems" :key="item.path">
-              <div v-if="item.children && item.children.length > 0" class="side-strip-group">
+              <div
+                v-if="item.children && item.children.length > 0"
+                class="side-strip-group"
+                :class="{
+                  'side-strip-group--collapsed': isCollapsed,
+                  'side-strip-group--expanded': !isCollapsed && isMenuExpanded(item.path),
+                  'side-strip-group--active': hasActiveChildRoute(item),
+                }"
+              >
                 <div
                   class="relative"
                   @mouseenter="isCollapsed ? showSimpleTooltip(item.title, $event) : null"
@@ -35,10 +43,13 @@
                     @click="handleNavClick(item)"
                   >
                     <span v-if="isCollapsed" class="side-strip-index">{{ itemIndexLabel(item) }}</span>
+                    <FolderOpen v-if="!isCollapsed && isMenuExpanded(item.path)" :size="13" class="side-strip-group__icon shrink-0" />
+                    <Folder v-else-if="!isCollapsed" :size="13" class="side-strip-group__icon shrink-0" />
                     <span v-if="!isCollapsed" class="flex-1 truncate text-left">{{ item.title }}</span>
+                    <span v-if="!isCollapsed" class="side-strip-group__count">{{ item.children.length }}</span>
                     <ChevronDown
                       v-if="!isCollapsed"
-                      class="ml-auto shrink-0 transition-transform duration-200"
+                      class="shrink-0 transition-transform duration-200"
                       :class="isMenuExpanded(item.path) ? 'rotate-180' : ''"
                       :size="14"
                     />
@@ -46,7 +57,7 @@
                 </div>
 
                 <transition name="submenu-slide">
-                  <ul v-if="isMenuExpanded(item.path) && !isCollapsed" class="list-none mt-1.5 mb-0 mx-0 p-0 space-y-2">
+                  <ul v-if="isMenuExpanded(item.path) && !isCollapsed" class="side-strip-group__list list-none m-0 space-y-1.5">
                     <li v-for="child in item.children" :key="child.path">
                       <PreviewThumbnail
                         :item="child"
@@ -54,8 +65,6 @@
                         :page-config="previewPageConfig"
                         :page-number="resolvePageNumber(child)"
                         show-caption
-                        @mouseenter="showSimpleTooltip(child.title, $event)"
-                        @mouseleave="hideSimpleTooltip()"
                       />
                     </li>
                   </ul>
@@ -137,7 +146,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ChevronDown, LayoutGrid, PanelBottom } from '@lucide/vue'
+import { ChevronDown, Folder, FolderOpen, LayoutGrid, PanelBottom } from '@lucide/vue'
 import type { MenuItem } from '@/core/types/menu'
 import { isRouteActive, hasActiveChild } from '@/core/utils/route-generator'
 import { DEFAULT_PAGE_CONFIG, type RuntimeMenuMode } from '@/core/utils/config'
@@ -328,21 +337,43 @@ onUnmounted(() => {
   overflow: hidden;
 }
 
+.side-strip-group {
+  border-radius: var(--shell-radius-md, 10px);
+  border: 1px solid var(--shell-border-group, rgba(255, 255, 255, 0.13));
+  background: var(--shell-surface-group, rgba(255, 255, 255, 0.045));
+  overflow: hidden;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.side-strip-group--active {
+  border-color: var(--shell-accent-border, rgba(129, 140, 248, 0.5));
+  background: var(--shell-accent-subtle, rgba(99, 102, 241, 0.1));
+}
+
+.side-strip-group--collapsed {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+
 .side-strip-group__header {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 8px;
+  padding: 7px 9px;
   border: 0;
-  border-radius: var(--shell-radius-sm, 6px);
+  border-radius: 0;
   background: transparent;
-  color: var(--shell-text-muted, #94a3b8);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  color: var(--shell-text-primary, #f1f5f9);
+  font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
   transition: color 150ms ease, background-color 150ms ease;
+}
+
+.side-strip-group--expanded .side-strip-group__header {
+  border-bottom: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
 }
 
 .side-strip-group__header:hover {
@@ -350,15 +381,46 @@ onUnmounted(() => {
   color: var(--shell-text-primary, #f1f5f9);
 }
 
+.side-strip-group__icon {
+  color: var(--shell-text-muted, #94a3b8);
+}
+
 .side-strip-group__header--active {
+  color: var(--shell-accent-text, #a5b4fc);
+}
+
+.side-strip-group__header--active .side-strip-group__icon {
   color: var(--shell-accent-text, #a5b4fc);
 }
 
 .side-strip-group__header--collapsed {
   justify-content: center;
   padding: 8px 0;
-  text-transform: none;
-  letter-spacing: 0;
+  border-radius: var(--shell-radius-sm, 6px);
+}
+
+.side-strip-group__list {
+  padding: 6px 5px;
+}
+
+.side-strip-group__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 9999px;
+  background: var(--shell-control-bg, rgba(255, 255, 255, 0.08));
+  color: var(--shell-text-muted, #94a3b8);
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.side-strip-group__header--active .side-strip-group__count {
+  background: var(--shell-accent-soft, rgba(99, 102, 241, 0.18));
+  color: var(--shell-accent-text, #a5b4fc);
 }
 
 .side-strip-collapsed-link {
@@ -404,7 +466,7 @@ onUnmounted(() => {
 
 .side-strip-footer {
   flex-shrink: 0;
-  padding: 10px;
+  padding: 8px 10px;
   border-top: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
   background: var(--shell-surface-subtle, rgba(16, 20, 29, 0.6));
 }
@@ -415,8 +477,8 @@ onUnmounted(() => {
   justify-content: center;
   gap: 5px;
   border: 1px solid var(--shell-border, rgba(255, 255, 255, 0.09));
-  border-radius: var(--shell-radius-md, 10px);
-  background: var(--shell-surface-elevated, #1c2333);
+  border-radius: 8px;
+  background: var(--shell-surface-control, #1c2333);
   color: var(--shell-text-secondary, #cbd5e1);
   font-size: 12px;
   font-weight: 500;

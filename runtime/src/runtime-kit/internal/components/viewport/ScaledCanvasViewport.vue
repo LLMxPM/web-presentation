@@ -83,8 +83,10 @@ const containerStyle = computed(() => {
   position: relative;
   overflow: hidden;
   border-radius: 8px;
-  border: 1px solid var(--shell-canvas-border, rgba(255, 255, 255, 0.1));
-  box-shadow: var(--shell-shadow-canvas, 0 20px 50px rgba(0, 0, 0, 0.4));
+  border: 0;
+  box-shadow:
+    0 0 0 1px var(--shell-canvas-border, rgba(255, 255, 255, 0.1)),
+    var(--shell-shadow-canvas, 0 20px 50px rgba(0, 0, 0, 0.4));
   flex-shrink: 0;
 }
 
