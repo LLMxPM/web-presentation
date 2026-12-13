@@ -32,4 +32,21 @@ describe('WorkspaceDock', () => {
 
     expect(screen.queryByRole('button', { name: '打开素材 / 组件侧栏' })).not.toBeInTheDocument()
   })
+
+  it('底部应展示工作空间设置入口，即使隐藏素材抽屉也保持可见', async () => {
+    const onNavigate = vi.fn()
+    render(WorkspaceDock, {
+      props: {
+        workspaceId: 7,
+        activeKey: 'settings',
+        hideLibrary: true,
+        onNavigate,
+      },
+    })
+
+    const settingsButton = screen.getByTestId('workspace-dock-settings')
+    expect(settingsButton).toHaveClass('dock-button-active')
+    await fireEvent.click(settingsButton)
+    expect(onNavigate).toHaveBeenCalledWith('/workspaces/7/settings')
+  })
 })

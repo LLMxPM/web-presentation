@@ -21,7 +21,21 @@
       </UiButton>
     </div>
 
-    <div class="mt-auto flex flex-col items-center pt-1.5">
+    <div class="mt-auto flex flex-col items-center gap-2 pt-2">
+      <div class="w-8 border-t border-border" />
+      <UiButton
+        variant="ghost"
+        data-testid="workspace-dock-settings"
+        title="工作空间设置"
+        aria-label="工作空间设置"
+        class="dock-button [&>span]:flex-col [&>span]:gap-0"
+        :class="activeKey === 'settings' ? 'dock-button-active' : 'dock-button-idle'"
+        @click="emit('navigate', buildWorkspaceSettingsPath(workspaceId))"
+      >
+        <Settings class="h-5 w-5" />
+        <span class="mt-1 text-[10px] font-bold leading-none">设置</span>
+      </UiButton>
+
       <UiIconButton
         v-if="!hideLibrary && drawerClosed"
         variant="primary"
@@ -40,7 +54,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Image, Layers, LayoutDashboard, Library, Palette, SwatchBook } from '@lucide/vue'
+import { Image, Layers, LayoutDashboard, Library, Palette, Settings, SwatchBook } from '@lucide/vue'
 
 import { useLibraryDrawerState } from '@/composables/library-drawer-state'
 import { UiButton, UiIconButton } from '@/components/ui'
@@ -48,6 +62,7 @@ import {
   buildWorkspaceAssetsPath,
   buildWorkspaceComponentsPath,
   buildWorkspaceHomePath,
+  buildWorkspaceSettingsPath,
   buildWorkspaceStylesPath,
   buildWorkspaceThemesPath,
   type WorkspaceRouteKey,

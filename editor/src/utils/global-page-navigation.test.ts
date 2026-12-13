@@ -21,7 +21,15 @@ describe('global page navigation', () => {
     expect(resolveGlobalReturnPath('https://example.com')).toBeNull()
     expect(resolveGlobalReturnPath('//example.com/path')).toBeNull()
     expect(resolveGlobalReturnPath('/settings/account/models?tab=models')).toBeNull()
+    expect(resolveGlobalReturnPath('/workspaces?tab=archived')).toBeNull()
     expect(resolveGlobalReturnPath('/admin/users')).toBeNull()
+  })
+
+  it('应支持生成全部工作空间全局页面位置并保留来源', () => {
+    expect(buildGlobalPageLocation('workspaces', '/workspaces/7/home')).toEqual({
+      name: 'workspaces',
+      query: { returnTo: '/workspaces/7/home' },
+    })
   })
 
   it('应从合法工作空间路径提取正整数空间 ID', () => {

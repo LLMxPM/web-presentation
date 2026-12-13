@@ -37,7 +37,6 @@ vi.mock('@/api/catalog', () => ({
   getWorkspace: (...args: unknown[]) => getWorkspaceMock(...args),
   listProjects: (...args: unknown[]) => listProjectsMock(...args),
   updateProject: vi.fn(),
-  updateWorkspace: vi.fn(),
 }))
 
 vi.mock('@/api/preview', () => ({
@@ -225,7 +224,6 @@ function renderProjectsView() {
         UiButton: true,
         UiDialog: true,
         UiIconButton: true,
-        WorkspaceMetadataDialog: true,
         WorkspacePagesDialog: true,
       },
     },

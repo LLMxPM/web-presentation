@@ -8,10 +8,19 @@
       <UiButton v-if="projectId" variant="secondary" size="sm" @click="showBuilds">已有构建</UiButton>
       <UiButton v-if="projectId" size="sm" @click="preview('project', projectId)">放映项目</UiButton>
     </header>
-    <div class="flex flex-wrap items-center gap-1">
-      <RouterLink v-for="tab in tabs" :key="tab.path" :to="root + tab.path"
-        class="rounded-md px-3 py-2 hover:bg-surface-hover" :class="route.fullPath === root + tab.path ? 'bg-surface-selected text-accent' : ''">{{ tab.name }}</RouterLink>
-      <RouterLink v-if="projectId" :to="root + '/projects/' + projectId + '/pages'" class="px-2 text-accent">项目页面</RouterLink>
+    <div v-if="subTabs.length > 0 || projectId" class="flex flex-wrap items-center gap-1">
+      <RouterLink
+        v-for="tab in subTabs"
+        :key="tab.path"
+        :to="root + tab.path"
+        class="rounded-md px-3 py-1.5 text-xs font-medium hover:bg-surface-hover"
+        :class="route.fullPath === root + tab.path ? 'bg-surface-selected text-accent font-semibold' : 'text-text-secondary'"
+      >
+        {{ tab.name }}
+      </RouterLink>
+      <RouterLink v-if="projectId" :to="root + '/projects/' + projectId + '/pages'" class="px-2 text-xs font-medium text-accent">
+        项目页面
+      </RouterLink>
     </div>
     <div v-if="!pageId" class="flex flex-wrap items-center gap-2">
       <div class="min-w-40 flex-1">
@@ -113,12 +122,27 @@ interface Row {
 const props = defineProps<{ space: WorkspaceItem }>()
 const route = useRoute()
 const root = `/workspaces/${props.space.id}`
-const tabs = [{ path: '/home', name: '项目' }, { path: '/home?allPages=1', name: '全部页面' },
-  { path: '/components', name: '组件' }, { path: '/assets', name: '资源' }, { path: '/themes', name: '主题' },
-  { path: '/themes?fonts=1', name: '字体' }, { path: '/styles', name: '样式' }]
 const projectId = Number(route.params.projectId)
 const pageId = Number(route.params.pageId)
-const heading = computed(() => pageId ? '页面' : projectId ? '项目页面' : tabs.find(t => root + t.path === route.fullPath)?.name || '项目')
+const subTabs = computed(() => {
+  if (route.name === 'workspaceHome' && !projectId) {
+    return [{ path: '/home', name: '项目' }, { path: '/home?allPages=1', name: '全部页面' }]
+  }
+  if (route.name === 'themes') {
+    return [{ path: '/themes', name: '主题' }, { path: '/themes?fonts=1', name: '字体' }]
+  }
+  return []
+})
+const heading = computed(() => {
+  if (pageId) return '页面'
+  if (projectId) return '项目页面'
+  if (route.name === 'workspaceHome') return route.query.allPages ? '全部页面' : '项目'
+  if (route.name === 'components') return '组件'
+  if (route.name === 'assets') return '资源'
+  if (route.name === 'themes') return route.query.fonts ? '字体' : '主题'
+  if (route.name === 'workspaceStyles') return '样式'
+  return '项目'
+})
 const rows = ref<Row[]>([])
 const loading = ref(false)
 const failure = ref('')

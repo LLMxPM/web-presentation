@@ -1,4 +1,4 @@
-<!-- 文件功能：平台根入口，自动进入近期工作空间，并为无启用工作空间的用户提供创建引导。 -->
+<!-- 文件功能：平台根入口，自动进入近期工作空间，并为无启用工作空间的用户提供创建、邀请与恢复归档引导。 -->
 <template>
   <div class="flex h-full min-h-[28rem] items-center justify-center px-4">
     <DataState
@@ -9,96 +9,71 @@
       @retry="loadActiveWorkspace"
     >
       <template #empty>
-        <UiButton class="mt-2" size="lg" @click="openCreateDialog">
-          <template #icon>
-            <Plus class="h-5 w-5" />
-          </template>
-          创建工作空间
-        </UiButton>
-        <UiButton class="mt-2" variant="secondary" @click="inbox = true">收到的邀请</UiButton>
+        <div class="mt-2 flex flex-wrap items-center justify-center gap-2">
+          <UiButton size="lg" @click="createDialogVisible = true">
+            <template #icon>
+              <Plus class="h-5 w-5" />
+            </template>
+            创建工作空间
+          </UiButton>
+          <UiButton variant="secondary" size="lg" @click="goToAllWorkspaces('invitations')">
+            <Mail class="h-4 w-4" />
+            <span>{{ incomingInvitationsCount > 0 ? `收到的邀请 (${incomingInvitationsCount})` : '收到的邀请' }}</span>
+          </UiButton>
+          <UiButton variant="ghost" size="lg" @click="goToAllWorkspaces('archived')">
+            <Archive class="h-4 w-4" />
+            <span>查看已归档空间</span>
+          </UiButton>
+        </div>
       </template>
     </DataState>
-    <WorkspaceCollaborationDialog v-if="inbox" v-model:open="inbox" />
 
-    <UiDialog
-      :open="createDialogVisible"
-      title="创建工作空间"
-      size="compact"
-      body-preset="dense"
-      @update:open="createDialogVisible = $event"
-    >
-      <div class="flex h-full min-h-0 flex-col gap-5">
-        <UiFormField label="工作空间名称" required :error="errors.name">
-          <template #default="field">
-            <UiInput
-              v-model="form.name"
-              placeholder="例如：产品演示"
-              required
-              :input-id="field.inputId"
-              :described-by="field.describedBy"
-              :invalid="field.invalid"
-            />
-          </template>
-        </UiFormField>
-        <UiFormField class="min-h-0 flex-1" label="工作空间描述">
-          <template #default="field">
-            <UiInput
-              v-model="form.description"
-              type="textarea"
-              textarea-mode="fill"
-              placeholder="（可选）说明该空间的用途或归属"
-              :input-id="field.inputId"
-              :described-by="field.describedBy"
-            />
-          </template>
-        </UiFormField>
-      </div>
-      <template #footer>
-        <UiButton variant="ghost" @click="createDialogVisible = false">取消</UiButton>
-        <UiButton :loading="saving" @click="handleCreateWorkspace">创建并进入</UiButton>
-      </template>
-    </UiDialog>
+    <WorkspaceCreateDialog
+      v-model:open="createDialogVisible"
+      @created="handleWorkspaceCreated"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Plus } from '@lucide/vue'
+import { Archive, Mail, Plus } from '@lucide/vue'
 
-import { createWorkspace, listWorkspaces } from '@/api/catalog'
-import { getErrorMessage } from '@/api/http'
-import WorkspaceCollaborationDialog from '@/components/nav/WorkspaceCollaborationDialog.vue'
+import { listWorkspaces } from '@/api/catalog'
 import DataState from '@/components/patterns/DataState.vue'
-import { UiButton, UiDialog, UiFormField, UiInput } from '@/components/ui'
+import { UiButton } from '@/components/ui'
+import WorkspaceCreateDialog from '@/components/workspace/WorkspaceCreateDialog.vue'
+import { useIncomingInvitationsCount } from '@/composables/useIncomingInvitationsCount'
+import type { WorkspaceItem } from '@/types/api'
 import { reportClientError } from '@/utils/client-logger'
-import { Message } from '@/utils/message'
-import { buildWorkspaceHomePath } from '@/utils/workspace-routes'
+import {
+  buildAllWorkspacesPath,
+  buildWorkspaceHomePath,
+  type AllWorkspacesTab,
+} from '@/utils/workspace-routes'
 
 type EntryState = 'loading' | 'empty' | 'error'
 
 const router = useRouter()
-const inbox = ref(false)
+const { incomingInvitationsCount } = useIncomingInvitationsCount()
 const entryState = ref<EntryState>('loading')
 const createDialogVisible = ref(false)
-const saving = ref(false)
-const form = reactive({ name: '', description: '' })
-const errors = reactive({ name: '' })
 
 const entryStateTitle = computed(() => {
-  if (entryState.value === 'empty') return '创建第一个工作空间'
+  if (entryState.value === 'empty') return '暂无可用的工作空间'
   if (entryState.value === 'error') return '工作空间加载失败'
   return '正在加载工作空间'
 })
 
 const entryStateDescription = computed(() => {
-  if (entryState.value === 'empty') return '工作空间用于集中管理项目、页面、组件和资源。创建后即可开始制作演示内容。'
+  if (entryState.value === 'empty') return '你可以创建一个新工作空间、查看收到的邀请，或从已归档空间中恢复。'
   if (entryState.value === 'error') return '暂时无法获取工作空间，请检查网络后重试。'
   return '正在同步权限并查找最近使用的空间。'
 })
 
 /**
- * 查询最近使用的启用工作空间；存在时直接进入，否则展示可操作的创建引导。
+ * 查询最近使用的启用工作空间；存在时直接进入，否则展示可操作的引导入口。
  */
 async function loadActiveWorkspace(): Promise<void> {
   entryState.value = 'loading'
@@ -122,41 +97,20 @@ async function loadActiveWorkspace(): Promise<void> {
   }
 }
 
-/** 打开创建表单，并清理上次输入与校验状态。 */
-function openCreateDialog(): void {
-  form.name = ''
-  form.description = ''
-  errors.name = ''
-  createDialogVisible.value = true
+/**
+ * 创建工作空间成功后直接跳转到新空间首页。
+ * @param workspace 新创建的工作空间
+ */
+function handleWorkspaceCreated(workspace: WorkspaceItem): void {
+  void router.replace(buildWorkspaceHomePath(workspace.id))
 }
 
 /**
- * 创建启用工作空间并直接进入，同时通知顶部切换器刷新列表。
+ * 跳转至顶层「全部工作空间」页面处理邀请或恢复已归档空间。
+ * @param tab 目标页签
  */
-async function handleCreateWorkspace(): Promise<void> {
-  const name = form.name.trim()
-  if (!name) {
-    errors.name = '请输入工作空间名称'
-    return
-  }
-
-  errors.name = ''
-  saving.value = true
-  try {
-    const workspace = await createWorkspace({
-      name,
-      description: form.description.trim() || null,
-      status: 'active',
-    })
-    createDialogVisible.value = false
-    window.dispatchEvent(new CustomEvent('workspace-list-updated'))
-    Message.success('工作空间创建成功。')
-    await router.replace(buildWorkspaceHomePath(workspace.id))
-  } catch (error) {
-    Message.error(getErrorMessage(error, '创建工作空间失败。'))
-  } finally {
-    saving.value = false
-  }
+function goToAllWorkspaces(tab: AllWorkspacesTab): void {
+  void router.push(buildAllWorkspacesPath({ tab }))
 }
 
 onMounted(loadActiveWorkspace)

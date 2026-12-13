@@ -14,6 +14,8 @@ vi.mock('@/views/ComponentsView.vue', () => ({ default: { template: '<div />' } 
 vi.mock('@/views/AssetsView.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/views/ThemesView.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/views/WorkspaceStylesView.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('@/views/WorkspaceSettingsView.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('@/views/WorkspacesView.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/views/AccountAiModelsView.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/views/AccountAiPromptView.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/views/AccountAiCodeStandardsView.vue', () => ({ default: { template: '<div />' } }))
@@ -149,6 +151,15 @@ describe('router guard', () => {
 
     await router.push('/workspaces/1/styles')
     expect(router.currentRoute.value.meta.workspaceNav).toBe('styles')
+
+    await router.push('/workspaces/1/settings')
+    expect(router.currentRoute.value.name).toBe('workspaceSettings')
+    expect(router.currentRoute.value.meta.workspaceNav).toBe('settings')
+
+    await router.push('/workspaces')
+    expect(router.currentRoute.value.name).toBe('workspaces')
+    expect(router.currentRoute.value.meta.hideSidebars).toBe(true)
+    expect(router.currentRoute.value.meta.globalPageTitle).toBe('全部工作空间')
 
     await router.push('/workspaces/1/projects/2/pages')
     expect(router.currentRoute.value.meta.workspaceNav).toBe('projects')

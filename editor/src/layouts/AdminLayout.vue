@@ -102,7 +102,7 @@
               <UiButton @click="router.replace('/')">返回可用空间</UiButton>
             </div>
             <div v-else-if="scopeLoading" class="p-4 text-sm" role="status">正在检查工作空间权限…</div>
-            <WorkspaceReader v-else-if="reader && workspaceQuery.data.value" :key="route.fullPath" :space="workspaceQuery.data.value" />
+            <WorkspaceReader v-else-if="reader && workspaceQuery.data.value && route.name !== 'workspaceSettings'" :key="route.fullPath" :space="workspaceQuery.data.value" />
             <RouterView v-else v-slot="{ Component }">
               <Transition name="page" mode="out-in">
                 <component :is="Component" />
@@ -236,7 +236,13 @@ const globalReturnWorkspaceId = computed(() => parseWorkspaceIdFromPath(globalRe
 const workspaceDockVisible = computed(() => sidebarsVisible.value && !!workspaceId.value)
 const activeWorkspaceRouteKey = computed<WorkspaceRouteKey>(() => {
   const routeKey = route.meta.workspaceNav
-  if (routeKey === 'components' || routeKey === 'assets' || routeKey === 'themes' || routeKey === 'styles') {
+  if (
+    routeKey === 'components'
+    || routeKey === 'assets'
+    || routeKey === 'themes'
+    || routeKey === 'styles'
+    || routeKey === 'settings'
+  ) {
     return routeKey
   }
   return 'projects'
@@ -384,6 +390,11 @@ const headerBreadcrumbs = computed<HeaderBreadcrumb[]>(() => {
 
   if (route.name === 'workspaceStyles') {
     breadcrumbs.push({ label: '样式库' })
+    return breadcrumbs
+  }
+
+  if (route.name === 'workspaceSettings') {
+    breadcrumbs.push({ label: '空间设置' })
     return breadcrumbs
   }
 

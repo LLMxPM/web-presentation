@@ -256,6 +256,7 @@ describe('AdminLayout', () => {
     ['assets', 'workspace-dock-assets', 'editor-asset-library'],
     ['themes', 'workspace-dock-themes', 'editor-agent-sidebar'],
     ['workspaceStyles', 'workspace-dock-styles', 'editor-agent-sidebar'],
+    ['workspaceSettings', 'workspace-dock-settings', 'editor-agent-sidebar'],
   ])('进入 %s 页面时应高亮对应 Dock 入口并保持正确智能体上下文', async (routeName, testId, source) => {
     setRoute({
       name: routeName,
@@ -329,6 +330,37 @@ describe('AdminLayout', () => {
     expect(routerMock.push).toHaveBeenCalledWith('/workspaces/1/projects/2/pages/3')
   })
 
+  it('只读成员进入空间设置页时应渲染路由视图而不挂载编辑辅助面板', async () => {
+    catalogApiMocks.getWorkspace.mockResolvedValue({ id: 1, name: '审阅', status: 'active', my_role: 'viewer' })
+    setRoute({
+      name: 'workspaceSettings',
+      params: { workspaceId: '1' },
+      query: {},
+      meta: { workspaceNav: 'settings' },
+    })
+    renderLayout()
+
+    expect(await screen.findByTestId('route-view')).toBeInTheDocument()
+    expect(screen.queryByTestId('workspace-reader')).toBeNull()
+    expect(screen.queryByTestId('agent-sidebar')).toBeNull()
+    expect(screen.getByTestId('workspace-dock-settings')).toHaveClass('dock-button-active')
+  })
+
+  it('进入全部工作空间全局页时应展示返回来源按钮并隐藏侧栏和 Dock', async () => {
+    setRoute({
+      name: 'workspaces',
+      params: {},
+      query: { returnTo: '/workspaces/1/home' },
+      meta: { hideSidebars: true, globalPageTitle: '全部工作空间' },
+    })
+    renderLayout()
+
+    expect(await screen.findByRole('button', { name: '返回 演示空间' })).toBeTruthy()
+    expect(screen.getByText('全部工作空间')).toBeTruthy()
+    expect(screen.queryByTestId('workspace-dock')).toBeNull()
+    expect(screen.queryByTestId('agent-sidebar')).toBeNull()
+  })
+
   it('普通工作空间页面展示独立空间上下文而非全局返回', () => {
     renderLayout()
 
@@ -372,6 +404,7 @@ describe('AdminLayout', () => {
  */
 function resolveWorkspaceNavFromRouteName(routeName: string): string {
   if (routeName === 'workspaceStyles') return 'styles'
+  if (routeName === 'workspaceSettings') return 'settings'
   return routeName
 }
 

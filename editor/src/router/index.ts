@@ -43,6 +43,12 @@ const routes = [
     children: [
       { path: '', component: () => import('@/views/EntryView.vue') },
       {
+        path: 'workspaces',
+        name: 'workspaces',
+        component: () => import('@/views/WorkspacesView.vue'),
+        meta: { hideSidebars: true, globalPageTitle: '全部工作空间' },
+      },
+      {
         path: 'workspaces/:workspaceId/home',
         name: 'workspaceHome',
         component: () => import('@/views/ProjectsView.vue'),
@@ -75,6 +81,12 @@ const routes = [
         name: 'workspaceStyles',
         component: () => import('@/views/WorkspaceStylesView.vue'),
         meta: { fullHeight: true, workspaceNav: 'styles' },
+      },
+      {
+        path: 'workspaces/:workspaceId/settings',
+        name: 'workspaceSettings',
+        component: () => import('@/views/WorkspaceSettingsView.vue'),
+        meta: { workspaceNav: 'settings' },
       },
 
       { 

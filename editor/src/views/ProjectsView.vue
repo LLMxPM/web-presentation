@@ -35,16 +35,17 @@
         description-label="查看空间描述"
       >
         <template #meta>
-          <UiIconButton
-            v-if="workspaceDetails?.my_role === 'owner'"
-            label="修改空间基础信息"
-            size="xs"
+          <UiButton
+            v-if="workspaceDetails"
             variant="ghost"
-            :disabled="!workspaceDetails"
-            @click="openWorkspaceEditDialog"
+            size="xs"
+            data-testid="workspace-home-settings-link"
+            title="前往工作空间设置"
+            @click="goToWorkspaceSettings"
           >
-            <SquarePen class="h-3.5 w-3.5" />
-          </UiIconButton>
+            <Settings class="h-3.5 w-3.5" />
+            <span>{{ workspaceDetails.member_count ?? 1 }} 位成员 · 空间设置</span>
+          </UiButton>
         </template>
         <template #actions>
           <UiButton
@@ -160,12 +161,6 @@
     <WorkspacePagesDialog
       v-model="workspacePagesDialogVisible"
       :workspace-id="workspaceId"
-    />
-    <WorkspaceMetadataDialog
-      v-model="workspaceMetadataDialogVisible"
-      :workspace="workspaceDetails"
-      :loading="workspaceSaving"
-      @submit="handleWorkspaceUpdate"
     />
     <ProjectTemplateExportDialog
       v-model:open="exportTemplateDialogVisible"
@@ -329,9 +324,9 @@
 import { computed, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
-import { Archive, ArrowRight, Eye, FolderKanban, Layers, Plus, RefreshCw, SquarePen, Terminal, Upload } from '@lucide/vue'
+import { Archive, ArrowRight, Eye, FolderKanban, Layers, Plus, RefreshCw, Settings, Terminal, Upload } from '@lucide/vue'
 
-import { createProject, getWorkspace, listProjects, updateProject, updateWorkspace } from '@/api/catalog'
+import { createProject, getWorkspace, listProjects, updateProject } from '@/api/catalog'
 import { listAccessTokens } from '@/api/accessTokens'
 import { getErrorMessage } from '@/api/http'
 import { openProjectPresentation } from '@/utils/project-presentation'
@@ -350,7 +345,6 @@ import ProjectCreateCard from '@/components/project/ProjectCreateCard.vue'
 import ProjectMetadataDialog from '@/components/project/ProjectMetadataDialog.vue'
 import ProjectTemplateExportDialog from '@/components/project/ProjectTemplateExportDialog.vue'
 import WorkspacePagesDialog from '@/components/project/WorkspacePagesDialog.vue'
-import WorkspaceMetadataDialog from '@/components/project/WorkspaceMetadataDialog.vue'
 import RuntimePreviewFrame from '@/components/runtime-preview/RuntimePreviewFrame.vue'
 import PaginationControl from '@/components/ui/PaginationControl.vue'
 import { UiButton, UiDialog, UiIconButton } from '@/components/ui'
@@ -362,7 +356,7 @@ import type {
   ProjectMenuMode,
   ProjectTemplateImportValidationResult,
 } from '@/types/api'
-import { buildProjectPagesPath } from '@/utils/workspace-routes'
+import { buildProjectPagesPath, buildWorkspaceSettingsPath } from '@/utils/workspace-routes'
 
 const route = useRoute()
 const router = useRouter()
@@ -430,8 +424,6 @@ const archivedDialogVisible = ref(false)
 const saving = ref(false)
 const previewProjectId = ref<number | null>(null)
 const archivingProjectId = ref<number | null>(null)
-const workspaceMetadataDialogVisible = ref(false)
-const workspaceSaving = ref(false)
 const templateImportInputRef = ref<HTMLInputElement | null>(null)
 const exportTemplateDialogVisible = ref(false)
 const selectedExportProject = ref<ProjectItem | null>(null)
@@ -536,10 +528,11 @@ function handleProjectPageSizeChange(size: number): void {
 }
 
 /**
- * 打开工作空间基础信息编辑弹窗。
+ * 跳转至当前工作空间的设置页。
  */
-function openWorkspaceEditDialog(): void {
-  workspaceMetadataDialogVisible.value = true
+function goToWorkspaceSettings(): void {
+  if (!workspaceId.value) return
+  void router.push(buildWorkspaceSettingsPath(workspaceId.value))
 }
 
 /**
@@ -785,31 +778,5 @@ onUnmounted(() => {
   window.removeEventListener('agent:project-updated', handleGlobalAgentProjectUpdated)
   window.removeEventListener('agent:project-pages-updated', handleGlobalAgentProjectPagesUpdated)
 })
-
-/**
- * 保存工作空间基础信息，并刷新当前工作空间详情。
- * @param payload 工作空间基础信息
- */
-async function handleWorkspaceUpdate(payload: {
-  name: string
-  description: string | null
-}) {
-  if (!workspaceDetails.value) {
-    return
-  }
-
-  workspaceSaving.value = true
-  try {
-    await updateWorkspace(workspaceDetails.value.id, payload)
-    await queryClient.invalidateQueries({ queryKey: ['workspace', workspaceId.value] })
-    window.dispatchEvent(new Event('workspace-list-updated'))
-    workspaceMetadataDialogVisible.value = false
-    Message.success('工作空间已更新。')
-  } catch (error) {
-    Message.error(getErrorMessage(error, '更新工作空间失败。'))
-  } finally {
-    workspaceSaving.value = false
-  }
-}
 
 </script>
