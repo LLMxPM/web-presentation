@@ -151,3 +151,14 @@ describe.skipIf(!process.env.CI && !hasJq)('飞牛 Release 附件', () => {
     expect(fs.readFileSync(output, 'utf8').trim()).toBe(needed ? 'needed=true' : '')
   })
 })
+
+describe('飞牛 Compose 网络配置', () => {
+  it('复用 Docker 内置 bridge，不新建自定义网络', () => {
+    const config = parse(
+      fs.readFileSync('deploy/fnos/web-presentation/app/docker/docker-compose.yaml', 'utf8'),
+    )
+    expect(config.networks).toBeUndefined()
+    expect(config.services['platform-lite'].network_mode).toBe('bridge')
+    expect(config.services['platform-lite'].networks).toBeUndefined()
+  })
+})

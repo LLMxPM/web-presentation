@@ -4,6 +4,8 @@ services:
     image: registry.cn-hangzhou.aliyuncs.com/llmxpm/web-presentation:sqlite-lite-@RELEASE_TAG@@@LITE_DIGEST@
     container_name: web-presentation-fnos
     restart: unless-stopped
+    # 单容器内部通过 loopback 通信，复用 Docker 内置 bridge，避免新建自定义网络占用额外网段。
+    network_mode: bridge
     working_dir: /app/backend
     # 飞牛先注册 Compose 项目，安装回调写入向导配置后才启动容器。
     command: ["/bin/sh", "/fnos-entry/docker/start-fnos.sh"]

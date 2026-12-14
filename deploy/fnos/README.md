@@ -41,5 +41,5 @@ bash deploy/fnos/build-fpk.sh "$release_tag" "$digest" .tmp/fnos/dist --nosign
 - 覆盖升级时在向导中确认当前服务端口。早期测试包使用 `18080`。直连端口为 `80` 时，升级会从工作台、预览和 CORS 的 HTTP 地址中去除默认端口，保留端口映射、预览模式、账号和业务数据。
 - 旧地址包含非标准 IPv4 时，升级会在写入前停止。先停服并备份 `web-presentation.env`，将报错项改为标准点分十进制 IPv4 或有效主机名。同步核对 `CORS_ORIGINS` 与工作台地址一致，启用隔离时确保预览主机名独立，然后重新升级。
 - 包名为 `web-presentation` 的早期测试包属于另一个应用。切换到正式包名前，先停止旧应用并备份其私有目录，避免容器名称和监听端口冲突。
-- 启动后在 Docker 管理器检查 `web-presentation-fnos` 的健康状态。分别用直连和 HTTPS 两种方式验收桌面跳转、登录、上传素材、打开预览、保存截图和下载构建 ZIP。HTTPS 还要检查登录 Cookie 和 AI 流式输出。升级和卸载演练使用测试数据。
+- 启动后在 Docker 管理器检查 `web-presentation-fnos` 的健康状态，并核对容器网络仅接入 Docker 内置 `bridge`、未新增 `web-presentation_default` 自定义网络。分别用直连和 HTTPS 两种方式验收桌面跳转、登录、上传素材、打开预览、保存截图和下载构建 ZIP。HTTPS 还要检查登录 Cookie 和 AI 流式输出。升级和卸载演练使用测试数据。
 - 卸载验收同时检查应用中心和 Docker 管理器。如果应用及容器已移除，Compose 文件已消失，而 Docker 管理器仍标记 `web-presentation` 为孤立项目，可在 Docker 管理器单独移除该孤立记录，并保留数据卷和目录。
