@@ -1,7 +1,7 @@
 appname=com.llmxpm.web-presentation
 version=@RELEASE_VERSION@
 display_name=Web Presentation
-desc=在飞牛 NAS 上搭建自己的 AI 演示文稿工作台，用浏览器制作幻灯片、图文卡片和专题报告。接入 AI 模型后，输入提纲即可生成初稿，再用对话调整文案和排版，实时预览效果。在电脑上另装官方命令行工具（wp CLI）后，还可通过脚本或桌面 AI 助手批量创建和更新页面。项目和素材保存在 NAS 上，常用图片、组件和主题可跨项目复用。支持在线放映和导出 PDF、PPTX。首次启动需联网拉取容器镜像。
+desc=在飞牛 NAS 上搭建自己的 AI 演示文稿工作台，用浏览器制作幻灯片、图文卡片和专题报告。接入 AI 模型后，输入提纲即可生成初稿，再用对话调整文案和排版，实时预览效果。在电脑上另装官方命令行工具（wp CLI）后，还可通过脚本或桌面 AI 助手批量创建和更新页面。项目和素材保存在 NAS 上，常用图片、组件和主题可跨项目复用。支持在线放映和导出 PDF、PPTX。首次启动需联网拉取容器镜像。官网与文档：https://wp.llmxpm.com | 开源仓库：https://github.com/LLMxPM/web-presentation
 source=thirdparty
 platform=all
 maintainer=LLMxPM
