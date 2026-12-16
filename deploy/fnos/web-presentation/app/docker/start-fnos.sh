@@ -29,6 +29,7 @@ configure_desktop_redirect() {
 server {
     listen unix:$socket;
     server_name _;
+    access_log off;
     add_header Cache-Control "no-store" always;
     return 302 "${BACKEND_PUBLIC_BASE_URL%/}/";
 }

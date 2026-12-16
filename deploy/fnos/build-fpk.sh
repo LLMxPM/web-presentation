@@ -42,6 +42,8 @@ if [[ ! $app_name =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]; then
   echo '飞牛模板的 manifest 必须包含一个有效的 appname。' >&2
   exit 2
 fi
+# 统一网关按点号替换为连字符后的包名匹配路径。桌面 ID 和磁盘目录仍用原包名。
+gateway_prefix="/app/${app_name//./-}"
 
 mkdir -p -- "$output_dir"
 output_dir=$(cd -- "$output_dir" && pwd)
@@ -51,8 +53,8 @@ trap 'rm -rf -- "$stage"' EXIT
 cp -R -- "$source_dir" "$stage/web-presentation"
 package_dir="$stage/web-presentation"
 chmod 0755 "$package_dir"/cmd/*
-sed -i "s/@APP_NAME@/$app_name/g" "$package_dir/manifest" "$package_dir/app/ui/config" \
-  "$package_dir/app/docker/docker-compose.yaml"
+sed -i -e "s/@APP_NAME@/$app_name/g" -e "s|@GATEWAY_PREFIX@|$gateway_prefix|g" \
+  "$package_dir/manifest" "$package_dir/app/ui/config" "$package_dir/app/docker/docker-compose.yaml"
 sed -i "s/@RELEASE_VERSION@/${release_tag#v}/g" "$package_dir/manifest"
 sed -i -e "s/@RELEASE_TAG@/$release_tag/g" -e "s/@LITE_DIGEST@/$lite_digest/g" \
   "$package_dir/app/docker/docker-compose.yaml"

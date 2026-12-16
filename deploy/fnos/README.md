@@ -17,6 +17,27 @@ bash deploy/fnos/build-fpk.sh "$release_tag" "$digest" .tmp/fnos/dist --nosign
 
 需要在测试设备上重复验证生命周期时，可通过 SSH 使用设备自带的 [`appcenter-cli`](https://developer.fnnas.com/docs/cli/appcentercli/)。`install-fpk` 可用 `--env` 提供安装向导值，含测试密码的环境文件应留在测试设备的私有目录。向导样式和返回行为在应用中心界面验收。
 
+## 验证桌面入口
+
+打包脚本从 `manifest.appname` 派生[统一网关](https://developer.fnnas.com/docs/core-concepts/gateway-registration/)路径。仅在公开路径中将点号替换为连字符。x86 和 ARM 共用同一份 FPK，解包后应核对以下值。
+
+| 位置 | 预期值 |
+| --- | --- |
+| `desktop_applaunchname` 和 `ui/config` 的入口 ID | `com.llmxpm.web-presentation.main` |
+| `gatewayPrefix` 和桌面 `url` | `/app/com-llmxpm-web-presentation` |
+| `gatewaySocket` | `workbench.sock` |
+| 宿主机与容器中的同一个 Socket | `${TRIM_APPDEST}/workbench.sock` 挂载为 `/fnos-entry/workbench.sock` |
+
+容器健康检查会通过 Socket 请求桌面路径，要求返回 `302`。在 NAS 上可用以下命令从挂载目录一侧复查响应。
+
+```sh
+curl -sS -D - -o /dev/null \
+  --unix-socket /var/apps/com.llmxpm.web-presentation/target/workbench.sock \
+  http://localhost/app/com-llmxpm-web-presentation
+```
+
+`Location` 应指向安装向导配置的工作台根地址。若 Socket 无法连接，检查容器日志和 `TRIM_APPDEST` 挂载。若 Socket 返回正确的 `302`，但桌面首个请求为 `404`，检查应用中心登记的前缀和桌面实际打开的路径。容器内探测无法验证 fnOS 注册结果，提交审核前应在两种架构上分别用管理员从桌面打开，确认工作台可登录。
+
 ## 配置开发者证书
 
 1. 申请并激活飞牛开发者账号。在仓库外的私有目录生成 RSA 私钥和证书签名请求。[飞牛开发者中心](https://developer.fnnas.com/console)
@@ -37,7 +58,6 @@ bash deploy/fnos/build-fpk.sh "$release_tag" "$digest" .tmp/fnos/dist --nosign
 ## 数据与验证
 
 - fnOS 的 `TRIM_PKGVAR` 目录保存 `web-presentation.env`、`data/` 和 `backups/`。容器启动时读取访问地址，并用安装向导提供的密码初始化 `admin`。初始化成功后删除权限为 `0600` 的一次性密码文件，已有账号沿用原密码。`data/` 挂载到 `/app/backend/data`，`backups/` 挂载到 `/app/backups`。管理员可在平台管理中[开启应用备份](../../docs/deployment/operations/application-backup.md)。卸载前请另存完整仓库和恢复密钥，保留行为需在目标 fnOS 版本上验证。
-- 桌面入口通过飞牛统一网关连接安装目录下的 `workbench.sock`，由 Lite 网关返回工作台公开地址的跳转。工作台本身继续通过端口或 HTTPS 反代访问。
 - 覆盖升级时在向导中确认当前服务端口。早期测试包使用 `18080`。直连端口为 `80` 时，升级会从工作台、预览和 CORS 的 HTTP 地址中去除默认端口，保留端口映射、预览模式、账号和业务数据。
 - 旧地址包含非标准 IPv4 时，升级会在写入前停止。先停服并备份 `web-presentation.env`，将报错项改为标准点分十进制 IPv4 或有效主机名。同步核对 `CORS_ORIGINS` 与工作台地址一致，启用隔离时确保预览主机名独立，然后重新升级。
 - 包名为 `web-presentation` 的早期测试包属于另一个应用。切换到正式包名前，先停止旧应用并备份其私有目录，避免容器名称和监听端口冲突。

@@ -1,4 +1,4 @@
-/** 文件功能：运行飞牛安装、升级与发布检查脚本，验证浏览器源站和 Release 重试行为。 */
+/** 文件功能：运行飞牛打包、安装、升级与发布检查脚本，验证桌面网关、浏览器源站和 Release 重试行为。 */
 import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -152,7 +152,38 @@ describe.skipIf(!process.env.CI && !hasJq)('飞牛 Release 附件', () => {
   })
 })
 
-describe('飞牛 Compose 网络配置', () => {
+describe('飞牛桌面入口与 Compose', () => {
+  it('打包时仅对网关路径换掉点号，桌面 ID 和 Socket 挂载保留登记包名', () => {
+    // 只替代 fnpack 归档，保留真实打包脚本完成变量替换后的目录。
+    fs.cpSync('deploy/fnos/web-presentation', path.join(dir, 'web-presentation'), { recursive: true })
+    fs.copyFileSync('deploy/fnos/build-fpk.sh', path.join(dir, 'build-fpk.sh'))
+    const appName = 'com.llmxpm.web-presentation'
+    const result = run([
+      'export staged="$PWD/staged"',
+      'fnpack() { cp -R -- "$3" "$staged" && touch "$APP_NAME.fpk"; }',
+      'export -f fnpack',
+      `bash build-fpk.sh v1.2.3 sha256:${'a'.repeat(64)} dist --nosign`,
+    ].join('\n'), { APP_NAME: appName })
+    expect(result.status, result.stderr).toBe(0)
+
+    const read = (file: string) => fs.readFileSync(path.join(dir, 'staged', file), 'utf8')
+    const manifest = read('manifest').split(/\r?\n/)
+    expect(manifest).toContain(`appname=${appName}`)
+    expect(manifest).toContain(`desktop_applaunchname=${appName}.main`)
+    const entry = JSON.parse(read('app/ui/config'))['.url'][`${appName}.main`]
+    const prefix = '/app/com-llmxpm-web-presentation'
+    expect(entry).toMatchObject({
+      gatewayPrefix: prefix, url: prefix, gatewaySocket: 'workbench.sock', type: 'url', allUsers: false,
+    })
+
+    const service = parse(read('app/docker/docker-compose.yaml')).services['platform-lite']
+    expect(service.volumes).toContain('${TRIM_APPDEST:-/var/apps/' + appName + '/target}:/fnos-entry')
+    const socket = `/fnos-entry/${entry.gatewaySocket}`
+    expect(read('app/docker/start-fnos.sh')).toContain(`socket=${socket}`)
+    expect(service.healthcheck.test[1]).toContain(`--unix-socket ${socket}`)
+    expect(service.healthcheck.test[1]).toContain(`http://localhost${entry.url}`)
+  })
+
   it('复用 Docker 内置 bridge，不新建自定义网络', () => {
     const config = parse(
       fs.readFileSync('deploy/fnos/web-presentation/app/docker/docker-compose.yaml', 'utf8'),

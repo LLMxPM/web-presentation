@@ -55,7 +55,7 @@ pnpm run test:contracts:generated        # codegen 漂移检查
 
 - HTTP DTO 修改后先运行 `pnpm run codegen:editor-api`，必要时运行 `codegen:preview-types` / `codegen:model-view-types`，再运行 `test:contracts:generated`。
 - `test:repository` 检查文档链接、部署边界和环境覆盖，并运行 `dev-*.test.ts` 中的停服规划、命令入口、E2E 预检与地址隔离测试；改 AGENTS/技能后优先运行。
-- 飞牛 FPK 安装与升级脚本、发布附件重试逻辑由 `test:repository` 中的 `fnos.test.ts` 在临时目录验证。Windows 使用 Git Bash。附件用例需要 `jq`，本地缺少时会跳过该组，CI 必须执行。测试不操作真实 NAS 或 GitHub Release。
+- 飞牛 FPK 打包模板、安装与升级脚本、发布附件重试逻辑由 `test:repository` 中的 `fnos.test.ts` 在临时目录验证。打包用例用真实脚本生成桌面路径和 Socket 挂载，只替代 `fnpack` 归档。改动入口后按[桌面入口验证说明](../../../../deploy/fnos/README.md#验证桌面入口)复核实际 FPK 和跳转。Windows 使用 Git Bash。附件用例需要 `jq`，本地缺少时会跳过该组，CI 必须执行。测试不操作真实 NAS 或 GitHub Release。
 
 ### Renderer 与渲染契约
 

@@ -17,9 +17,12 @@ services:
       - "${TRIM_PKGVAR:-/var/apps/@APP_NAME@/var}/data:/app/backend/data"
       - "${TRIM_PKGVAR:-/var/apps/@APP_NAME@/var}/backups:/app/backups"
     healthcheck:
+      # 通过与桌面相同的 Socket 和路径验证跳转，不跟随跳转访问外部域名。
       test:
         - CMD-SHELL
         - >-
+          curl -fsS --unix-socket /fnos-entry/workbench.sock -o /dev/null -w '%{http_code}'
+          http://localhost@GATEWAY_PREFIX@ | grep -qx 302 &&
           curl -fsS http://127.0.0.1/healthz >/dev/null &&
           curl -fsS http://127.0.0.1:8000/healthz >/dev/null &&
           curl -fsS http://127.0.0.1:8000/readyz >/dev/null &&
