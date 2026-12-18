@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from app.db.backup import busy
 
 from .crypto import BackupError
+from .lite import trial_pending
 
 
 class WriteWindow:
@@ -18,10 +19,13 @@ class WriteWindow:
         self.lock = threading.Lock()
         self.active = 0
         self.closed = False
+        self.switching = False
 
     async def middleware(self, request, call_next):
         """维护期保留管理员备份操作、读请求及 Worker 回执通道。"""
         path = request.url.path
+        if path not in {"/readyz", "/healthz"} and trial_pending():
+            return JSONResponse({"detail": "正在验证恢复副本。"}, status_code=503)
         if (
             request.method in {"GET", "HEAD", "OPTIONS"}
             or not path.startswith("/api/")
@@ -58,4 +62,4 @@ class WriteWindow:
             yield
         finally:
             with self.lock:
-                self.closed = False
+                self.closed = self.switching

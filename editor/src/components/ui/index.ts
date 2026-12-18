@@ -2,6 +2,7 @@
 export { default as UiButton } from './button/UiButton.vue'
 export { default as UiIconButton } from './button/UiIconButton.vue'
 export { default as UiInput } from './input/UiInput.vue'
+export { default as UiFileInput } from './input/UiFileInput.vue'
 export { default as UiUnitInput } from './input/UiUnitInput.vue'
 export { default as UiFormField } from './form-field/UiFormField.vue'
 export { default as UiBadge } from './badge/UiBadge.vue'

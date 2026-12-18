@@ -33,7 +33,10 @@
         <div class="space-y-3 border-t border-border-muted pt-4">
           <h3 class="font-medium">保存恢复密钥</h3>
           <p class="text-text-secondary">请将 backup.key 单独保存在安全的离线位置。启用后不再提供下载，丢失密钥将无法解密备份。</p>
-          <form v-if="secure && !overview.snapshots?.length" class="flex flex-wrap items-center gap-2" @submit.prevent="download">
+          <p v-if="!secure && !overview.snapshots?.length" role="alert" class="text-warning-strong">
+            当前使用 HTTP，管理员密码和恢复密钥可能被截获。建议使用 HTTPS，或在可信内网中操作。
+          </p>
+          <form v-if="!overview.snapshots?.length" class="flex flex-wrap items-center gap-2" @submit.prevent="download">
             <div class="w-full max-w-xs">
               <UiInput v-model="password" type="password" autocomplete="current-password"
                 aria-label="当前管理员密码" placeholder="输入当前管理员密码" required />
@@ -43,7 +46,7 @@
             </UiButton>
           </form>
           <p v-else class="text-warning-strong">
-            {{ secure ? '已有恢复点，请从数据卷另存密钥。' : '当前连接无法安全下载密钥。请改用 HTTPS 或本机回环地址，或从服务器数据卷另存 backup.key（默认 /app/backend/data/backup.key）。' }}
+            已有恢复点，请从数据卷另存密钥。
           </p>
           <label class="flex items-center gap-2">
             <UiCheckbox :model-value="confirmed" @update:model-value="confirmed = $event === true" />

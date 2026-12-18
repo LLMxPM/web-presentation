@@ -14,7 +14,9 @@ from app.schemas.backup import BackupActivation, BackupJob, BackupOverview, Back
 
 from .crypto import BackupError, Cancelled
 from .engine import compatible, create, validate
+from .exports import Exports
 from .progress import Progress
+from .sessions import RestoreSessions
 from .setup import export_pending_key, prepare
 from .vault import SetupError, Vault, expired
 from .window import WriteWindow
@@ -68,9 +70,11 @@ class BackupManager:
 
     def __init__(self):
         self.window = WriteWindow()
+        self.exports = Exports()
         self.current: Progress | None = None
         self.worker: asyncio.Task | None = None
         self.guard = asyncio.Lock()
+        self.restores = RestoreSessions(self)
         self.usage = (0.0, 0, 0)
         self.last: BackupJob | None = None
 
@@ -148,11 +152,12 @@ class BackupManager:
 
     def ensure_idle(self):
         """串行化所有会修改仓库的任务。"""
-        if self.current:
+        if self.current or self.restores.worker or self.window.switching:
             raise BackupError("已有任务正在执行，请稍后重试。")
 
     async def start(
-        self, action: str, operator: str, sid: str | None = None, activation: BackupActivation | None = None
+        self, action: str, operator: str, sid: str | None = None, activation: BackupActivation | None = None,
+        owner: str | None = None,
     ) -> BackupJob:
         """分配任务后立即返回；已受理的任务独立于请求连接。"""
         async with self.guard:
@@ -166,6 +171,8 @@ class BackupManager:
             if sid and not (vault.snapshots / f"{sid}.meta").is_file():
                 raise BackupError("恢复点不存在。")
             progress = Progress(action, sid or uuid4().hex, operator)
+            if action == "export" and owner:
+                self.exports.owners[progress.job.id] = owner
             self.current = progress
             self.worker = asyncio.create_task(self.run(vault, settings, progress, activation), name="platform-backup")
             return progress.job.model_copy()
@@ -200,6 +207,8 @@ class BackupManager:
             logger.info("平台备份任务结束 %s", job.model_dump())
             self.usage = (0.0, 0, 0)
             self.last = job
+            if job.status != "succeeded":
+                self.exports.owners.pop(job.id, None)
             self.current = None
 
     def execute(self, vault, settings, progress, activation):
@@ -240,10 +249,15 @@ class BackupManager:
                     validate(vault, item, progress)
                     compatible(item)
                     job.message = "文件、密钥与迁移版本校验通过。恢复时还需检查目标空间和权限。"
-                else:
+                elif job.action == "export":
+                    self.exports.build(vault, vault.summary(job.snapshot_id), progress, settings)
+                    job.message = "加密包已生成，请在一小时内下载并单独保管原恢复密钥。"
+                elif job.action == "delete":
                     vault.summary(job.snapshot_id)
                     progress.begin("删除并回收无引用文件")
                     vault.collect({job.snapshot_id})
+                else:
+                    raise BackupError("未知备份操作。")
                 job.status = "succeeded"
             except (BackupError, SnapshotError) as exc:
                 job.status = "cancelled" if isinstance(exc, Cancelled) else "failed"
@@ -271,9 +285,19 @@ class BackupManager:
             when = schedule(vault, now)
             return when and when <= now
 
+        initial = True
         while True:
             settings = get_settings()
-            if not self.current:
+            if not self.current and not self.restores.worker and not self.window.switching:
+                try:
+                    async with self.guard:
+                        await self.restores.initialize()
+                        await self.restores.reap()
+                        if not self.current:
+                            await asyncio.to_thread(self.exports.clean, initial)
+                            initial = False
+                except Exception as exc:  # noqa: BLE001 - 暂存清理失败不能阻断定时备份
+                    logger.warning("恢复暂存回收失败 %s", type(exc).__name__)
                 try:
                     if await asyncio.to_thread(due, settings):
                         await self.start("create", "scheduler")
@@ -287,3 +311,4 @@ class BackupManager:
             self.current.cancel.set()
         if self.worker:
             await self.worker
+        await self.restores.shutdown()

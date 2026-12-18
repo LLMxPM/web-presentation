@@ -175,6 +175,7 @@ def restore(vault: Vault, item: BackupSnapshot, destination: Path, progress, pg_
         restore_database(path, item, pg_url, private["ai_secret"])
         if pg:
             path.unlink()
+        progress.check()
         if destination.exists():
             raise BackupError("恢复目录已被占用。")
         data.rename(destination)

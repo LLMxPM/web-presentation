@@ -12037,7 +12037,7 @@
           "admin-backups"
         ],
         "summary": "Download Key",
-        "description": "只向受信 HTTPS 或本机回环页面返回首次密钥，反向代理须配置公开业务源。",
+        "description": "受信 HTTP 与 HTTPS 均可下载，界面单独提醒传输风险。",
         "operationId": "download_key_api_admin_backups_recovery_key_download_post",
         "parameters": [
           {
@@ -12322,6 +12322,127 @@
         }
       }
     },
+    "/api/admin/backups/snapshots/{sid}/exports": {
+      "post": {
+        "tags": [
+          "admin-backups"
+        ],
+        "summary": "Export Snapshot",
+        "description": "仅当前管理员会话可获取本次生成的附件。",
+        "operationId": "export_snapshot_api_admin_backups_snapshots__sid__exports_post",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Sid"
+            }
+          },
+          {
+            "name": "wp_user_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Wp User Session"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupJob"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/backups/exports/{job_id}/download": {
+      "get": {
+        "tags": [
+          "admin-backups"
+        ],
+        "summary": "Download Archive",
+        "description": "大文件直接由浏览器下载，支持断点续传。",
+        "operationId": "download_archive_api_admin_backups_exports__job_id__download_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "wp_user_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Wp User Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/backups/snapshots/{sid}": {
       "delete": {
         "tags": [
@@ -12425,6 +12546,476 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BackupJob"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/backups/restores": {
+      "post": {
+        "tags": [
+          "admin-backups"
+        ],
+        "summary": "Begin",
+        "description": "选择仓库恢复点或建立单个加密文件上传。",
+        "operationId": "begin_api_admin_backups_restores_post",
+        "parameters": [
+          {
+            "name": "wp_user_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Wp User Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreSource"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/backups/restores/{rid}": {
+      "get": {
+        "tags": [
+          "admin-backups"
+        ],
+        "summary": "Inspect Restore",
+        "description": "仅当前会话可读进度与待确认标识。",
+        "operationId": "inspect_restore_api_admin_backups_restores__rid__get",
+        "parameters": [
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Rid"
+            }
+          },
+          {
+            "name": "wp_user_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Wp User Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/backups/restores/{rid}/parts/{number}": {
+      "put": {
+        "tags": [
+          "admin-backups"
+        ],
+        "summary": "Part",
+        "description": "限制单次请求内存，不能依赖代理或声明长度。",
+        "operationId": "part_api_admin_backups_restores__rid__parts__number__put",
+        "parameters": [
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Rid"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Number"
+            }
+          },
+          {
+            "name": "wp_user_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Wp User Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/backups/restores/{rid}/preflight": {
+      "post": {
+        "tags": [
+          "admin-backups"
+        ],
+        "summary": "Preflight",
+        "description": "异步认证索引、数据库和文件，不改写业务数据。",
+        "operationId": "preflight_api_admin_backups_restores__rid__preflight_post",
+        "parameters": [
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Rid"
+            }
+          },
+          {
+            "name": "wp_user_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Wp User Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreKey"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/backups/restores/{rid}/execute": {
+      "post": {
+        "tags": [
+          "admin-backups"
+        ],
+        "summary": "Execute",
+        "description": "确认后生成新副本。",
+        "operationId": "execute_api_admin_backups_restores__rid__execute_post",
+        "parameters": [
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Rid"
+            }
+          },
+          {
+            "name": "wp_user_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Wp User Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreConfirmation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/backups/restores/{rid}/activate": {
+      "post": {
+        "tags": [
+          "admin-backups"
+        ],
+        "summary": "Activate",
+        "description": "再次认证后请求 Lite 入口排空和切换。",
+        "operationId": "activate_api_admin_backups_restores__rid__activate_post",
+        "parameters": [
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Rid"
+            }
+          },
+          {
+            "name": "wp_user_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Wp User Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreConfirmation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/backups/restores/{rid}/cancel": {
+      "post": {
+        "tags": [
+          "admin-backups"
+        ],
+        "summary": "Cancel",
+        "description": "切换前允许取消或丢弃未启用副本。",
+        "operationId": "cancel_api_admin_backups_restores__rid__cancel_post",
+        "parameters": [
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Rid"
+            }
+          },
+          {
+            "name": "wp_user_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Wp User Session"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreStatus"
                 }
               }
             }
@@ -33478,9 +34069,27 @@
             "enum": [
               "create",
               "verify",
-              "delete"
+              "delete",
+              "export"
             ],
             "title": "Action"
+          },
+          "download_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Download Until"
+          },
+          "archive_bytes": {
+            "type": "integer",
+            "title": "Archive Bytes",
+            "default": 0
           },
           "snapshot_id": {
             "type": "string",
@@ -33586,7 +34195,7 @@
           "password"
         ],
         "title": "BackupKeyRequest",
-        "description": "仅在首次设置时验证当前管理员密码，禁止记录明文。"
+        "description": "敏感操作验证当前管理员密码，禁止记录明文。"
       },
       "BackupOverview": {
         "properties": {
@@ -33675,6 +34284,43 @@
             "type": "boolean",
             "title": "Maintenance",
             "default": false
+          },
+          "restore_result": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "activated",
+                  "rolled_back"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restore Result"
+          },
+          "restore_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restore Id"
+          },
+          "restore_session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restore Session Id"
           }
         },
         "type": "object",
@@ -46532,6 +47178,184 @@
         "type": "object",
         "title": "RenameAgentSessionRequest",
         "description": "重命名或自动命名 Agent 会话的请求体。"
+      },
+      "RestoreConfirmation": {
+        "properties": {
+          "password": {
+            "type": "string",
+            "format": "password",
+            "title": "Password",
+            "writeOnly": true
+          },
+          "confirmation": {
+            "type": "string",
+            "title": "Confirmation"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "password",
+          "confirmation"
+        ],
+        "title": "RestoreConfirmation",
+        "description": "预检标识绑定本次选定的备份和目标。"
+      },
+      "RestoreKey": {
+        "properties": {
+          "key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "password",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RestoreKey",
+        "description": "上传包的密钥只在内存中保留到副本生成。"
+      },
+      "RestoreSource": {
+        "properties": {
+          "snapshot_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Id"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RestoreSource",
+        "description": "只能选择本仓恢复点或指定大小的外部文件，禁止客户端指定目录。"
+      },
+      "RestoreStatus": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "uploading",
+              "selected",
+              "checking",
+              "checked",
+              "restoring",
+              "ready",
+              "activating",
+              "failed",
+              "cancelled",
+              "activated",
+              "rolled_back"
+            ],
+            "title": "State"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "received": {
+            "type": "integer",
+            "title": "Received",
+            "default": 0
+          },
+          "part_size": {
+            "type": "integer",
+            "title": "Part Size",
+            "default": 8388608
+          },
+          "phase": {
+            "type": "string",
+            "title": "Phase",
+            "default": ""
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed",
+            "default": 0
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "default": 0
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": ""
+          },
+          "snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BackupSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confirmation": {
+            "type": "string",
+            "title": "Confirmation",
+            "default": ""
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "can_activate": {
+            "type": "boolean",
+            "title": "Can Activate",
+            "default": false
+          },
+          "required_bytes": {
+            "type": "integer",
+            "title": "Required Bytes",
+            "default": 0
+          },
+          "free_bytes": {
+            "type": "integer",
+            "title": "Free Bytes",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "state",
+          "size",
+          "expires_at"
+        ],
+        "title": "RestoreStatus",
+        "description": "阶段独立于仓库和业务库，供页面刷新后查询。"
       },
       "RoleChange": {
         "properties": {

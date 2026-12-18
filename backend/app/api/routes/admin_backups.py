@@ -2,14 +2,13 @@
 
 import asyncio
 from typing import Annotated
-from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, Path, Request, Response
 
 from app.api.business_origin import trusted_business_origins
 from app.api.dependencies import require_platform_admin
 from app.core.exceptions import AppException
-from app.core.security import verify_password
+from app.core.security import hash_session_token, verify_password
 from app.schemas.backup import (
     BackupActivation,
     BackupJob,
@@ -19,6 +18,7 @@ from app.schemas.backup import (
 )
 from app.services.auth_service import AuthContext
 from app.services.backups.crypto import BackupError
+from app.services.backups.lite import outcome
 
 router = APIRouter()
 Admin = Annotated[AuthContext, Depends(require_platform_admin)]
@@ -28,7 +28,14 @@ Identifier = Annotated[str, Path(pattern="^[0-9a-f]{32}$")]
 @router.get("")
 async def overview(request: Request, current: Admin) -> BackupOverview:
     """返回配置、恢复点和任务进度。"""
-    return await asyncio.to_thread(request.app.state.backups.overview)
+    result = await asyncio.to_thread(request.app.state.backups.overview)
+    owners = request.app.state.backups.exports.owners
+    owner = hash_session_token(current.session_token)
+    jobs = [job.model_copy(update={"download_until": None})
+            if job.download_until and owners.get(job.id) != owner else job for job in result.jobs]
+    restores = request.app.state.backups.restores
+    session = restores.active_id(owner)
+    return result.model_copy(update={**outcome(), "jobs": jobs, "restore_session_id": session})
 
 
 @router.post("/check")
@@ -49,20 +56,22 @@ async def initialize(request: Request, current: Admin) -> BackupOverview:
     responses={200: {"content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}},
 )
 async def download_key(request: Request, payload: BackupKeyRequest, current: Admin) -> Response:
-    """只向受信 HTTPS 或本机回环页面返回首次密钥，反向代理须配置公开业务源。"""
-    origin = request.headers.get("origin", "").lower()
-    parsed = urlsplit(origin)
-    if origin not in trusted_business_origins() or (
-        parsed.scheme != "https" and parsed.hostname not in {"localhost", "127.0.0.1", "::1"}
-    ):
-        raise AppException(403, "BACKUP_INSECURE_ORIGIN", "请通过受信 HTTPS 或本机回环地址下载密钥。")
-    if not await asyncio.to_thread(verify_password, payload.password.get_secret_value(), current.user.password_hash):
-        raise AppException(403, "BACKUP_INVALID_PASSWORD", "当前管理员密码不正确。")
+    """受信 HTTP 与 HTTPS 均可下载，界面单独提醒传输风险。"""
+    await confirm_admin(request, current, payload)
     content = await _call(request.app.state.backups.download_key(str(current.user.id)))
     return Response(content, media_type="application/octet-stream", headers={
         "Cache-Control": "no-store", "Content-Disposition": 'attachment; filename="backup.key"',
         "X-Content-Type-Options": "nosniff",
     })
+
+
+async def confirm_admin(request: Request, current: Admin, payload: BackupKeyRequest) -> None:
+    """敏感操作要求显式受信来源和当前管理员密码。"""
+    origin = request.headers.get("origin", "").lower()
+    if origin not in trusted_business_origins():
+        raise AppException(403, "UNTRUSTED_BUSINESS_ORIGIN", "请通过受信业务地址操作。")
+    if not await asyncio.to_thread(verify_password, payload.password.get_secret_value(), current.user.password_hash):
+        raise AppException(403, "BACKUP_INVALID_PASSWORD", "当前管理员密码不正确。")
 
 
 @router.post("/enable", status_code=202)
@@ -87,6 +96,23 @@ async def create_snapshot(request: Request, current: Admin) -> BackupJob:
 async def verify_snapshot(request: Request, sid: Identifier, current: Admin) -> BackupJob:
     """启动全量回读及恢复版本预检。"""
     return await _call(request.app.state.backups.start("verify", str(current.user.id), sid))
+
+
+@router.post("/snapshots/{sid}/exports", status_code=202)
+async def export_snapshot(request: Request, sid: Identifier, current: Admin) -> BackupJob:
+    """仅当前管理员会话可获取本次生成的附件。"""
+    return await _call(request.app.state.backups.start(
+        "export", str(current.user.id), sid, owner=hash_session_token(current.session_token)
+    ))
+
+
+@router.get("/exports/{job_id}/download", response_class=Response,
+            responses={200: {"content": {"application/zip": {"schema": {"type": "string", "format": "binary"}}}}})
+async def download_archive(request: Request, job_id: Identifier, current: Admin) -> Response:
+    """大文件直接由浏览器下载，支持断点续传。"""
+    return await _call(asyncio.to_thread(
+        request.app.state.backups.exports.response, job_id, hash_session_token(current.session_token)
+    ))
 
 
 @router.delete("/snapshots/{sid}", status_code=202)

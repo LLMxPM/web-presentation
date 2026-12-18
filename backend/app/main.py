@@ -15,48 +15,65 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.ai.registry import AgentRegistry
 from app.ai.background_run_manager import AgentBackgroundRunManager
-from app.ai.run_recovery import recover_interrupted_agent_runs_on_startup
-from app.ai.process_liveness import ensure_agent_process_owner
-from app.ai.process_reaper import run_agent_process_monitor
-from app.ai.external_task_queue import run_ai_external_task_coordinator
 from app.ai.component_mutation_queue import (
     recover_interrupted_component_mutation_tasks,
     run_ai_component_mutation_queue_loop,
+)
+from app.ai.external_task_queue import run_ai_external_task_coordinator
+from app.ai.image_generation_queue import (
+    recover_interrupted_image_generation_jobs_on_startup,
+    run_ai_image_generation_queue_loop,
 )
 from app.ai.page_mutation_queue import (
     recover_interrupted_ai_page_mutation_jobs_on_startup,
     run_ai_page_mutation_queue_loop,
 )
-from app.ai.image_generation_queue import (
-    recover_interrupted_image_generation_jobs_on_startup,
-    run_ai_image_generation_queue_loop,
-)
-from app.api.router import api_router
+from app.ai.process_liveness import ensure_agent_process_owner
+from app.ai.process_reaper import run_agent_process_monitor
+from app.ai.registry import AgentRegistry
+from app.ai.run_recovery import recover_interrupted_agent_runs_on_startup
 from app.api.external_openapi import install_external_operation_openapi
-from app.api.routes import build_artifacts, internal_runtime, runtime_configs, well_known, preview
+from app.api.router import api_router
+from app.api.routes import (
+    build_artifacts,
+    internal_runtime,
+    preview,
+    runtime_configs,
+    well_known,
+)
 from app.core.config import get_settings, validate_runtime_role_targets
 from app.core.exceptions import AppException
-from app.core.logging_config import bind_request_id, configure_app_logging, reset_request_id, sanitize_log_text
+from app.core.logging_config import (
+    bind_request_id,
+    configure_app_logging,
+    reset_request_id,
+    sanitize_log_text,
+)
+from app.db import metrics as write_path_metrics
 from app.db.errors import (
     DatabaseConnectivityError,
     format_database_connectivity_error,
     is_database_connectivity_error,
 )
-from app.db import metrics as write_path_metrics
-from app.db.session import get_session_factory
 from app.db.profile import resolve_deployment_profile
-from app.db.sqlite_single_process import SqliteSingleProcessGuard, ensure_sqlite_single_process
-from app.services.bootstrap_service import BootstrapService
-from app.services.backups.manager import BackupManager
-from app.services.ai_model_catalog_service import AiModelCatalogService, run_model_catalog_sync_loop
+from app.db.session import get_session_factory
+from app.db.sqlite_single_process import (
+    SqliteSingleProcessGuard,
+    ensure_sqlite_single_process,
+)
+from app.services.ai_model_catalog_service import (
+    AiModelCatalogService,
+    run_model_catalog_sync_loop,
+)
 from app.services.asset_binding_service import run_asset_binding_expiry_loop
-from app.services.system_settings_service import load_system_settings_on_startup, run_system_settings_version_sync_loop
 from app.services.asset_render_hint_backfill_job_service import (
     recover_interrupted_asset_render_hint_backfill_jobs_on_startup,
     run_asset_render_hint_backfill_queue_loop,
 )
+from app.services.backups.lite import start_when_active
+from app.services.backups.manager import BackupManager
+from app.services.bootstrap_service import BootstrapService
 from app.services.mutation_job_service import (
     run_api_mutation_sweeper_loop,
     run_api_mutation_worker_loop,
@@ -70,15 +87,21 @@ from app.services.project_build_service import (
     recover_interrupted_build_jobs_on_startup,
     run_project_build_queue_loop,
 )
-from app.services.rendering.coordinator import get_render_coordinator
 from app.services.redis_runtime_client import (
     ensure_redis_runtime_available,
     resolve_runtime_state_profile,
     validate_runtime_state_deployment,
 )
+from app.services.rendering.coordinator import get_render_coordinator
+from app.services.runtime_artifact_store import (
+    RuntimeArtifactStore,
+    run_runtime_artifact_sweeper,
+)
 from app.services.signing_identity import validate_shared_identity_deployment
-from app.services.runtime_artifact_store import RuntimeArtifactStore, run_runtime_artifact_sweeper
-
+from app.services.system_settings_service import (
+    load_system_settings_on_startup,
+    run_system_settings_version_sync_loop,
+)
 
 logger = logging.getLogger(__name__)
 access_logger = logging.getLogger("app.access")
@@ -153,7 +176,7 @@ async def lifespan(app: FastAPI):
             await ensure_agent_process_owner(owner_session)
             await owner_session.commit()
         await recover_interrupted_agent_runs_on_startup(session_factory)
-        ai_process_monitor_task = asyncio.create_task(
+        ai_process_monitor_task = start_when_active(
             run_agent_process_monitor(session_factory, agent_background_run_manager),
             name="ai-process-monitor",
         )
@@ -166,52 +189,52 @@ async def lifespan(app: FastAPI):
         # 远程渲染控制面：Backend 不再启动本地 Chromium，由 RenderCoordinator
         # 通过受信 Renderer Worker API 完成调度、重试与结果落库。
         page_screenshot_queue_task = _start_page_screenshot_queue_task()
-        render_coordinator_task = asyncio.create_task(
+        render_coordinator_task = start_when_active(
             render_coordinator.run_forever(),
             name="render-coordinator",
         )
         asset_render_hint_backfill_queue_task = _start_asset_render_hint_backfill_queue_task()
-        runtime_artifact_sweeper_task = asyncio.create_task(
+        runtime_artifact_sweeper_task = start_when_active(
             run_runtime_artifact_sweeper(),
             name="runtime-artifact-sweeper",
         )
-        asset_binding_expiry_task = asyncio.create_task(
+        asset_binding_expiry_task = start_when_active(
             run_asset_binding_expiry_loop(session_factory),
             name="asset-binding-expiry",
         )
-        api_mutation_worker_task = asyncio.create_task(
+        api_mutation_worker_task = start_when_active(
             run_api_mutation_worker_loop(session_factory),
             name="api-mutation-worker",
         )
-        api_mutation_sweeper_task = asyncio.create_task(
+        api_mutation_sweeper_task = start_when_active(
             run_api_mutation_sweeper_loop(session_factory),
             name="api-mutation-sweeper",
         )
-        project_build_queue_task = asyncio.create_task(
+        project_build_queue_task = start_when_active(
             run_project_build_queue_loop(session_factory),
             name="project-build-queue",
         )
-        ai_page_mutation_queue_task = asyncio.create_task(
+        ai_page_mutation_queue_task = start_when_active(
             run_ai_page_mutation_queue_loop(session_factory),
             name="ai-page-mutation-queue",
         )
-        ai_image_generation_queue_task = asyncio.create_task(
+        ai_image_generation_queue_task = start_when_active(
             run_ai_image_generation_queue_loop(session_factory, app=app),
             name="ai-image-generation-queue",
         )
-        ai_external_task_coordinator_task = asyncio.create_task(
+        ai_external_task_coordinator_task = start_when_active(
             run_ai_external_task_coordinator(session_factory, app=app),
             name="ai-external-task-coordinator",
         )
-        ai_component_mutation_queue_task = asyncio.create_task(
+        ai_component_mutation_queue_task = start_when_active(
             run_ai_component_mutation_queue_loop(session_factory),
             name="ai-component-mutation-queue",
         )
-        model_catalog_sync_task = asyncio.create_task(
+        model_catalog_sync_task = start_when_active(
             run_model_catalog_sync_loop(session_factory),
             name="ai-model-catalog-sync",
         )
-        system_settings_sync_task = asyncio.create_task(
+        system_settings_sync_task = start_when_active(
             run_system_settings_version_sync_loop(session_factory),
             name="system-settings-sync",
         )
@@ -219,7 +242,7 @@ async def lifespan(app: FastAPI):
         if is_database_connectivity_error(exc):
             _raise_database_connectivity_error(exc, phase="Backend 启动时")
         raise
-    backup_schedule = asyncio.create_task(app.state.backups.scheduler(), name="backup-scheduler")
+    backup_schedule = start_when_active(app.state.backups.scheduler(), name="backup-scheduler")
     try:
         yield
     finally:
@@ -370,7 +393,7 @@ def create_app() -> FastAPI:
     _mount_ai_runtime(app)
 
     @app.middleware("http")
-    async def bind_request_context(request: Request, call_next):  # noqa: ANN001
+    async def bind_request_context(request: Request, call_next):
         """为每个请求绑定 request_id，并输出安全访问日志。"""
 
         request_id = _resolve_request_id(request)
@@ -428,8 +451,12 @@ def create_app() -> FastAPI:
         )
 
     @app.exception_handler(RequestValidationError)
-    async def handle_request_validation_exception(_: Request, exc: RequestValidationError) -> JSONResponse:
+    async def handle_request_validation_exception(request: Request, exc: RequestValidationError) -> JSONResponse:
         validation_errors = _sanitize_validation_errors(exc.errors())
+        if request.url.path.startswith("/api/admin/backups/"):
+            # 恢复确认缺字段时，Pydantic 的 input 可能包含整份密码或密钥请求。
+            for error in validation_errors:
+                error.pop("input", None)
         first_error = validation_errors[0] if validation_errors else {}
         message = _format_request_validation_message(first_error)
         return JSONResponse(
@@ -497,7 +524,7 @@ def _mount_ai_runtime(app: FastAPI) -> None:
 def _start_page_screenshot_queue_task() -> asyncio.Task[None]:
     """启动页面截图队列后台任务。"""
 
-    return asyncio.create_task(
+    return start_when_active(
         run_page_screenshot_queue_loop(get_session_factory()),
         name="page-screenshot-queue",
     )
@@ -506,7 +533,7 @@ def _start_page_screenshot_queue_task() -> asyncio.Task[None]:
 def _start_asset_render_hint_backfill_queue_task() -> asyncio.Task[None]:
     """启动资源比例回填队列后台任务。"""
 
-    return asyncio.create_task(
+    return start_when_active(
         run_asset_render_hint_backfill_queue_loop(get_session_factory()),
         name="asset-render-hint-backfill-queue",
     )

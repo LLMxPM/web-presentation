@@ -4,12 +4,18 @@
     <SettingsPageHeader title="备份与恢复" description="备份整个平台的数据。相同文件只保存一次，每个恢复点均可独立选择。">
       <template #actions>
         <UiButton size="sm" variant="secondary" :loading="isFetching" @click="refetch()"><RefreshCw class="h-3.5 w-3.5" />刷新</UiButton>
+        <UiButton v-if="data && data.state !== 'unsupported'" size="sm" variant="secondary"
+          :disabled="busy" @click="wizard?.open()">从文件恢复</UiButton>
         <UiButton v-if="data?.available" size="sm" :disabled="busy" @click="execute('create')"><DatabaseBackup class="h-3.5 w-3.5" />立即备份</UiButton>
       </template>
     </SettingsPageHeader>
 
     <p v-if="isError" role="alert" class="text-danger">读取备份状态失败，请刷新重试。</p>
     <p v-if="!data && isFetching" class="text-text-muted">正在读取备份仓库…</p>
+    <BackupRestore ref="wizard" :session-id="data?.restore_session_id" @refresh="refetch()" />
+    <p v-if="data?.restore_result" role="status" :class="data.restore_result === 'activated' ? 'text-success' : 'text-warning-strong'">
+      {{ data.restore_result === 'activated' ? '上次恢复已启用，请检查项目、文件和自动备份计划。' : '上次恢复启动失败或中断，已回退至切换前的数据。' }}
+    </p>
     <BackupSetup v-if="data && !data.available" :overview="data" :busy="busy" @refresh="refetch()" />
 
     <template v-if="data">
@@ -60,7 +66,9 @@
                 <td class="px-4">{{ backupSize(item.added_bytes) }}</td>
                 <td class="px-3">
                   <div class="flex items-center gap-1">
-                    <UiButton size="sm" variant="ghost" @click="selected = item">恢复说明</UiButton>
+                    <UiButton size="sm" variant="ghost" :disabled="busy" @click="execute('export', item.id)">下载备份</UiButton>
+                    <UiButton v-if="item.database === 'sqlite'" size="sm" variant="ghost" :disabled="busy" @click="wizard?.open(item)">恢复</UiButton>
+                    <UiButton size="sm" variant="ghost" @click="selected = item">详情</UiButton>
                     <UiButton size="sm" variant="ghost" :disabled="busy" @click="execute('verify', item.id)">校验</UiButton>
                     <UiIconButton label="删除恢复点" size="sm" variant="ghost" :disabled="busy" @click="execute('delete', item.id)"><Trash2 /></UiIconButton>
                   </div>
@@ -83,6 +91,8 @@
             </div>
             <p v-if="job.message" class="break-all text-xs text-text-secondary">{{ job.message }}</p>
           </div>
+          <a v-if="downloadable(job)" class="shrink-0 text-sm text-accent hover:underline" :href="downloadUrl(job.id)"
+            download>下载加密包 · {{ backupSize(job.archive_bytes) }}</a>
           <UiButton v-if="job.status === 'failed' && job.action !== 'delete'" size="sm" variant="secondary"
             :disabled="busy" @click="execute(job.action, job.snapshot_id)">重试</UiButton>
         </div>
@@ -107,19 +117,24 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { DatabaseBackup, RefreshCw, ShieldCheck, Trash2 } from '@lucide/vue'
 import { backupSize, fetchBackups, runBackup, saveBackupPolicy } from '@/api/adminBackups'
 import SettingsPageHeader from '@/components/layout/SettingsPageHeader.vue'
 import BackupPolicyForm from '@/components/settings/BackupPolicyForm.vue'
 import BackupSetup from '@/components/settings/BackupSetup.vue'
+import BackupRestore from '@/components/settings/BackupRestore.vue'
+import { resolveApiBaseUrl } from '@/api/http'
+import { parseApiDate } from '@/utils/timezone'
 import { UiBadge, UiButton, UiDialog, UiIconButton } from '@/components/ui'
 import type { BackupJob, BackupPolicy, BackupSnapshot } from '@/types/api.generated'
 import { formatDateTime } from '@/utils/format'
 import { createConfirm, Message } from '@/utils/message'
 
-const labels = { create: '创建备份', verify: '恢复预检', delete: '删除恢复点' }
+const labels = { create: '创建备份', verify: '恢复预检', delete: '删除恢复点', export: '导出备份' }
+const wizard = ref<InstanceType<typeof BackupRestore>>()
+const awaitingDownload = ref('')
 const states = { running: '进行中', succeeded: '成功', failed: '失败', cancelled: '已取消' }
 const pending = ref(false)
 const saving = ref(false)
@@ -129,6 +144,28 @@ const { data, isError, isFetching, refetch } = useQuery({
   refetchInterval: query => query.state.data?.jobs?.some(job => job.status === 'running') ? 1500 : 30000,
 })
 const running = computed(() => data.value?.jobs?.find(job => job.status === 'running'))
+/** 使用同源附件流，下载过程中不在前端缓存整个备份。 */
+function downloadUrl(id: string) {
+  return resolveApiBaseUrl().replace(/\/$/, '') + '/admin/backups/exports/' + id + '/download'
+}
+
+/** 只有本会话生成、仍有源恢复点的包可以再次下载。 */
+function downloadable(job: BackupJob) {
+  return job.status === 'succeeded' && job.download_until && parseApiDate(job.download_until).getTime() > Date.now()
+    && data.value?.snapshots?.some(item => item.id === job.snapshot_id)
+}
+
+// 仅响应本页主动发起的下载，刷新和历史任务不会重复弹出附件。
+watch(data, overview => {
+  const job = overview?.jobs?.find(row => row.id === awaitingDownload.value)
+  if (!job || job.status === 'running') return
+  awaitingDownload.value = ''
+  if (!downloadable(job)) return
+  const link = document.createElement('a')
+  link.href = downloadUrl(job.id)
+  link.download = ''
+  link.click()
+})
 const busy = computed(() => !!running.value || pending.value || saving.value)
 const stats = computed(() => {
   const latest = data.value?.snapshots?.[0]
@@ -146,7 +183,11 @@ async function execute(action: BackupJob['action'] | 'cancel', id?: string) {
   if (action === 'delete' && !await createConfirm('永久删除恢复点 ' + id?.slice(0, 8) + ' 和仅由它引用的文件？', '删除恢复点', { dangerous: true, confirmLabel: '永久删除' })) return
   pending.value = true
   try {
-    await runBackup(action, id)
+    const result = await runBackup(action, id)
+    if (action === 'export') {
+      awaitingDownload.value = result.id
+      Message.success('正在打包，完成后将自动下载。请单独保管原恢复密钥。')
+    }
     await refetch()
   } catch (error) {
     Message.error(error instanceof Error ? error.message : '备份操作失败')
