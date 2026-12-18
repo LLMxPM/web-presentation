@@ -94,6 +94,11 @@ class BackupManager:
             )
             if active:
                 jobs = [active, *(item for item in jobs if item.id != active.id)]
+            try:
+                snapshots = vault.history()
+            except FileNotFoundError:
+                # 删除任务可能在列目录后移除清单。仅概览重读一次，持续缺失仍须报错。
+                snapshots = vault.history()
             return BackupOverview(
                 available=not setup_id,
                 state="key_pending" if setup_id else "ready",
@@ -103,7 +108,7 @@ class BackupManager:
                 used_bytes=self.usage[1],
                 free_bytes=self.usage[2],
                 policy=vault.policy(),
-                snapshots=vault.history(),
+                snapshots=snapshots,
                 jobs=jobs,
                 maintenance=self.window.closed,
                 next_run=schedule(vault, utc_now().astimezone(ZoneInfo(zone))),

@@ -371,6 +371,26 @@ async def test_invalid_ai_secret_blocks_publish(repo, authenticated_client, app_
     assert not result["snapshots"] and not result["maintenance"]
 
 
+@pytest.mark.parametrize("persistent", [False, True])
+async def test_overview_snapshot_disappears(repo, authenticated_client, monkeypatch, persistent):
+    """模拟列目录后清单消失，只有重新读取成功才能展示可用状态。"""
+    original = Vault.history
+    calls = 0
+
+    def racing_history(vault):
+        """首次读取模拟删除竞争，持续异常时验证重试上限。"""
+        nonlocal calls
+        calls += 1
+        if persistent or calls == 1:
+            raise FileNotFoundError("snapshot.meta")
+        return original(vault)
+
+    monkeypatch.setattr(Vault, "history", racing_history)
+    result = (await authenticated_client.get(URL)).json()
+    assert calls == 2
+    assert result["state"] == ("storage_unavailable" if persistent else "ready")
+
+
 async def test_exclusive_and_cleanup(repo, authenticated_client):
     """并发写被拒绝，最后一个引用删除后回收共享文件。"""
     client = authenticated_client
