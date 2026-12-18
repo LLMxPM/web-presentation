@@ -772,7 +772,9 @@ export type BackupActivation = {
 
 export type BackupJob = {
   "id": string
-  "action": "create" | "verify" | "delete"
+  "action": "create" | "verify" | "delete" | "export"
+  "download_until"?: (string) | (null)
+  "archive_bytes"?: number
   "snapshot_id": string
   "operator": string
   "status"?: "running" | "succeeded" | "failed" | "cancelled"
@@ -805,6 +807,9 @@ export type BackupOverview = {
   "snapshots"?: (BackupSnapshot)[]
   "jobs"?: (BackupJob)[]
   "maintenance"?: boolean
+  "restore_result"?: ("activated" | "rolled_back") | (null)
+  "restore_id"?: (string) | (null)
+  "restore_session_id"?: (string) | (null)
 }
 
 export type BackupPolicy = {
@@ -2812,6 +2817,38 @@ export type RecoveryItem = {
 export type RenameAgentSessionRequest = {
   "session_name"?: (string) | (null)
   "autogenerate"?: boolean
+}
+
+export type RestoreConfirmation = {
+  "password": string
+  "confirmation": string
+}
+
+export type RestoreKey = {
+  "key"?: (string) | (null)
+}
+
+export type RestoreSource = {
+  "snapshot_id"?: (string) | (null)
+  "size"?: (number) | (null)
+}
+
+export type RestoreStatus = {
+  "id": string
+  "state": "uploading" | "selected" | "checking" | "checked" | "restoring" | "ready" | "activating" | "failed" | "cancelled" | "activated" | "rolled_back"
+  "size": number
+  "received"?: number
+  "part_size"?: number
+  "phase"?: string
+  "completed"?: number
+  "total"?: number
+  "message"?: string
+  "snapshot"?: (BackupSnapshot) | (null)
+  "confirmation"?: string
+  "expires_at": string
+  "can_activate"?: boolean
+  "required_bytes"?: number
+  "free_bytes"?: number
 }
 
 export type RoleChange = {

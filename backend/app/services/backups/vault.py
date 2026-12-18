@@ -12,6 +12,7 @@ from app.db.profile import resolve_deployment_profile
 from app.schemas.backup import BackupPolicy, BackupSnapshot
 
 from .crypto import BackupError, load_json, read_key, save_json
+from .lite import volume
 
 DEFAULT_BACKUP_ROOT = Path("/app/backups")
 
@@ -60,7 +61,7 @@ def backup_paths(settings: AppSettings) -> tuple[Path, Path]:
         raise SetupError("unsupported", "当前仅支持单进程 Backend，检测到多副本或多进程设置。")
     data = settings.page_screenshot_local_root_path.resolve()
     root = Path(settings.backup_root) if settings.backup_root else DEFAULT_BACKUP_ROOT
-    key = Path(settings.backup_key_file) if settings.backup_key_file else data / "backup.key"
+    key = Path(settings.backup_key_file) if settings.backup_key_file else (volume() or data) / "backup.key"
     if not root.is_absolute() or not key.is_absolute() or not root.is_dir():
         raise SetupError("storage_unavailable", "未找到独立备份目录，请检查挂载和绝对路径。")
     root = root.resolve()
@@ -80,15 +81,15 @@ def require_empty(root: Path) -> None:
 class Vault:
     """每个独立仓库绑定一个恢复密钥；仅在首次主动写入时初始化。"""
 
-    def __init__(self, root: Path, key_path: Path):
+    def __init__(self, root: Path, key_path: Path | bytes):
         """密钥和备份目录不允许嵌套。"""
         self.root = root.resolve()
         if not self.root.is_dir() or self.root == self.root.parent:
             raise BackupError("请预先挂载独立、可写的备份目录。")
-        if key_path.resolve().is_relative_to(self.root):
+        if isinstance(key_path, Path) and key_path.resolve().is_relative_to(self.root):
             raise BackupError("请将恢复密钥放在备份目录以外。")
         try:
-            self.key = read_key(key_path)
+            self.key = key_path if isinstance(key_path, bytes) else read_key(key_path)
         except BackupError as exc:
             raise SetupError("key_mismatch", "恢复密钥缺失或无效，请恢复原密钥文件。") from exc
         self.objects = self.root / "objects"

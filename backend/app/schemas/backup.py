@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 
 class BackupKeyRequest(BaseModel):
-    """仅在首次设置时验证当前管理员密码，禁止记录明文。"""
+    """敏感操作验证当前管理员密码，禁止记录明文。"""
 
     model_config = ConfigDict(extra="forbid")
     password: SecretStr
@@ -57,7 +57,9 @@ class BackupJob(BaseModel):
     """任务进度只报告脱敏后的错误，保留触发者供审计。"""
 
     id: str
-    action: Literal["create", "verify", "delete"]
+    action: Literal["create", "verify", "delete", "export"]
+    download_until: datetime | None = None
+    archive_bytes: int = 0
     snapshot_id: str
     operator: str
     status: Literal["running", "succeeded", "failed", "cancelled"] = "running"
@@ -88,3 +90,6 @@ class BackupOverview(BaseModel):
     snapshots: list[BackupSnapshot] = Field(default_factory=list)
     jobs: list[BackupJob] = Field(default_factory=list)
     maintenance: bool = False
+    restore_result: Literal["activated", "rolled_back"] | None = None
+    restore_id: str | None = None
+    restore_session_id: str | None = None

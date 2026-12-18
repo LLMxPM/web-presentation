@@ -97,7 +97,7 @@ def managed(repo, monkeypatch):
 
 @pytest.mark.parametrize("automatic", [True, False])
 async def test_setup_and_enable(managed, repo, authenticated_client, automatic):
-    """概览不写盘，首次密钥只能在安全来源二次认证后下载，启用成功后封闭。"""
+    """概览不写盘，首次密钥只能在受信来源二次认证后下载，启用成功后封闭。"""
     client = authenticated_client
     assert (await client.get(URL)).json()["state"] == "not_initialized"
     assert not list(repo.root.iterdir())
@@ -113,7 +113,9 @@ async def test_setup_and_enable(managed, repo, authenticated_client, automatic):
     url = URL + "/recovery-key/download"
     login = {"password": "Admin123456"}
     headers = {"origin": "https://wp.test"}
-    assert (await client.post(url, json=login, headers={"origin": "http://nas.test"})).status_code == 403
+    assert (await client.post(url, json=login, headers={"origin": "http://nas.test"})).content == managed.read_bytes()
+    for origin in ("", "http://unknown.test"):
+        assert (await client.post(url, json=login, headers={"origin": origin})).status_code == 403
     assert (await client.post(url, json={"password": "wrong"}, headers=headers)).status_code == 403
     response = await client.post(url, json=login, headers=headers)
     assert response.headers["cache-control"] == "no-store"
@@ -314,7 +316,8 @@ async def test_backup_permissions(client):
     assert (await client.post("/api/auth/login", json={k: user[k] for k in ("username", "password")})).is_success
     assert (await client.get(URL)).status_code == 403
     assert (await client.post(URL + "/snapshots")).status_code == 403
-    for action in ["/check", "/initialize", "/recovery-key/download", "/enable"]:
+    for action in ["/check", "/initialize", "/recovery-key/download", "/enable", "/restores",
+                   "/snapshots/" + "f" * 32 + "/exports"]:
         assert (await client.post(URL + action, json={})).status_code == 403
     for path in ("assets/../secrets", "assets/a\\b", "/etc/passwd", "ai_secret.key"):
         with pytest.raises(BackupError):

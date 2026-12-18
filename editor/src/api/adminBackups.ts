@@ -37,7 +37,8 @@ export async function runBackup(action: BackupJob['action'] | 'cancel', id = '')
   const base = root + '/snapshots'
   if (action === 'delete') return (await http.delete<BackupJob>(base + '/' + id)).data
   const url = action === 'cancel' ? root + '/jobs/' + id + '/cancel'
-    : action === 'verify' ? base + '/' + id + '/verify' : base
+    : action === 'verify' ? base + '/' + id + '/verify'
+    : action === 'export' ? base + '/' + id + '/exports' : base
   return (await http.post<BackupJob>(url)).data
 }
 

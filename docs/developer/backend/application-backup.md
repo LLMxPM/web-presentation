@@ -12,6 +12,15 @@
 | PUT `/policy` | `BackupPolicy`，全量替换，不接收目录和凭据 | 已保存策略 |
 | POST `/snapshots` | 无 | 202 和 `BackupJob` |
 | POST `/snapshots/{sid}/verify` | 恢复点 ID | 202 和校验任务 |
+| POST `/snapshots/{sid}/exports` | 恢复点 ID | 202 和 `export` 任务。完成后返回 `archive_bytes`、`download_until` |
+| GET `/exports/{job_id}/download` | 导出任务 ID，可带 Range | 200 或 206 加密 ZIP，复核平台管理员、登录会话和源恢复点 |
+| POST `/restores` | `snapshot_id` 或 `size` 二选一 | 201 和 `RestoreStatus`。每实例同时一个会话，空闲一小时过期 |
+| PUT `/restores/{rid}/parts/{number}` | 从零开始连续提交二进制分片，可带 `X-Part-SHA256` | 返回累计接收字节数。每片 8 MiB，尾片按剩余大小。相同内容重试幂等 |
+| POST `/restores/{rid}/preflight` | 仓库来源传 `{}`，外部包传 `key` 文本 | 202 异步校验，成功后状态为 `checked`，返回摘要、容量和 `confirmation` |
+| POST `/restores/{rid}/execute` | `confirmation`、当前管理员 `password` | 202 恢复至全新目录，完成后为 `ready` |
+| POST `/restores/{rid}/activate` | 同上，要求 `can_activate=true` | 202 进入不可取消的排空与切换阶段 |
+| GET `/restores/{rid}` | 恢复会话 ID | 当前登录会话可查询阶段、进度和脱敏失败原因 |
+| POST `/restores/{rid}/cancel` | 恢复会话 ID | 202 请求中止任务或丢弃副本 |
 | DELETE `/snapshots/{sid}` | 恢复点 ID | 202 和清理任务 |
 | POST `/jobs/{job_id}/cancel` | 当前任务 ID | 已请求取消的任务，轮询直到终态 |
 
@@ -21,7 +30,7 @@
 
 - 默认使用已挂载的 `/app/backups` 和业务数据目录的 `backup.key`。部署端可通过 `BACKUP_ROOT` 与 `BACKUP_KEY_FILE` 指定绝对路径。请求不接收文件路径。显式指定密钥时继续使用原仓库和策略接口。
 - 概览只读。仅 `ready` 允许普通备份操作。托管空目录为 `not_initialized`，初始化后为 `key_pending`，即使 `available=false` 也要轮询首次任务和允许取消。`unsupported` 表示不支持的部署拓扑，`key_mismatch` 表示无法读取密钥或仓库身份验证失败，其他存储问题为 `storage_unavailable`。不得据此替换原密钥。
-- 下载须携带受信 HTTPS 或本机回环 Origin，来源不符或管理员密码错误返回 403。只记录操作人。未确认密钥、设置批次已变更或任务正在运行时，启用返回 409。
+- 下载恢复密钥、执行恢复和启用副本须携带显式受信 Origin，允许 HTTP 和 HTTPS，来源不符或管理员密码错误返回 403。只记录操作人和任务信息。未确认密钥、设置批次已变更或任务正在运行时，启用返回 409。
 - 加密的 `setup` 记录首次设置标识。首次任务用候选策略采集，复用发布前的全量回读并检查迁移版本。手动恢复点发布后，原子写入 `policy` 完成首次设置。失败或取消时未提交的策略不生效。既有仓库无需补写 `setup`。
 
 ## 维护和发布边界
@@ -32,4 +41,10 @@
 - `wp-backup-v1` 仓库以密钥认证身份。加密文件由 WPB1 文件头、12 字节随机 nonce、AES-GCM 密文和 16 字节标签组成。关联数据绑定用途。数据库和索引完整写入、校验后原子发布 `.meta`。清理先完整解析保留清单再删除失去引用的内容。
 - 策略、调度日期、恢复点和最近任务写在仓库内。重启后不自动续跑中断操作。只在成功的定时任务后执行过期策略，时间按平台时区计算。手动恢复点由管理员维护。
 
-恢复工具不依赖运行中的 API，实际替换和切流由部署端完成。参见[操作指南](../../deployment/operations/application-backup.md)。
+## 可移植恢复点和 Lite 切换
+
+- 包为仅存储模式的 ZIP64。仅包含密文身份、同一恢复点的数据库、索引、元数据和按摘要去重的对象。打包使用仓库锁，下载从私有临时文件流式提供。导出或恢复会话超时、重启、登录会话不匹配时返回 410。包上限 512 GiB，分片或包超限返回 413。导入只接收白名单普通文件，拒绝链接、重复路径、异常大小和多余对象。
+- `BackupOverview.restore_session_id` 仅对原登录态可见。恢复与备份共用任务互斥，恢复会话独立于仓库。上传密钥只保留在内存中。执行时重新认证恢复点并复核预检绑定。不会将外部密钥写入目标仓库。PostgreSQL 使用离线恢复。
+- 标准 Lite 由 `app.scripts.lite_supervisor` 监督整组服务，部署入口内部传递数据卷与试运行标识。切换时先停写排空，持久化待切换编号，再停旧服务。候选服务只开放探针并延后后台任务。Backend、Runtime、Renderer 和网关就绪后原子提交活动指针，120 秒内未就绪、退出或未提交即重启均回退。概览中 `restore_id` 和 `restore_result` 记录最近一次结果。原实例登录会话在新库中已清空。
+
+离线工具仍可独立使用。参见[操作指南](../../deployment/operations/application-backup.md)。

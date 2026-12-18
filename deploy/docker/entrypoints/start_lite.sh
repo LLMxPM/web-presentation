@@ -3,6 +3,11 @@
 
 set -eu
 
+# 入口统一监督 Lite 全部服务；恢复时先停止旧子进程，再试运行新版本。
+if [ "${1:-}" != "serve" ]; then
+    exec python -m app.scripts.lite_supervisor "$0"
+fi
+
 backend_pid=""
 runtime_pid=""
 renderer_pid=""
@@ -83,7 +88,7 @@ configure_lite_defaults() {
     fi
 
     # CFG1(a): AI 对称加密密钥持久化自动生成落盘 /app/backend/data/ai_secret.key
-    ai_key_file="/app/backend/data/ai_secret.key"
+    ai_key_file="${PAGE_SCREENSHOT_LOCAL_ROOT:-/app/backend/data}/ai_secret.key"
     if [ -z "${AI_SECRET_ENCRYPTION_KEY:-}" ] \
         || [ "${AI_SECRET_ENCRYPTION_KEY:-}" = "REPLACE_WITH_GENERATED_FERNET_KEY" ] \
         || [ "${AI_SECRET_ENCRYPTION_KEY:-}" = "vmgRweOsDpMtYVW7SSpceINYcXlUHFNndAby6vRv0iA=" ] \
@@ -98,7 +103,7 @@ configure_lite_defaults() {
     fi
 
     # CFG1(c): 首启强随机管理员密码
-    db_file="/app/backend/data/web_presentation.db"
+    db_file="${PAGE_SCREENSHOT_LOCAL_ROOT:-/app/backend/data}/web_presentation.db"
     if [ ! -s "$db_file" ] && { [ -z "${DEFAULT_ADMIN_PASSWORD:-}" ] \
         || [ "${DEFAULT_ADMIN_PASSWORD:-}" = "REPLACE_WITH_STRONG_PASSWORD" ] \
         || [ "${DEFAULT_ADMIN_PASSWORD:-}" = "Admin123456" ]; }; then
@@ -130,7 +135,7 @@ configure_lite_defaults() {
     fi
 }
 
-trap stop_services INT TERM
+trap 'stop_services; exit 0' INT TERM
 
 configure_lite_defaults
 ensure_local_upstreams

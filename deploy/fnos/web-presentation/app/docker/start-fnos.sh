@@ -4,6 +4,10 @@ set -eu
 
 # 只在首次安装时使用密码文件，保留 Lite 自带的数据库初始化和管理员创建逻辑。
 initialize_admin() {
+    # 切换过数据版本的实例由 Lite 入口核对活动指针，不再对历史卷根播种。
+    if [ -s /app/backend/data/.wp-active.json ]; then
+        return
+    fi
     db=/app/backend/data/web_presentation.db
     password_file=/app/backend/data/.fnos-admin-password
     if [ -e "$password_file" ] || [ ! -s "$db" ]; then

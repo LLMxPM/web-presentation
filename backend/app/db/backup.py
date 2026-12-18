@@ -208,6 +208,9 @@ def restore_database(path: Path, summary, pg_url: str | None, ai_secret: str) ->
     """SQLite 指向已验证的新副本；PG 通过 CREATE DATABASE 保证绝不覆盖既有库。"""
     if summary.database == "sqlite":
         with closing(sqlite3.connect(path)) as conn, conn:
+            conn.execute("PRAGMA trusted_schema = OFF")
+            if conn.execute("SELECT 1 FROM sqlite_schema WHERE type = 'trigger' LIMIT 1").fetchone():
+                raise SnapshotError("不接受含自定义触发器的数据库。")
             if conn.execute("PRAGMA integrity_check").fetchone() != ("ok",):
                 raise SnapshotError("SQLite 完整性校验失败。")
             _normalize(conn, summary, ai_secret)

@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from app.api.routes import (
     access_tokens,
     admin_backups,
+    admin_restore,
     admin_settings,
     agents,
     asset_render_hint_backfill_jobs,
@@ -15,8 +16,8 @@ from app.api.routes import (
     components,
     fonts,
     membership,
-    model_configs,
     model_catalog,
+    model_configs,
     page_screenshot_jobs,
     page_visual_edit,
     pages,
@@ -39,6 +40,7 @@ api_router.include_router(auth.router, prefix="/auth", tags=["auth"])
 api_router.include_router(access_tokens.router, prefix="/access-tokens", tags=["access-tokens"])
 api_router.include_router(users.router, tags=["users"])
 api_router.include_router(admin_backups.router, prefix="/admin/backups", tags=["admin-backups"])
+api_router.include_router(admin_restore.router, prefix="/admin/backups/restores", tags=["admin-backups"])
 api_router.include_router(admin_settings.router, prefix="/v1/admin/settings", tags=["admin-settings"])
 api_router.include_router(admin_settings.router, prefix="/admin/settings", tags=["admin-settings"], include_in_schema=False)
 api_router.include_router(agents.router, tags=["agents"])
