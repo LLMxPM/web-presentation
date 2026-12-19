@@ -51,9 +51,9 @@ curl -sS -D - -o /dev/null \
 
 2. 在开发者中心的「开发者证书」上传 `developer.csr`，下载 `developer.crt`。保管对应的 `developer.key`，切勿提交到 Git。[应用签名文档](https://developer.fnnas.com/docs/quick-started/app-signing/)
 3. 本地签名时，将上面的 `--nosign` 替换为 `--key /path/to/developer.key --cert /path/to/developer.crt`，产物为 `web-presentation-v1.2.3.fpk`。也可用 `fnpack cert import -key /path/to/developer.key -crt /path/to/developer.crt` 和 `fnpack cert status` 校验证书配置。
-4. 自动签名时，在 GitHub 仓库 `Settings → Environments → fnos-release` 添加两个 Environment Secrets。`FNOS_DEVELOPER_KEY` 保存 `developer.key` 全文，`FNOS_DEVELOPER_CERT` 保存 `developer.crt` 全文，均保留 PEM 首尾行和换行。[GitHub Environment 配置文档](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+4. 私有仓库自动签名时，在 GitHub 仓库 `Settings → Environments → fnos-release` 添加两个 Environment Secrets。`FNOS_DEVELOPER_KEY` 保存 `developer.key` 全文，`FNOS_DEVELOPER_CERT` 保存 `developer.crt` 全文，均保留 PEM 首尾行和换行。[GitHub Environment 配置文档](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
 
-签名包会附加到触发构建的 GitHub Release。上架时从该 Release 下载 `.fpk`，在飞牛开发者中心上传并提交审核。[飞牛应用上架文档](https://developer.fnnas.com/docs/quick-started/publish-application/)
+公开仓库跳过签名附件任务，请在本地按上文签名后直接提交开发者中心。仅私有仓库会将签名包附加到内部 Release。[飞牛测试指南](https://developer.fnnas.com/docs/quick-started/test-application/)将手动安装限定于本地验证。对外分发请使用应用中心。[飞牛应用上架文档](https://developer.fnnas.com/docs/quick-started/publish-application/)
 
 ## 数据与验证
 
@@ -63,3 +63,16 @@ curl -sS -D - -o /dev/null \
 - 包名为 `web-presentation` 的早期测试包属于另一个应用。切换到正式包名前，先停止旧应用并备份其私有目录，避免容器名称和监听端口冲突。
 - 启动后在 Docker 管理器检查 `web-presentation-fnos` 的健康状态，并核对容器网络仅接入 Docker 内置 `bridge`、未新增 `web-presentation_default` 自定义网络。分别用直连和 HTTPS 两种方式验收桌面跳转、登录、上传素材、打开预览、保存截图和下载构建 ZIP。HTTPS 还要检查登录 Cookie 和 AI 流式输出。升级和卸载演练使用测试数据。
 - 卸载验收同时检查应用中心和 Docker 管理器。如果应用及容器已移除，Compose 文件已消失，而 Docker 管理器仍标记 `web-presentation` 为孤立项目，可在 Docker 管理器单独移除该孤立记录，并保留数据卷和目录。
+
+## 上架前复核
+
+按[飞牛上架指南](https://developer.fnnas.com/docs/quick-started/publish-application/)和[应用上架协议及审核规则附件](https://developer.fnnas.com/app-publishing/)检查最终签名包。以下是本项目的复核方法。
+
+每次发布前按实际改动更新 [Manifest](./web-presentation/manifest) 中的 `changelog`。包内只使用应用私有目录，关闭授权目录设置。容器的 Backend、Runtime 和 Renderer 只监听回环地址，Docker 标准输出日志按每份 10 MiB、最多 3 份轮转，业务数据和备份另行管理。
+
+容器仅解析向导生成的配置字段。曾手动扩展 `web-presentation.env` 的实例，升级前应备份并核对[允许的字段和格式](./web-presentation/app/docker/read-config.sh)。不支持额外 Shell 命令。安装和升级后应在未登录时访问工作台的 `/fnos-privacy.html`，确认能看到随包提供的说明。
+
+- 分别全新安装和覆盖升级，核对桌面入口、登录、预览、数据保留和卸载行为。在 NAS 上执行 `docker port web-presentation-fnos`，默认仅应有 `80/tcp -> 0.0.0.0:18080`，自定义端口按实际值核对。用 `ss -lnt6` 排查同端口的 IPv6 监听，再从可达 NAS 的双栈设备确认 IPv4 可用、直连 NAS IPv6 的该端口失败。升级后若仍有旧映射，检查容器是否已按新模板重建。
+- 仅发布工作台 HTTP 端口。Compose 必须显式指定 IPv4 地址，省略地址可能同时发布 IPv6。检查未登录访问、跨账号隔离及私有素材权限。
+- 核对用户协议、隐私政策和第三方服务说明。说明模型请求可能发送的内容、服务商及费用，验证模型未配置、不可用和首次拉取镜像失败时的提示。
+- 核对签名、平台、系统版本、素材授权、真实截图和更新说明。审核说明写明端口用途、验证步骤、外部依赖及本次整改内容。

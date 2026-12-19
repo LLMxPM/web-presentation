@@ -79,7 +79,7 @@ Pre-release 只推送固定版本标签，不移动 `latest` 与 `sqlite-lite`�
 
 ### 飞牛 FPK
 
-`publish-fnos-package` 在 `platform-release.yml` 的正式版镜像发布成功后运行。GitHub Release 的 `vX.Y.Z` 决定 FPK 版本与 Lite 镜像标签。本项目固定使用的 `fnpack` 1.3.4 会拒绝带有 `-beta.1` 等文字后缀的版本。该 job 核对阿里云杭州公开地址上的版本标签与本次 Lite 构建摘要一致，然后生成、签名并附加 `web-presentation-<release_tag>.fpk`。
+公开仓库仅发布镜像，飞牛包在本地签名后提交应用中心。私有仓库的 `publish-fnos-package` 在 `platform-release.yml` 的正式版镜像发布成功后运行。GitHub Release 的 `vX.Y.Z` 决定 FPK 版本与 Lite 镜像标签。本项目固定使用的 `fnpack` 1.3.4 会拒绝带有 `-beta.1` 等文字后缀的版本。该 job 核对阿里云杭州公开地址上的版本标签与本次 Lite 构建摘要一致，然后生成、签名并附加 `web-presentation-<release_tag>.fpk`。
 
 重试时，只有同名附件状态为 `uploaded` 且大小大于零才会跳过打包。遇到上传中断留下的 `starter` 附件、空文件或其他异常状态，任务会报错并保留原附件。先在 Release 中核实并处理异常附件，再重跑失败的任务。
 
