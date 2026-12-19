@@ -1,325 +1,27 @@
-# 文件功能：发布平台镜像，并使用同一 Release 的 Lite 镜像生成飞牛签名包。
-# 不再重复执行整套质量门禁：门禁结论由 platform-test 在 main 上产出，本流水线只做镜像启动验证与推送。
-
+# 文件功能：为已发布的 v0.5.3 单独签名飞牛安装包，加密传回发布者。
 name: platform-release
-
+on: workflow_dispatch
 permissions:
   contents: read
-  # verify-main-gate 需要读取 platform-test 的运行结论。
-  actions: read
-
-on:
-  release:
-    types: [published]
-  workflow_dispatch:
-    inputs:
-      release_tag:
-        description: 要发布到 Docker Hub 的镜像标签，例如 v1.2.3
-        required: true
-        type: string
-      push_latest:
-        description: 是否同时推送 latest 标签
-        required: true
-        default: false
-        type: boolean
-      allow_unverified:
-        description: 跳过「该提交在 main 已全绿」校验（仅用于紧急补发，会写入告警）
-        required: true
-        default: false
-        type: boolean
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.release.tag_name || inputs.release_tag }}
-  cancel-in-progress: false
-
 jobs:
-  release-meta:
+  sign-fnos:
+    if: github.ref == 'refs/tags/v0.5.3-fnos.1'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      release_tag: ${{ steps.meta.outputs.release_tag }}
-      push_latest: ${{ steps.meta.outputs.push_latest }}
-    steps:
-      - id: meta
-        env:
-          EVENT_RELEASE_TAG: ${{ github.event.release.tag_name }}
-          EVENT_RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
-          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
-          INPUT_PUSH_LATEST: ${{ inputs.push_latest }}
-          DOCKER_USERNAME: ${{ vars.DOCKER_USERNAME }}
-          DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
-          ACR_REGISTRY: ${{ vars.ACR_REGISTRY }}
-          ACR_NAMESPACE: ${{ vars.ACR_NAMESPACE }}
-          ACR_USERNAME: ${{ vars.ACR_USERNAME }}
-          ACR_PASSWORD: ${{ secrets.ACR_PASSWORD }}
-        run: |
-          if [ "${GITHUB_EVENT_NAME}" = "release" ]; then
-            release_tag="${EVENT_RELEASE_TAG}"
-            if [ "${EVENT_RELEASE_PRERELEASE}" = "true" ]; then
-              push_latest="false"
-            else
-              push_latest="true"
-            fi
-          else
-            release_tag="${INPUT_RELEASE_TAG}"
-            push_latest="${INPUT_PUSH_LATEST}"
-          fi
-
-          if [ -z "${release_tag}" ]; then
-            echo "release_tag 不能为空。" >&2
-            exit 1
-          fi
-
-          # 发布凭证与仓库变量在此一次性校验，避免缺配置时在 docker login/build 阶段才报出难以定位的错误。
-          missing=""
-          for pair in "vars.DOCKER_USERNAME:${DOCKER_USERNAME}" \
-                      "secrets.DOCKER_PASSWORD:${DOCKER_PASSWORD}" \
-                      "vars.ACR_REGISTRY:${ACR_REGISTRY}" \
-                      "vars.ACR_NAMESPACE:${ACR_NAMESPACE}" \
-                      "vars.ACR_USERNAME:${ACR_USERNAME}" \
-                      "secrets.ACR_PASSWORD:${ACR_PASSWORD}"; do
-            [ -z "${pair#*:}" ] && missing="${missing} ${pair%%:*}"
-          done
-          if [ -n "${missing}" ]; then
-            echo "缺少发布所需的配置项：${missing}" >&2
-            exit 1
-          fi
-
-          echo "release_tag=${release_tag}" >> "${GITHUB_OUTPUT}"
-          echo "push_latest=${push_latest}" >> "${GITHUB_OUTPUT}"
-
-  # 发布不再重跑整套门禁：改为复用 platform-test 在同一提交上产出的结论，
-  # 使 main push 的 ~20 分钟门禁不会被同一条提交在发布链路上重复一次。
-  verify-main-gate:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    needs: release-meta
-    env:
-      GH_TOKEN: ${{ github.token }}
-      HEAD_SHA: ${{ github.sha }}
-      ALLOW_UNVERIFIED: ${{ inputs.allow_unverified }}
-    steps:
-      - name: 校验该提交已通过 platform-test 全部门禁
-        run: |
-          conclusions="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${HEAD_SHA}&per_page=100" \
-            --jq '.workflow_runs[] | select(.name == "platform-test" and .status == "completed") | .conclusion' || true)"
-
-          if printf '%s\n' "${conclusions}" | grep -qx success; then
-            echo "提交 ${HEAD_SHA} 已有通过的 platform-test 运行，允许发布。"
-            exit 0
-          fi
-
-          if [ "${ALLOW_UNVERIFIED}" = "true" ]; then
-            echo "::warning::提交 ${HEAD_SHA} 没有通过的质量门禁运行，已按 allow_unverified 跳过校验。"
-            exit 0
-          fi
-
-          in_progress="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${HEAD_SHA}&per_page=10" \
-            --jq '.workflow_runs[] | select(.name == "platform-test" and .status != "completed") | .id' || true)"
-
-          {
-            echo "提交 ${HEAD_SHA} 没有通过的 platform-test 运行，拒绝发布镜像。"
-            echo "现有已完成结论：${conclusions:-无}"
-            if [ -n "${in_progress}" ]; then
-              echo "提示：该提交存在正在执行中的 platform-test（Run ID: ${in_progress}），请等待其完成且跑绿后再触发发布。"
-            fi
-            echo "确需紧急补发时，请通过 GitHub Actions 页面的 workflow_dispatch 手动触发并勾选 allow_unverified（GitHub Release 页面发布不支持跳过参数）。"
-          } >&2
-          exit 1
-
-  publish-service-images:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    needs:
-      - release-meta
-      - verify-main-gate
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - variant: runtime
-            image: web-runtime-vue
-            file: runtime/Dockerfile
-            cache_scope: runtime
-            title: web-runtime-vue
-            description: web-presentation Runtime Vite server image
-            sha_tag: 'true'
-            tag_style: version
-            extra_labels: ''
-          - variant: renderer
-            image: web-presentation-renderer
-            file: renderer/Dockerfile
-            cache_scope: renderer
-            title: web-presentation-renderer
-            description: web-presentation remote Chromium Renderer image
-            sha_tag: 'true'
-            tag_style: version
-            extra_labels: ''
-    name: publish-service-images (${{ matrix.variant }})
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/publish-image
-        with:
-          file: ${{ matrix.file }}
-          variant: ${{ matrix.variant }}
-          image: ${{ matrix.image }}
-          cache-scope: ${{ matrix.cache_scope }}
-          tag-version: ${{ needs.release-meta.outputs.release_tag }}
-          push-latest: ${{ needs.release-meta.outputs.push_latest }}
-          tag-style: ${{ matrix.tag_style }}
-          sha-tag: ${{ matrix.sha_tag }}
-          title: ${{ matrix.title }}
-          description: ${{ matrix.description }}
-          docker-username: ${{ vars.DOCKER_USERNAME }}
-          docker-password: ${{ secrets.DOCKER_PASSWORD }}
-          acr-registry: ${{ vars.ACR_REGISTRY }}
-          acr-namespace: ${{ vars.ACR_NAMESPACE }}
-          acr-username: ${{ vars.ACR_USERNAME }}
-          acr-password: ${{ secrets.ACR_PASSWORD }}
-
-  publish-platform-images:
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    needs:
-      - release-meta
-      - verify-main-gate
-      - publish-service-images
-    outputs:
-      lite_digest: ${{ steps.lite-digest.outputs.digest }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - variant: full
-            image: web-presentation
-            file: deploy/docker/Dockerfile.platform
-            cache_scope: platform
-            title: web-presentation
-            description: web-presentation Backend and Editor platform image
-            sha_tag: 'false'
-            tag_style: version
-            extra_labels: |
-              com.web-presentation.runtime.image=docker.io/llmxpm/web-runtime-vue:${{ needs.release-meta.outputs.release_tag }}
-              com.web-presentation.renderer.image=docker.io/llmxpm/web-presentation-renderer:${{ needs.release-meta.outputs.release_tag }}
-          - variant: lite
-            image: web-presentation
-            file: deploy/docker/Dockerfile.lite
-            cache_scope: platform-lite
-            title: web-presentation-sqlite-lite
-            description: web-presentation SQLite + memory runtime single-container image
-            sha_tag: 'false'
-            tag_style: sqlite-lite
-            extra_labels: |
-              com.web-presentation.image.variant=sqlite-lite
-              com.web-presentation.runtime.embedded=true
-    name: publish-platform-images (${{ matrix.variant }})
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/publish-image
-        id: publish
-        with:
-          file: ${{ matrix.file }}
-          variant: ${{ matrix.variant }}
-          image: ${{ matrix.image }}
-          cache-scope: ${{ matrix.cache_scope }}
-          tag-version: ${{ needs.release-meta.outputs.release_tag }}
-          push-latest: ${{ needs.release-meta.outputs.push_latest }}
-          tag-style: ${{ matrix.tag_style }}
-          sha-tag: ${{ matrix.sha_tag }}
-          title: ${{ matrix.title }}
-          description: ${{ matrix.description }}
-          extra-labels: ${{ matrix.extra_labels }}
-          docker-username: ${{ vars.DOCKER_USERNAME }}
-          docker-password: ${{ secrets.DOCKER_PASSWORD }}
-          acr-registry: ${{ vars.ACR_REGISTRY }}
-          acr-namespace: ${{ vars.ACR_NAMESPACE }}
-          acr-username: ${{ vars.ACR_USERNAME }}
-          acr-password: ${{ secrets.ACR_PASSWORD }}
-      - name: 记录本次发布的 Lite 镜像摘要
-        id: lite-digest
-        if: matrix.variant == 'lite'
-        env:
-          LITE_DIGEST: ${{ steps.publish.outputs.digest }}
-        run: echo "digest=${LITE_DIGEST}" >> "$GITHUB_OUTPUT"
-
-  publish-fnos-package:
-    # 手动安装仅供内部验证，公开仓库不自动分发待审签名包。
-    if: github.event.repository.private && github.event_name == 'release' && !github.event.release.prerelease
-    needs: [release-meta, publish-platform-images]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
     environment: fnos-release
-    permissions:
-      contents: write
-    defaults:
-      run:
-        shell: bash
+    timeout-minutes: 10
     env:
-      RELEASE_TAG: ${{ needs.release-meta.outputs.release_tag }}
-      LITE_DIGEST: ${{ needs.publish-platform-images.outputs.lite_digest }}
+      RELEASE_TAG: v0.5.3
+      LITE_DIGEST: sha256:6ee3f4117a9a27f3014a5d67ac248ce8f4d7d8e69f2080cbedea3e459615e701
     steps:
-      - name: 检查签名配置
-        id: signing
-        env:
-          FNOS_DEVELOPER_KEY: ${{ secrets.FNOS_DEVELOPER_KEY }}
-          FNOS_DEVELOPER_CERT: ${{ secrets.FNOS_DEVELOPER_CERT }}
-        run: |
-          if [[ -z "$FNOS_DEVELOPER_KEY" && -z "$FNOS_DEVELOPER_CERT" ]]; then
-            echo '::warning::fnos-release 尚未配置开发者私钥和证书，跳过飞牛包。'
-            exit 0
-          fi
-          if [[ -z "$FNOS_DEVELOPER_KEY" || -z "$FNOS_DEVELOPER_CERT" ]]; then
-            echo '::error::fnos-release 需要同时配置 FNOS_DEVELOPER_KEY 和 FNOS_DEVELOPER_CERT。'
-            exit 1
-          fi
-          echo 'enabled=true' >> "$GITHUB_OUTPUT"
-
-      - name: 检查同版本的 Release 附件
-        id: asset
-        if: steps.signing.outputs.enabled == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          asset_name="web-presentation-${RELEASE_TAG}.fpk"
-          assets=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets)
-          # GitHub 上传失败时可能保留同名的 starter 空附件，不能将其视为已发布。
-          status=$(jq -r --arg name "$asset_name" '
-            [.assets[] | select(.name == $name)]
-            | if length == 0 then "missing"
-              elif length == 1 and .[0].state == "uploaded" and (.[0].size | type == "number" and . > 0)
-              then "uploaded"
-              else "invalid" end
-          ' <<< "$assets")
-          case "$status" in
-            missing) echo 'needed=true' >> "$GITHUB_OUTPUT" ;;
-            uploaded) echo "Release 已包含 ${asset_name}。" ;;
-            *)
-              echo "::error::Release 的 ${asset_name} 状态异常或为空，请核实并处理同名附件后重试。"
-              exit 1
-              ;;
-          esac
-
       - uses: actions/checkout@v4
-        if: steps.asset.outputs.needed == 'true'
         with:
+          ref: 47acf358f10be4cb9fe9f195e902dba0d5116c71
           persist-credentials: false
-
-      - name: 校验飞牛设备拉取的 Lite 镜像
-        if: steps.asset.outputs.needed == 'true'
+      - name: 校验镜像摘要
         run: |
-          if [[ ! "$LITE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]; then
-            echo '::error::本次 Release 缺少 Lite 镜像摘要。'
-            exit 1
-          fi
           image="registry.cn-hangzhou.aliyuncs.com/llmxpm/web-presentation:sqlite-lite-${RELEASE_TAG}"
-          public_digest=$(docker buildx imagetools inspect "$image" --format '{{.Manifest.Digest}}')
-          if [[ "$public_digest" != "$LITE_DIGEST" ]]; then
-            echo "::error::${image} 的公开摘要为 ${public_digest}，本次发布的摘要为 ${LITE_DIGEST}。"
-            exit 1
-          fi
-
+          test "$(docker buildx imagetools inspect "$image" --format '{{.Manifest.Digest}}')" = "$LITE_DIGEST"
       - name: 安装飞牛 fnpack
-        if: steps.asset.outputs.needed == 'true'
         run: |
           tools_dir="$RUNNER_TEMP/fnos-tools"
           mkdir -p "$tools_dir"
@@ -331,7 +33,6 @@ jobs:
           echo "$tools_dir" >> "$GITHUB_PATH"
 
       - name: 签名并检查 FPK
-        if: steps.asset.outputs.needed == 'true'
         env:
           FNOS_DEVELOPER_KEY: ${{ secrets.FNOS_DEVELOPER_KEY }}
           FNOS_DEVELOPER_CERT: ${{ secrets.FNOS_DEVELOPER_CERT }}
@@ -349,10 +50,40 @@ jobs:
           tar -tf "$RUNNER_TEMP/fnos-dist/web-presentation-${RELEASE_TAG}.fpk" > "$cert_dir/package-files"
           grep -Fx 'META-INF/signature.json' "$cert_dir/package-files"
 
-      - name: 添加签名包到 GitHub Release
-        if: steps.asset.outputs.needed == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: 加密交付已签名安装包
         run: |
-          gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/fnos-dist/web-presentation-${RELEASE_TAG}.fpk" \
-            --repo "$GITHUB_REPOSITORY"
+          cat > "$RUNNER_TEMP/receiver.crt" <<'EOF'
+          -----BEGIN CERTIFICATE-----
+          MIIEDzCCAnegAwIBAgIULWBd0rtM+5j/nJNVKPwTAM7KEmswDQYJKoZIhvcNAQEL
+          BQAwFzEVMBMGA1UEAwwMRlBLLWRlbGl2ZXJ5MB4XDTI2MTIxOTEwMjA0N1oXDTI2
+          MTIyMTEwMjA0N1owFzEVMBMGA1UEAwwMRlBLLWRlbGl2ZXJ5MIIBojANBgkqhkiG
+          9w0BAQEFAAOCAY8AMIIBigKCAYEAsqRWUv9RJoMdg/gW8zZ6klxpfEWOhKGXhO8j
+          wbV+/7kzItzlKECtlRBAaO2/sh+0rmQXC3Uu8/5zMAU4rnBKumV+mBIdl19KMGm/
+          jHrojKBGezwKDWxh1JTyh+df2Lre68M17P+3ks0wx01PTIMQe8UDHb8GBAuJFsiG
+          chROJbZYMWK27WUhvdMHNhnemNa2fb6wtsN+MFvyJPUZNoZrHtn2v0x2xXzn+8ol
+          poVwYdMEXCsvOC4eNqEMd+ifDgYnQoKZqwATfmeIFR9PZ6bUkNtiUyc9nlDkz2em
+          74bLKjPeTVVFpAvM3ADVGSsARbSAlAjxkUMD8ijZgEJmtQcNLjgoG+cPrnBb62H/
+          BOhyBxY2CAwzMaWhJvpAE/4+pVqOPbcTtlswGWxWMxFHOXpUy3+biOtGXp+10/ag
+          z6iHVt/sX72zhglT1oo9fhb19mBhKklS+LqB3asiS0cMCuUZ9sMKE82TO4W1L42z
+          ZminZ1vGCKB0gMtRqCVulXwSblExAgMBAAGjUzBRMB0GA1UdDgQWBBTAAuGzGQr/
+          CkGu7FAXULusgcojgzAfBgNVHSMEGDAWgBTAAuGzGQr/CkGu7FAXULusgcojgzAP
+          BgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBgQBDodBwnyxuEphXRD8q
+          tDUPMGaUrIVkQWqNmmVACJDIMw8UfclP625RuGxGSZ77jVw2gHVbG7ZrP7W/KBtl
+          MedwQ+lbSDrl8MzDqzxc4WiDMYABJL8q25NgUSc4f4pmwdUWF1Qfltz/gBwxV35f
+          P5rrCCyvEiQYeqeCYnSTwJ0c7WqkwhuL1T0sSxzuemZ5eByCv6//YgAU66YBeB6X
+          Ftev+ttTtaeWj58xuLjq4dO5s5ZsudQzroISQ4HypIhVam+EdbxIwC4CQvmxpNsA
+          jAJcV7693d1ZQ+VZlO/Z7S5qqcwJDdV1buPlVPRFBzGhFG8fAcus/tiNd8lHsOPR
+          Nz2gFZ4hMO9NM9pHT4wiPf4ku97/KpC5RLS1qQ7gnqoWDnoo3vrCsPOUbadAkM/P
+          oV73eXEUSaNhmmBNu4UdlrxGQECsCqfYiIdfKzn5wslh62sav4E1dDK5viYF41OA
+          ApFeor641iPtHv/Ih9/4CFJX2IseADZJsEpPP/X2Aw80m04=
+          -----END CERTIFICATE-----
+          EOF
+          cd "$RUNNER_TEMP/fnos-dist"
+          sha256sum *.fpk
+          openssl cms -encrypt -binary -aes256 -outform DER -in web-presentation-v0.5.3.fpk -out "$RUNNER_TEMP/signed.cms" "$RUNNER_TEMP/receiver.crt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-fnos
+          path: ${{ runner.temp }}/signed.cms
+          retention-days: 1
+          if-no-files-found: error
