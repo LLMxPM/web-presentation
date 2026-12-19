@@ -26,17 +26,14 @@
 | 页面与组件校验 | [组件源码校验](./runtime-integration/component-code-check.md)、[页面可视化编辑契约](./runtime-integration/page-visual-edit.md) |
 | 工作空间资源与三维模型 | [资源 API](./reference/api-contracts.md)、[Runtime 资源引用](./runtime/integration/asset-usage-guide.md) |
 
-## 专题工作与历史证据
+## 专题工作
 
 - [进行中的专题工作](./projects/README.md)：尚有实施工作的计划与专题目录。
-- [待验证与后续跟进清单](./projects/pending-verification.md)：从已归档专题中提取的功能验证、多端/目标应用验收与候选事项。
-- [开发专题过程归档（2026-12）](../archive/developer-work-2026-12/README.md)：2026 年 11–12 月收口与归档的专题计划、工作包与实施记录。
-- [开发专题过程归档（2026-10）](../archive/developer-work-2026-10/README.md)：早期已结束的实施计划、审查和联合验收。
-- [架构治理归档](../archive/architecture-2026-09/README.md)：2026 年 9–10 月架构评估与运行证据。
+- [待验证与后续跟进清单](./projects/pending-verification.md)：跨专题的功能验证、多端/目标应用验收与候选事项。
 
 ## 维护规则
 
 - 开发者需要据以修改代码的字段、边界和操作步骤，保留在模块文档或契约中；实施过程写入 `projects/`。
-- 阶段完成时，将仍有效的结论写回现行文档，过程记录移至 `docs/archive/`，并更新所有仓内链接。
+- 阶段完成时，将仍有效的结论写回现行文档并更新所有仓内链接，不要将单次调试过程记录留在仓库中。
 - 用户理解路径写入 `docs/user/`，部署事项写入 `docs/deployment/`，测试选择和环境排障优先维护 `.agents/skills/dev-start-test/`。
 - MCP 整体不在当前交付范围；本仓只维护它依赖的 External API 契约和边界说明。

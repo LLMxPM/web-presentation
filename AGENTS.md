@@ -167,7 +167,7 @@ Runtime Kit 约束：
 
 多部署 / 多副本约束（与代码保持一致，禁止只改文档宣称）：
 
-- **私有文件与预览源站**：浏览器与 Renderer 浏览器使用 artifact 预览票据 P 读取素材，Runtime / 构建 Worker 使用内部服务票据 S 回源，不得混用端点或恢复 public fallback。默认 `PREVIEW_ORIGIN_ISOLATION_ENABLED=true`，用户 HTML 在 `RUNTIME_PUBLIC_BASE_URL` 的独立主机名执行；受信私有部署可显式设为 `false` 使用同主机名，此时用户代码共享业务源站权限，不能宣称仍有源站隔离。Backend 预览入口仅返回可信桥接宿主页，业务 Cookie 保持 host-only，隔离部署的预览域不得加入业务 CORS。开关不关闭预览/构建票据、文件鉴权或消息来源校验。文件鉴权先于缓存、304、HEAD 和 Range；截图内容 URL 绑定 hash，旧可变 key 仅按 latest 兼容。实施边界见[文件存储鉴权规划](docs/archive/developer-work-2026-12/file-storage-auth-cache-plan.md)。
+- **私有文件与预览源站**：浏览器与 Renderer 浏览器使用 artifact 预览票据 P 读取素材，Runtime / 构建 Worker 使用内部服务票据 S 回源，不得混用端点或恢复 public fallback。默认 `PREVIEW_ORIGIN_ISOLATION_ENABLED=true`，用户 HTML 在 `RUNTIME_PUBLIC_BASE_URL` 的独立主机名执行；受信私有部署可显式设为 `false` 使用同主机名，此时用户代码共享业务源站权限，不能宣称仍有源站隔离。Backend 预览入口仅返回可信桥接宿主页，业务 Cookie 保持 host-only，隔离部署的预览域不得加入业务 CORS。开关不关闭预览/构建票据、文件鉴权或消息来源校验。文件鉴权先于缓存、304、HEAD 和 Range；截图内容 URL 绑定 hash，旧可变 key 仅按 latest 兼容。
 - **Runtime 角色**：`preview` / `build` / `check` / `all` 由 `runtime-role.ts` 与 `vite.config.ts` 真实注销端点；分角色 compose 见 `deploy/compose/compose.runtime-roles.yml`。角色独立执行预算与健康输出以 Runtime 插件为准，不得把死配置写成已达成门槛。
 - **构建 attempt 围栏**：产物提升必须匹配 Job 当前 `attempt_id`（INV-5）；租约过期/回收一律作废 attempt，禁止迟到上传提升旧产物。
 - **检查指纹缓存**：`CodeCheckFingerprintBuilder` 覆盖源码、依赖版本、引用资源身份、Runtime Kit 清单执行投影 hash、主题/字体与规则版本；目录文案排除，公开入口、预览 Schema、引擎及未知字段保留，Python/发布脚本使用共享 fixture 对拍。新增会影响检查结果的输入必须进指纹，否则缓存会返回陈旧结果。截图/诊断身份只收会改变静态像素的输入：模型资源、静态相机/海报声明和海报资源身份必须纳入；源码闭包仍整体参与 hash，播放进度、运行期回调实例与 Scene/Deck 状态不进入身份。捕获策略由 `render_contracts.screenshot.CAPTURE_POLICY_VERSION` 统一驱动 Backend 指纹/请求和 Renderer 能力，静态出口不得通过推进 Scene、媒体或 Mixer 取帧。路由目录不进入截图身份：页码、总页数与目录文字由 Runtime 在捕获时按 artifact 路由配置单点解析，重排、新增、删除或隐藏路由都不使旧截图过期，需要正确页码时在捕获侧校验。`page_render_identity` 只在页面闭包引用 `vue-router` 或 `useCurrentPage`/`useRouteCatalog`/`usePageNavigation` 时把页面自身的 `page_metadata`（标题/备注）纳入身份；`transition`/`advance`/`playback` 与模块入口不渲染的 `app` 展示字段不得进入身份。页码分配是 Runtime 单侧实现（`runtime/src/core/utils/page-numbers.ts`），`tests/fixtures/route-page-number-cases.json` 只约束 Runtime，Backend 不得再复刻第二套算法。
@@ -181,7 +181,7 @@ Runtime Kit 约束：
 
 ## 5. 文档维护规则
 
-历史架构评估与治理记录归档在 [`docs/archive/architecture-2026-09/`](./docs/archive/architecture-2026-09/README.md)，包括部署形态收敛计划、配置治理工作计划和各批次运行证据。归档不代表验收完成；尚未闭环的发布事项接续到 [`docs/deployment/release-checklist.md`](./docs/deployment/release-checklist.md)。部署文档维护在 [`docs/deployment/`](./docs/deployment/README.md)，部署形态或执行拓扑变化后在部署文档中更新。模块拆分随相关风险修改推进，不因文件行数开启全仓重构。
+尚未闭环的发布事项统一维护在 [`docs/deployment/release-checklist.md`](./docs/deployment/release-checklist.md)，功能级待验证项维护在 [`docs/developer/projects/pending-verification.md`](./docs/developer/projects/pending-verification.md)。不要在开源仓库提交个人服务器信息、临时桶名、本机路径或单次调试/验收过程日志。部署文档维护在 [`docs/deployment/`](./docs/deployment/README.md)，部署形态或执行拓扑变化后在部署文档中更新。模块拆分随相关风险修改推进，不因文件行数开启全仓重构。
 
 出现以下情况时，同步更新顶层 `README.md`：
 
@@ -203,7 +203,7 @@ Runtime Kit 约束：
 
 - 部署、CI/CD、测试设计文档、接口契约或跨模块联调发生变化。
 - 接口契约尚未稳定但需要跨模块联调，应先在文档中声明请求路径、入参、出参和错误语义。
-- 面向开发者的现行契约、模块说明和操作指南保留在对应模块目录；进行中的实施计划与工作包放入 `docs/developer/projects/`，完成后把稳定结论回填并将过程证据移至 `docs/archive/`。迁移文档时同步修复仓内链接。
+- 面向开发者的现行契约、模块说明和操作指南保留在对应模块目录；进行中的实施计划与工作包放入 `docs/developer/projects/`，完成后把稳定结论回填现行文档，不要将过程调试记录或实机回执留在开源仓库。迁移文档时同步修复仓内链接。
 
 出现以下情况时，优先更新 `docs/user/` 下用户文档：
 

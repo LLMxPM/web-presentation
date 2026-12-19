@@ -39,21 +39,3 @@
 5. 逐项记录“通过／失败／未验证”及产物证据。报告应删除内容的残留率、应保留内容的误删率，以及事实失真、样例泄漏、交互和静态输出的失败数；同时给出样本量、重复次数及未执行场景。
 
 本页提供评测方案与判定口径，本身不是模型实测报告。没有生成产物和检查证据的场景保持“未验证”，不能据此宣称问题已彻底消除。
-
-## 2026-10-20 接入验证记录
-
-以下命令从主仓根目录执行，复用现有依赖：
-
-```powershell
-.venv/Scripts/python.exe -m pytest -c backend/pyproject.toml backend/tests/unit/test_ai_agent_catalog.py backend/tests/unit/test_unified_tool_specs.py backend/tests/unit/test_component_import_usage.py backend/tests/integration/test_ai_agent_config.py backend/tests/api/test_external_api_v1.py::test_external_api_whoami_and_system_info backend/tests/contracts/test_cli_skill_examples.py
-pnpm --config.verify-deps-before-run=false run test:repository
-.venv/Scripts/ruff.exe check backend/app/ai/content_authoring_standard.py backend/app/ai/code_standards.py backend/app/ai/agent_catalog.py
-git diff --check
-git -C C:/code/wp/web-presentation-cli diff --check
-```
-
-结果：定向 pytest 20 项通过、仓库检查 63 项通过，均无失败或跳过；三个提示词/规范源文件 Ruff 检查和两仓差异空白检查通过。配置集成测试覆盖默认规范、自定义整段覆盖、用户隔离与实际自定义用户恢复默认，External API 测试覆盖 page/component 返回及覆盖互不干扰。
-
-当前 shell 没有 `uv`，因此使用根 uv workspace 已有 `.venv` 执行 pytest；内置 pnpm 的依赖预检会尝试重装依赖，因此该次运行关闭自动依赖预检并复用已有 node_modules，没有安装依赖。
-
-未运行全量门禁、E2E 和真实模型行为评测：本次修改为提示词、默认规范及参考文档，未改变渲染和业务执行协议；C01～C14 均尚无生成实测结果。

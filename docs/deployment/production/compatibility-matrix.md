@@ -1,7 +1,7 @@
-<!-- 文件功能：保存 Backend/Runtime/Renderer/DB/Runtime Kit 的历史固定组合验证，并说明当前同版升级与摘流策略。 -->
+<!-- 文件功能：说明 Backend/Runtime/Renderer/DB/Runtime Kit 的版本轴、同版升级策略与不兼容边界。 -->
 # 版本兼容矩阵与升级窗口
 
-本文保存历史固定版本的组合验证，并规定当前升级采用排空旧服务、迁移后切换同版 Backend/Runtime/Renderer。**平台内部服务不保证不同发布版本混合部署正常运行；新功能无需补做 N/N-1 内部服务混版矩阵。**旧验证只说明当时的固定镜像和数据库组合，不能成为后续混版支持承诺。[09-30 历史复核](../../archive/architecture-2026-09/reports/architecture-assessment-2026-09-30.md)撤回了旧 ORM 缺列时的兼容结论；补偿后，[10-01 M05 实机](../../archive/architecture-2026-09/runs/2026-10-01-73b0036/summary.md)记录了当时 PG/SQLite 旧入口、迁移中断和应用回滚的结果。外部 CLI 与 Backend 的 API 兼容属于独立契约，不等同于内部服务混版。
+本文规定平台各组件的版本轴、不兼容拒绝行为及同版升级窗口策略。**平台内部服务不保证不同发布版本混合部署正常运行；升级须采用排空旧服务、执行迁移后切换同版 Backend/Runtime/Renderer。**外部 CLI 与 Backend 的 API 兼容属于独立契约，不等同于内部服务混版。
 
 ## 1. 组件与版本轴
 
@@ -15,42 +15,33 @@
 | 数据库 | Alembic `alembic_version` | `backend/migrations/versions/` |
 | 页面/组件产物 | 预览 artifact、构建 ZIP、组件 previewSchema | 存储中的产物元数据 |
 
-## 2. N / N-1 历史固定样本（非现行支持矩阵）
+## 2. 版本组合与支持边界
 
-N/N-1 必须绑定具体版本。本轮 N 为 `73b0036 + 迁移事务/Renderer 错误映射补丁`，Runtime 复用 `e82c793`；N-1 固定 `4c7eee8`，是选定 Git 稳定点，不是任意前一 Release 的兼容保证。本地镜像 ID 和源码对拍见实机记录，未推送 Registry。
+**平台内部服务不承诺混版运行**：日常发布与升级均按同版本组合执行（先排空停旧，再迁移并启动同版 Backend/Runtime/Renderer）。
 
-| 组合 | Backend N | Runtime N | Renderer N | DB revision N | Backend N-1 | Runtime/Renderer N-1 | 结论（M05 实测后） |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| A | ✓ | ✓ | ✓ | ✓ | — | — | 同版本全量，支持 |
-| B | ✓ | ✓ | ✓ | ✓ | ✓ | — | **补偿 schema 上的逐版本业务通过，迁移中混跑不支持**：完整旧依赖/镜像的 ORM 读写、页面创建/取消/自动续跑通过；仍先排空停旧，再迁移并启 N，未承诺 N/N-1 同时抢业务队列 |
-| C | ✓ | ✓ | ✓ | ✓ | — | ✓ | **按角色判定**：N Runtime + 旧 Renderer 的实际 PNG/ZIP 与加载通过；`4c7eee8` Runtime 缺发布身份，N 正常预览 503，截图链路不能支持。独立构建与产物加载另记，协议/Kit 一致不能代替入口兼容 |
-| D | ✓ | — | — | N-1 | — | — | **迁移窗口内**旧 DB + 新 Backend：**不支持**（N ORM 需要新列）；必须先 upgrade 再启 N。N-1 + 旧 DB 可运行 |
-| E | — | — | — | ✓ | ✓ | ✓ | **固定样本完整应用回滚通过**：两种数据库均保留含 `20260930_0200` 补偿的 head，关闭旧入口自动迁移；完整旧镜像业务、取消与自动续跑通过。补偿列值为 0，不能恢复删列前历史值 |
-| F | 混用不同发布版本的 Runtime 副本 | | | | | | **不承诺无中断混跑**；此前同版双副本可用，具备版本门禁的实际旧镜像收到当前子请求明确 409。`4c7eee8` 更早且没有完整版本路由门禁，不能把该 409 证据外推；继续整池排空切换 |
+| 组合 | 说明 |
+| :--- | :--- |
+| 同版 Backend + Runtime + Renderer + 最新 DB revision | 唯一正式支持组合 |
+| 新 Backend + 旧 DB schema | **不支持**（ORM 依赖新列），必须先执行数据库迁移 |
+| 混用不同发布版本的 Runtime 副本 | **不支持**，版本门禁会返回 409 `PREVIEW_VERSION_SKEW`，升级须整池排空切换 |
+| 跨版本应用回滚（保留新 schema） | 仅在目标旧镜像兼容当前 schema 且关闭自动迁移时可行；否则须从一致备份恢复 |
 
 ### 2.1 明确不支持 / 明确拒绝
 
 | 场景 | 行为 |
 | :--- | :--- |
 | 删除或修改仍被依赖的 `@runtime-kit/...vN` 公开路径 | 旧产物/旧页面源码导入失败；必须保留旧版本文件或做迁移 |
-| N Renderer 接管时契约版本或画布尺寸语义错误 | HTTP 400 `RENDER_CONTRACT_MISMATCH`，不接管且不改变槽位代次；已有回执的过期票据幂等保留 |
-| 完整 `4c7eee8` Renderer 收到错误 `contract_version` | 历史镜像实测 500，未接管；不符合 N 的 400 错误映射，旧镜像源码保持原样 |
+| Renderer 接管时契约版本或画布尺寸语义错误 | HTTP 400 `RENDER_CONTRACT_MISMATCH`，不接管且不改变槽位代次；已有回执的过期票据幂等保留 |
 | 预览请求携带与 Runtime 副本不一致的 `x-expected-runtime-version-fingerprint` | 409 拒绝（指纹门禁） |
 | 正常预览签名版本或 `/__runtime_version/<指纹>/` 与当前 Runtime 不符 | HTTP 409 `PREVIEW_VERSION_SKEW`；跨版 HMR Upgrade 拒绝握手 |
 | 旧 Runtime 探针未提供非空版本/发布身份 | Backend 返回 503 `RUNTIME_VERSION_UNKNOWN`；不能静默把旧镜像当同一 dev 版本 |
 | DB `alembic_version` 指向镜像不包含的 revision | 启动失败（`Can't locate revision identified by '…'`） |
-| `4c7eee8` 页面 Batch ORM 运行在已删除 `lease_generation` 的 N schema | 完整 ORM 查询缺列失败；登录可成功，页面变更入队仍不兼容 |
-| N Backend + DB 仍停在 N-1 schema | 启动失败（`UndefinedColumnError`，如 `ai_agent_runs.process_owner`）；必须先 migration |
-| 完整 `4c7eee8` Lite + 远程 Renderer，Runtime 角色基址仍为容器回环 | 截图 `RENDER_INTERNAL_ERROR`；须配置同一受信网络内可达的 `RUNTIME_PREVIEW_BASE_URL`。本轮 `http://m05_lite:7373` 通过，不改旧源码或 CMD；端口未向主机发布 |
+| 页面 Batch ORM 运行在已删除对应列的 schema 上 | ORM 查询缺列失败，不可在删列迁移期间混跑 |
+| 新 Backend + DB 仍停在旧 schema | 启动失败（`UndefinedColumnError`，如 `ai_agent_runs.process_owner`）；必须先 migration |
+| Lite + 远程 Renderer，但 Runtime 角色基址仍为容器回环 | 截图 `RENDER_INTERNAL_ERROR`；须配置同一受信网络内可达的 `RUNTIME_PREVIEW_BASE_URL` |
 | 预览请求 `x-expected-runtime-version-fingerprint` 与副本不符 | **409** `PREVIEW_VERSION_SKEW`（不得收成 500） |
 | 页面/组件已引用三维资源（`AssetModel.v1`），但 Runtime 副本的 Kit 清单不含该导出 | 模块导入边界或预览版本门禁拒绝，不承接含三维资源的预览/构建；需先整池升级 Runtime 再发布三维页面 |
 | 破坏性 External API 字段变更未做消费者迁移 | CLI/Skill/Editor 契约门禁失败；禁止静默兼容 |
-
-### 2.2 固定样本的产物组合
-
-全 N 主 Gateway、N Runtime + N-1 Renderer、完整旧 platform/Lite（补偿 schema）、最终 N platform/Lite 真实入口均通过 1920×1080 PNG、ZIP 下载与实际 HTTP 加载。完整旧两入口的同一 ZIP 再由 N 应用认证产物接口下载，摘要/字节数不变。23 个旧 Kit 入口路径/源码 hash 一致，实际渲染样本为 `DataTable.v1` 与 `usePageSize.v1`。
-
-N Backend + 无发布身份的 `4c7eee8` Runtime，在 N/N-1 两种 Renderer 下正常预览均 503；20 秒期限的真实截图重试均失败，Job `RENDER_DEADLINE_EXCEEDED`，没有成功结果且占用释放。独立旧 Runtime 构建 ZIP 与加载通过，不能计作截图整链路成功。具体 Job/Attempt、产物摘要及浏览器记录见[组合证据](../../archive/architecture-2026-09/runs/2026-10-01-73b0036/summary.md#公共能力与产物)。
 
 ## 3. 升级窗口与摘流策略
 
@@ -96,9 +87,9 @@ W05c 将发布身份与传播机制收口为以下链路：
 - Backend 正常 iframe 入口验签原 token，再从受信 Runtime 探针绑定 `runtime_kit_version+build_id` 到子票据 `runtime_version_fingerprint`，保留原 artifact、权限和 `exp`。已绑定票据不重新探测换版；期望请求头由服务端覆盖，浏览器无需自填。
 - HTML、Vite 的嵌套模块/CSS 和 HMR 使用 `<公开挂载路径>/__runtime_version/v1.<base64url 指纹>/`。HTTP 版本门禁早于 Vite/base/源码转换，失配返回 409；HMR Upgrade 在握手前拒绝。远程模块、Tailwind 与资源代理仍验签绑定声明，不依赖本进程缓存授权。
 - 同版副本使用固定依赖预优化集合；跨副本 Vue 子请求在本次票据验签后恢复主模块描述符，ctx 前置保留样式转换。正常浏览器样本覆盖页面、scoped CSS 和字体；新增依赖及公共能力组合继续补对应冷启动验收。
-- 固定 `/__preview` 入口与版本资源路径共用挂载解析；本轮真实 Renderer 截图、ZIP 下载及构建入口浏览器加载通过。两个协调器同时读取结果时，迟到产物 410 的失败写入也必须先取得占用条件更新，不能由 ORM 自动 flush 重开已释放的 attempt。
+- 固定 `/__preview` 入口与版本资源路径共用挂载解析。两个协调器同时读取结果时，迟到产物 410 的失败写入也必须先取得占用条件更新，不能由 ORM 自动 flush 重开已释放的 attempt。
 - Backend 保留上游错误状态、版本响应头和缓存语义；探针与 HTML 恰好落到不同发布时明确拒绝。重新导航原预览入口可绑定当前发布，不延长票据有效期。
-- 同池继续固定同一发布镜像并按 §3.1 排空；本轮完整 N-1 与两项公开 Kit 样本另有 M05 证据，最终模板、任意旧版本混池与每项公开能力渲染仍不外推。
+- 同池必须固定同一发布镜像并按 §3.1 排空；不保证混池兼容。
 - 检查角色缓存指纹包含 Runtime Kit 清单 hash（`CodeCheckFingerprintBuilder`），升级编译器后缓存自然失效。
 
 ## 5. Run 收敛边界（实例心跳 / 历史 owner）
