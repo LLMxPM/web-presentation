@@ -102,7 +102,8 @@ def main() -> None:
                     with urlopen(endpoint + '/healthz', timeout=1) as response:
                         assert response.status == 200
                     break
-                except (URLError, TimeoutError):
+                # Docker 转发端口可能先于 Nginx 就绪，仅在启动探针中重试连接重置。
+                except (URLError, TimeoutError, ConnectionResetError):
                     if attempt == 29:
                         raise
                     time.sleep(0.2)
