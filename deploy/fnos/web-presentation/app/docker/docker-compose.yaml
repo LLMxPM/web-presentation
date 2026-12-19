@@ -6,11 +6,20 @@ services:
     restart: unless-stopped
     # 单容器内部通过 loopback 通信，复用 Docker 内置 bridge，避免新建自定义网络占用额外网段。
     network_mode: bridge
+    # 仅 Nginx 接收跨容器访问，其他服务只供本容器回源。
+    environment:
+      BACKEND_HOST: "127.0.0.1"
+      RUNTIME_SERVER_HOST: "127.0.0.1"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     working_dir: /app/backend
     # 飞牛先注册 Compose 项目，安装回调写入向导配置后才启动容器。
     command: ["/bin/sh", "/fnos-entry/docker/start-fnos.sh"]
     ports:
-      - "${TRIM_SERVICE_PORT:-18080}:80"
+      - "0.0.0.0:${TRIM_SERVICE_PORT:-18080}:80"
     volumes:
       - "${TRIM_APPDEST:-/var/apps/@APP_NAME@/target}:/fnos-entry"
       - "${TRIM_PKGVAR:-/var/apps/@APP_NAME@/var}:/fnos:ro"

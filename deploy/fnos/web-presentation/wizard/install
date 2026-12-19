@@ -3,6 +3,10 @@
     "stepTitle": "安装配置",
     "items": [
       {
+        "type": "tips",
+        "helpText": "<strong>数据与联网说明</strong><br>账号、项目、素材和会话保存在 NAS，备份可能保留旧内容。首次安装及更新需联网拉取镜像，应用会访问 Models.dev 更新模型目录。使用 AI 时，提示词、相关源码、图片或截图可能发送给所选服务商并产生费用。请先确认授权和服务商的数据政策。安装后在工作台网址后加 /fnos-privacy.html 查看用户协议与隐私政策。"
+      },
+      {
         "type": "radio",
         "field": "wizard_access_mode",
         "label": "访问方式",
@@ -14,7 +18,7 @@
       },
       {
         "type": "tips",
-        "helpText": "切换访问方式后，请按下列示例填写「工作台地址」和「预览入口」。<br><strong>局域网直连</strong>　工作台填 192.168.1.20，预览入口保留「同地址」，或填独立主机名 preview.home.arpa。<br><strong>HTTPS 反代</strong>　工作台填 https://slides.example.com，预览入口把默认的「同地址」换成 https://preview.example.com。"
+        "helpText": "切换访问方式后，请按下列示例填写「工作台地址」和「预览入口」。<br><strong>局域网直连</strong>　工作台填 192.168.1.20，预览入口建议填独立主机名 preview.home.arpa。<br><strong>HTTPS 反代</strong>　工作台填 https://slides.example.com，预览入口填 https://preview.example.com。"
       },
       {
         "type": "text",
@@ -27,8 +31,7 @@
         "type": "text",
         "field": "wizard_preview_host",
         "label": "预览入口",
-        "initValue": "同地址",
-        "helpText": "直连保留「同地址」时，预览代码可使用已登录用户的工作台权限，仅用于受信的私有部署。需要隔离时填写另一个解析到同一台 NAS 的主机名。反代须填写与工作台主机名不同的 HTTPS 根地址，应用会自动补上 /runtime。",
+        "helpText": "直连手动输入「同地址」时，预览代码可使用已登录用户的工作台权限，仅用于受信的私有部署。需要隔离时填写另一个解析到同一台 NAS 的主机名。反代须填写与工作台主机名不同的 HTTPS 根地址，应用会自动补上 /runtime。",
         "rules": [{"required": true, "message": "请输入预览入口"}]
       },
       {
@@ -47,7 +50,7 @@
         "field": "wizard_port",
         "label": "服务端口",
         "initValue": "18080",
-        "helpText": "这是 NAS 上的 HTTP 端口，默认 18080。局域网直连地址和反代工具的回源目标都用此端口。浏览器访问的 HTTPS 端口由反代工具设置。",
+        "helpText": "这是 NAS 上的 HTTP 端口，默认 18080。局域网直连地址和反代工具的回源目标都用此端口。浏览器访问的 HTTPS 端口由反代工具设置。仅监听所有 IPv4 接口。请勿将此明文 HTTP 端口直接暴露到公网。",
         "rules": [
           {"required": true, "message": "请输入服务端口"},
           {"pattern": "^[1-9][0-9]{0,4}$", "message": "请输入 1 到 65535 之间的端口"}

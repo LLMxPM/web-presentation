@@ -67,7 +67,8 @@ https_host() {
 # 在安装前和写入配置前使用同一套约束，禁止为 HTTPS 同源预览生成配置。
 load_install_parameters() {
     local business=${wizard_business_host:-}
-    local preview=${wizard_preview_host:-同地址}
+    local preview=${wizard_preview_host:-}
+    [[ -n $preview ]] || fail_install '请填写独立预览主机名或 HTTPS 地址。仅在信任所有页面代码的局域网中可输入「同地址」。'
     business=${business,,}
     preview=${preview,,}
     service_port=${wizard_port:-18080}

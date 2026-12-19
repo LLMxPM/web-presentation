@@ -4,12 +4,13 @@ set -eu
 
 # 只在首次安装时使用密码文件，保留 Lite 自带的数据库初始化和管理员创建逻辑。
 initialize_admin() {
+    password_file=/app/backend/data/.fnos-admin-password
     # 切换过数据版本的实例由 Lite 入口核对活动指针，不再对历史卷根播种。
     if [ -s /app/backend/data/.wp-active.json ]; then
+        rm -f -- "$password_file"
         return
     fi
     db=/app/backend/data/web_presentation.db
-    password_file=/app/backend/data/.fnos-admin-password
     if [ -e "$password_file" ] || [ ! -s "$db" ]; then
         if [ ! -s "$password_file" ]; then
             printf '%s\n' '缺少首启管理员密码，请检查安装向导是否完成。' >&2
@@ -45,9 +46,10 @@ if [ ! -s "$config" ]; then
     printf '%s\n' 'Web Presentation 的安装配置缺失。' >&2
     exit 1
 fi
-set -a
-. "$config"
-set +a
+. /fnos-entry/docker/read-config.sh
+read_fnos_config "$config"
+# 静态说明随签名包提供，登录前可离线阅读。
+install -m 0644 /fnos-entry/docker/fnos-privacy.html /usr/share/nginx/html/fnos-privacy.html
 initialize_admin
 configure_desktop_redirect
 exec /app/docker/entrypoints/start_lite.sh

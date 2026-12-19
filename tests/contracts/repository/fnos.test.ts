@@ -45,11 +45,40 @@ function lifecycle(script: string, business: string, preview: string, port = '18
 describe('飞牛浏览器地址', () => {
   beforeEach(() => {
     fs.cpSync(cmd, path.join(dir, 'cmd'), { recursive: true })
+    fs.copyFileSync('deploy/fnos/web-presentation/app/docker/read-config.sh', path.join(dir, 'read-config.sh'))
     if (windows) {
       // Git Bash 缺少 Linux 的时区数据库，仅替换测试副本中的时区目录。
       const source = path.join(dir, 'cmd/install_parameters')
       fs.writeFileSync(source, fs.readFileSync(source, 'utf8').replace('/usr/share/zoneinfo/', './'))
       fs.writeFileSync(path.join(dir, 'UTC'), '')
+    }
+  })
+
+  it('新安装不能隐式启用同地址预览', () => {
+    expect(lifecycle('install_init', 'nas', '').status).toBe(1)
+    const wizard = JSON.parse(fs.readFileSync('deploy/fnos/web-presentation/wizard/install', 'utf8'))
+    const preview = wizard[0].items.find((item: { field: string }) => item.field === 'wizard_preview_host')
+    expect(preview).toBeDefined()
+    expect(preview.initValue).toBeUndefined()
+  })
+
+  it('切换过数据版本的实例重装时不保留临时密码', () => {
+    expect(lifecycle('install_callback', 'nas', 'preview').status).toBe(0)
+    const password = path.join(dir, 'data/.fnos-admin-password')
+    expect(fs.existsSync(password)).toBe(true)
+    fs.writeFileSync(path.join(dir, 'data/.wp-active.json'), '{}')
+    expect(lifecycle('install_callback', 'nas', 'preview').status).toBe(0)
+    expect(fs.existsSync(password)).toBe(false)
+  })
+
+  it('拒绝执行持久化配置中的命令并拒绝非法跳转地址', () => {
+    expect(lifecycle('install_callback', 'nas', 'preview').status).toBe(0)
+    const file = path.join(dir, config)
+    const original = fs.readFileSync(file, 'utf8')
+    for (const value of [original + 'EXTRA=$(touch marker)\n', original.replaceAll('nas:', 'nas";#:')]) {
+      fs.writeFileSync(file, value)
+      expect(run('. ./read-config.sh; read_fnos_config web-presentation.env', {}).status).toBe(1)
+      expect(fs.existsSync(path.join(dir, 'marker'))).toBe(false)
     }
   })
 
@@ -62,6 +91,9 @@ describe('飞牛浏览器地址', () => {
     const result = lifecycle('install_callback', business, preview, port)
     expect(result.status, result.stderr).toBe(0)
     expect(fs.statSync(path.join(dir, 'backups')).isDirectory()).toBe(true)
+    const loaded = run('. ./read-config.sh; read_fnos_config web-presentation.env; echo "$CORS_ORIGINS"', {})
+    expect(loaded.status, loaded.stderr).toBe(0)
+    expect(loaded.stdout.trim()).toBe(JSON.stringify([workbench]))
     const lines = fs.readFileSync(path.join(dir, config), 'utf8').split('\n')
     expect(lines).toEqual(expect.arrayContaining([
       `BACKEND_PUBLIC_BASE_URL=${workbench}`,
@@ -153,6 +185,11 @@ describe.skipIf(!process.env.CI && !hasJq)('飞牛 Release 附件', () => {
 })
 
 describe('飞牛桌面入口与 Compose', () => {
+  it('仅在私有仓库向 Release 附加签名包', () => {
+    const workflow = parse(fs.readFileSync('.github/workflows/platform-release.yml', 'utf8'))
+    expect(workflow.jobs['publish-fnos-package'].if).toMatch(/^github.event.repository.private && /)
+  })
+
   it('打包时仅对网关路径换掉点号，桌面 ID 和 Socket 挂载保留登记包名', () => {
     // 只替代 fnpack 归档，保留真实打包脚本完成变量替换后的目录。
     fs.cpSync('deploy/fnos/web-presentation', path.join(dir, 'web-presentation'), { recursive: true })
@@ -169,6 +206,8 @@ describe('飞牛桌面入口与 Compose', () => {
     const read = (file: string) => fs.readFileSync(path.join(dir, 'staged', file), 'utf8')
     const manifest = read('manifest').split(/\r?\n/)
     expect(manifest).toContain(`appname=${appName}`)
+    expect(manifest).toContain('disable_authorization_path=true')
+    expect(manifest.some(line => /^changelog=.+/.test(line))).toBe(true)
     expect(manifest).toContain(`desktop_applaunchname=${appName}.main`)
     const entry = JSON.parse(read('app/ui/config'))['.url'][`${appName}.main`]
     const prefix = '/app/com-llmxpm-web-presentation'
@@ -177,9 +216,16 @@ describe('飞牛桌面入口与 Compose', () => {
     })
 
     const service = parse(read('app/docker/docker-compose.yaml')).services['platform-lite']
+    expect(service.ports).toEqual(['0.0.0.0:${TRIM_SERVICE_PORT:-18080}:80'])
+    expect(service.environment).toMatchObject({ BACKEND_HOST: '127.0.0.1', RUNTIME_SERVER_HOST: '127.0.0.1' })
+    expect(service.logging.options).toEqual({ 'max-size': '10m', 'max-file': '3' })
     expect(service.volumes).toContain('${TRIM_APPDEST:-/var/apps/' + appName + '/target}:/fnos-entry')
     const socket = `/fnos-entry/${entry.gatewaySocket}`
     expect(read('app/docker/start-fnos.sh')).toContain(`socket=${socket}`)
+    expect(read('app/docker/fnos-privacy.html')).toContain('用户协议与隐私政策')
+    for (const wizard of ['install', 'upgrade']) {
+      expect(JSON.stringify(JSON.parse(read('wizard/' + wizard)))).toContain('/fnos-privacy.html')
+    }
     expect(service.healthcheck.test[1]).toContain(`--unix-socket ${socket}`)
     expect(service.healthcheck.test[1]).toContain(`http://localhost${entry.url}`)
   })

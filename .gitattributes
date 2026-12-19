@@ -3,6 +3,7 @@
 # 容器入口和飞牛生命周期脚本在任何平台检出为 LF，供 Linux 直接执行。
 *.sh text eol=lf
 deploy/fnos/*/cmd/* text eol=lf
+deploy/fnos/*/manifest text eol=lf
 
 # 视频文件体积大且不可进行有效文本差异比较，统一交由 Git LFS 管理。
 *.mp4 filter=lfs diff=lfs merge=lfs -text
