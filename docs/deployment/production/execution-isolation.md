@@ -87,7 +87,7 @@ SQLite 轻量单容器把 Backend/Runtime/浏览器放在同一容器，属既�
 3. 尝试用全局凭证领取其它 pending 构建 → 应使用主进程身份验证；子进程无法发起该调用。
 4. 单任务 `build_token` 不能 renew/complete 其它 job_id。
 5. 取消/超时后子进程 PID 必须退出，无僵尸占用槽位。
-6. 记录允许/拒绝矩阵实测结果到 `../../archive/architecture-2026-09/runs/<date>-<sha>/summary.md`。
+6. 将允许/拒绝矩阵实测结果保存到仓库外的验收记录目录（不要提交到仓库）。
 
 ## 6. 相关代码与配置
 

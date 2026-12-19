@@ -1,6 +1,6 @@
 # CLI OAuth 主仓实施计划
 
-规划日期：2026-10-05。状态：计划已建立，CLI OAuth 尚未实现。本计划以主仓 `mcp` 分支的 `45678f3` 为评估基线，CLI 基线为 `481a586`，开发分支为 `oauth`；这些版本用于追溯评估，不代表最终兼容版本。
+状态：计划已建立，CLI OAuth 尚未实现。
 
 本文负责平台侧授权契约、Backend、Editor 和跨仓验收。[CLI 仓库计划](https://github.com/LLMxPM/web-presentation-cli/blob/oauth/docs/oauth-implementation-plan.md)负责命令、Profile、同步客户端和 Skill。两份计划目前保存在本地工作树，跨仓 GitHub 链接在相应分支推送后可用。已实现的公共业务接口继续以 [External API v1 契约](../reference/external-agent-api.md)为准；下列候选认证契约须完成 P0 后才可作为实现依据。
 
@@ -85,9 +85,7 @@ pnpm run test:repository
 
 实施时补充 CLI OAuth 专题测试，覆盖原生回调、API audience 和直接身份；以上现有入口不是新能力的完整验收。PostgreSQL 使用独立 `wp_oauth_test_*` 数据库，缺配置跳过必须报告。双 Backend、Redis、Runtime、Renderer 和 Gateway 使用专属资源；按已有 [Docker 架构演练](../testing/docker-architecture-drill.md)约束组织，CLI 联测入口在 P4 落地，不把 MCP 测试直接算作 CLI 通过。
 
-当前可复用的 MCP 本地 SQLite/PG、TLS 创作、PNG 与双 Backend 证据见 [域名前本地验收（`mcp` 分支）](https://github.com/LLMxPM/web-presentation/blob/mcp/docs/developer/testing/mcp-local-acceptance.md)。它们不替代 CLI 原生回调、跨进程刷新或公网浏览器登录验收。
-
-2026-10-05 本轮评估运行现有 OAuth 定向回归：65 passed、29 个 PG 分支因缺专用数据库跳过。该结果仅说明当前基础回归通过，不说明候选 CLI OAuth 契约已实现。本轮计划文档的链接/围栏与 diff 检查单独记录在交付说明。
+当前 `mcp` 分支的本地验收不能替代 CLI 原生回调、跨进程刷新或公网浏览器登录验收。
 
 ## 7. 文档与交接
 

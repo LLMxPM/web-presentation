@@ -1,7 +1,7 @@
 <!-- 文件功能：双库（SQLite / PostgreSQL）方言维护预算治理文档；定义固定税口径、复审触发器与每季粗记账模板。 -->
 # 双库方言维护预算（WS-G6）
 
-> **状态**：已定（2026-09-28 产品拍板，2026-09-29 写入治理）。历史论证与代码锚点见[已归档 09-28 评估](../../archive/architecture-2026-09/reports/architecture-assessment-2026-09-28.md) §3 / §4.1；相关方言边界工作见[已归档收尾计划](../../archive/architecture-2026-09/reports/architecture-closeout-plan-2026-10-01.md)。当前发布待验证事项以[发布检查清单](../../deployment/release-checklist.md)为准。
+> **状态**：已定。当前发布待验证事项以[发布检查清单](../../deployment/release-checklist.md)为准。
 > **适用范围**：Backend 在 SQLite 与 PostgreSQL 上的迁移方言、认领/租约方言、事务与锁原语差异，以及为维持「Lite 一等公民」而保留的双库兼容成本。
 
 ---

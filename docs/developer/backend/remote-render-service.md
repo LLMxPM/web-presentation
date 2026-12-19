@@ -1,6 +1,6 @@
 # 远程渲染服务
 
-Backend 负责渲染请求、调度、租约、结果保存和业务提交；独立 Renderer 执行截图与页面诊断中的 Chromium 工作。Backend 进程不启动 Playwright 或 Chromium。历史改造方案与交付记录见[远程渲染设计归档](../../archive/developer-work-2026-10/remote-render-service-design.md)。
+Backend 负责渲染请求、调度、租约、结果保存和业务提交；独立 Renderer 执行截图与页面诊断中的 Chromium 工作。Backend 进程不启动 Playwright 或 Chromium。
 
 ## 当前边界
 

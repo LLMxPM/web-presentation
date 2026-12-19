@@ -6,7 +6,7 @@
 **部署形态收敛口径（两种方式 / 三个模板）：**
 
 - **Lite 轻量版（单镜像单容器）**：`deploy/compose/compose.sqlite-lite.yml` 与 NAS 图形界面（群晖 / 飞牛）完全同构，镜像内置 Backend、Runtime、Renderer（内置 Chromium）与 Gateway **四个长期进程**；支持「零必填变量、零密钥文件」一键启动，截图在容器内部完成，**不需要**独立 Renderer 服务，也**不需要**手工凭据文件。
-- **生产版（多容器拓扑）**：生产提供 `compose.prod.yml`（小团队单 Runtime 全角色）与 `compose.runtime-roles.yml`（分角色 + 资源隔离）两个模板，采用独立的 `web-presentation-renderer` 容器执行截图，通过共享密钥与 Backend 通信。详情见[环境变量治理](../../developer/architecture/environment-variable-governance.md)与[现行执行计划](../../archive/architecture-2026-09/plans/deployment-form-and-config-governance-plan-2026-10-02.md)。
+- **生产版（多容器拓扑）**：生产提供 `compose.prod.yml`（小团队单 Runtime 全角色）与 `compose.runtime-roles.yml`（分角色 + 资源隔离）两个模板，采用独立的 `web-presentation-renderer` 容器执行截图，通过共享密钥与 Backend 通信。详情见[环境变量治理](../../developer/architecture/environment-variable-governance.md)。
 
 ## 文档导航
 
@@ -321,7 +321,7 @@ services:
 docker compose -f compose/compose.runtime-roles.yml -f compose/compose.oci-s3.yml up -d
 ```
 
-如果 OCI 返回 `SignatureDoesNotMatch`，先确认 Backend 容器能读取 `AWS_CONFIG_FILE` 指定的文件，再核对 `addressing_style = path`、端点、区域和密钥。大阪第二台在候选 `d9086cb` 上使用路径式配置，已通过真实私有素材预览、截图与构建。[发布检查结果](../release-checklist.md#oci-s3-兼容服务)
+如果 OCI 返回 `SignatureDoesNotMatch`，先确认 Backend 容器能读取 `AWS_CONFIG_FILE` 指定的文件，再核对 `addressing_style = path`、端点、区域和密钥。
 
 ## 升级与回滚
 

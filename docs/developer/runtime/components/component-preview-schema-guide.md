@@ -228,7 +228,7 @@ slots: {
 
 仓库内提供了一个完整示例组件实现，可直接参考：
 
-- [PreviewSchemaDemoCard.vue](/C:/code/web-presentation/runtime/src/examples/public/component-preview/PreviewSchemaDemoCard.vue)
+- [PreviewSchemaDemoCard.vue](../../../../runtime/src/examples/public/component-preview/PreviewSchemaDemoCard.vue)
 
 它演示了组件在预览场景中的这些能力：
 

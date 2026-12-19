@@ -1,6 +1,6 @@
 # 组件源码校验
 
-本文记录当前组件自动校验边界。包含浏览器 preset、真实渲染与布局检查的旧方案见[设计归档](../../archive/developer-work-2026-10/component-code-check-design.md)，该阶段当前未启用。
+本文记录当前组件自动校验边界。包含浏览器 preset、真实渲染与布局检查的旧方案当前未启用。
 
 ## 当前行为
 
@@ -9,4 +9,4 @@
 - Backend 保留完整内部诊断；模型侧写入结果与 `validate_entity` 返回有界精简文本。需要细节时，使用相同目标和候选 mode 调用 `validate_entity(detail=true)`。
 - previewSchema 的结构以 Backend 的 `component_preview_schema.v1.json` 为事实源；可导入能力还须通过 Runtime Kit manifest 与工作空间组件边界校验。
 
-修改组件校验时，核对[previewSchema 契约](./preview-schema.md)、[AI 工具规格](../backend/ai-tool-specs.md)、[`component_preview_schema.v1.json`](../../../backend/app/core/component_preview_schema.v1.json)与共享正反例。不要把归档中的浏览器诊断阶段写成当前自动执行链路。
+修改组件校验时，核对[previewSchema 契约](./preview-schema.md)、[AI 工具规格](../backend/ai-tool-specs.md)、[`component_preview_schema.v1.json`](../../../backend/app/core/component_preview_schema.v1.json)与共享正反例。不要把浏览器诊断阶段写成当前自动执行链路。

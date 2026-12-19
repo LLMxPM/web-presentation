@@ -86,7 +86,7 @@ sudo sh ./deploy/scripts/pg-backup.sh
    ```
 
 2. 随后按本部署模板启动服务（仍使用 `COMPOSE_PROJECT_NAME=wp-recovery-drill`），数据卷必须是**新建**的，不得复用生产 volume 名。
-3. 跑 §6 清单，把日志、耗时与截图写入 `../../archive/architecture-2026-09/runs/<date>-<sha>/summary.md`。
+3. 跑 §6 清单，将日志、耗时与截图保存到仓库外的演练记录目录（不要提交到仓库）。
 4. 清理仅限本轮创建的 project/volume/库；保留备份集。
 
 SQLite 演练：复制 `lite-data` 到独立目录，用 `DATA_MOUNT_PATH`/`BACKUP_FILE`/`COMPOSE_PROJECT_NAME` 覆盖 `sqlite-demo-restore.sh` 指向演练部署。

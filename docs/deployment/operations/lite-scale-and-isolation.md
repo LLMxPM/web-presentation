@@ -1,8 +1,8 @@
 <!-- 文件功能：Lite 规模/故障域与容器、Renderer 隔离决策记录（WS-G1 / WS-G5）；结论自包含，镜像形态细节见内部调研。 -->
 # Lite 规模、故障域与隔离决策
 
-> **状态**：已定（2026-09-29 文档化）。本文记录 **WS-G1（Lite 规模与是否拆容器）** 与 **WS-G5（Renderer 隔离）** 的结论，供部署文档与用户文档引用。
-> 历史镜像层证据见[已归档调研](../../archive/architecture-2026-09/reports/image-delivery-research-2026-09-29.md) §6–§9，未实施形态见[已归档子计划](../../archive/architecture-2026-09/reports/deployment-image-consolidation-2026-09-29.md)。历史评估已归档至 `docs/archive/architecture-2026-09/`；最新复核与待验证事项见[发布检查与待验证事项](../release-checklist.md)及[归档索引](../../archive/architecture-2026-09/README.md)。本文保留既有决策，下文发布形态描述需结合对应版本阅读，不能等同于当前 HEAD 的交付形态。
+> **状态**：已定。本文记录 **WS-G1（Lite 规模与是否拆容器）** 与 **WS-G5（Renderer 隔离）** 的结论，供部署文档与用户文档引用。
+> 最新复核与待验证事项见[发布检查与待验证事项](../release-checklist.md)。本文保留既有决策，下文发布形态描述需结合对应版本阅读。
 
 ---
 

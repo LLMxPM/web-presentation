@@ -13,4 +13,4 @@
 | 维护 Runtime 服务 | [Runtime 开发与维护](./runtime-workflow.md)、[Runtime 开发文档](../runtime/README.md) |
 | 修改受限可视化编辑 | [页面可视化编辑契约](./page-visual-edit.md) |
 
-跨服务实施计划与待验证项集中在[专题工作目录](../projects/README.md)和[待验证清单](../projects/pending-verification.md)；已结束的放映、旧版 motion 与收敛工作包及验收记录集中在[2026-12 开发过程归档](../../archive/developer-work-2026-12/README.md)与[2026-10 开发过程归档](../../archive/developer-work-2026-10/README.md)。
+跨服务实施计划与待验证项集中在[专题工作目录](../projects/README.md)和[待验证清单](../projects/pending-verification.md)。

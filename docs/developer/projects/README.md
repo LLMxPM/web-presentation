@@ -16,11 +16,8 @@
 | [Editor UI 设计系统](./editor-ui-design-system.md) | 按阶段推进组件与页面迁移；现行强制规范以根目录 `DESIGN.md` 为准 |
 | [CLI OAuth](./cli-oauth-implementation-plan.md) | 主仓授权方案待实施；CLI 客户端在独立仓规划 |
 
-## 归档机制
+## 专题收尾
 
-专题完成后，将稳定契约和操作说明留在相应开发文档，未闭环验证项迁入[待验证清单](./pending-verification.md)或[发布检查清单](../../deployment/release-checklist.md)，计划、工作包及验收记录移到归档目录并修复仓内链接：
-
-- [2026-12 开发专题归档](../../archive/developer-work-2026-12/README.md)：部署与实机验收、AI 模型调用架构简化、资源删除校验优化、CLI 页面版本管理、预览冷启动优化、页面截图页码收敛、PPTX 导出升级、文件鉴权缓存、三维资源渲染、音频后续验收，以及原 `motion` 与 `playback-redesign` 过程文档。
-- [2026-10 开发专题归档](../../archive/developer-work-2026-10/README.md)：放映实施、音频首期实施、CLI 字体与主题实施、远程渲染与旧版预览设计。
+专题完成后，将稳定契约和操作说明留在相应开发文档，未闭环验证项迁入[待验证清单](./pending-verification.md)或[发布检查清单](../../deployment/release-checklist.md)；单次实机调试回执与过程记录不保留在开源仓库内。
 
 发布安装包对账等部署收尾项在[发布检查清单](../../deployment/release-checklist.md)跟踪。

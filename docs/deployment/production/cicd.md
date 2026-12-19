@@ -8,7 +8,7 @@
 - Docker Hub：`docker.io/llmxpm/web-presentation`、`docker.io/llmxpm/web-runtime-vue`、`docker.io/llmxpm/web-presentation-renderer`
 - 阿里云 ACR：`${ACR_REGISTRY}/${ACR_NAMESPACE}/web-presentation`、`${ACR_REGISTRY}/${ACR_NAMESPACE}/web-runtime-vue`、`${ACR_REGISTRY}/${ACR_NAMESPACE}/web-presentation-renderer`
 
-**已发布镜像的实际可拉取性**：2026-10-24 已在两个 Registry 查到 `v0.3.1` 的 platform、Lite、Runtime 和 Renderer 相同 digest；本机从 ACR 按 digest 拉取四镜像并核对 OCI revision 为 `a94ae57`。Docker Hub 公共标签元数据可读，但本机到其 Registry 的 HEAD 被代理中断，未在本机完成 Docker Hub 直接拉取。确切 digest、本机升级组合与限制见[动画前版本联合验收记录](../../archive/developer-work-2026-10/pre-motion-joint-acceptance.md)。
+**已发布镜像的可拉取性校验**：Release 流水线会将 platform、Lite、Runtime 和 Renderer 四个镜像以同一次多架构构建推送到 Docker Hub 与阿里云 ACR。发布后可通过匿名 `docker manifest inspect` 和 `docker pull` 核对双仓摘要一致。
 
 `runtime/` 已 vendored 进本仓，Runtime 独立镜像由本仓 Release 使用 `runtime/Dockerfile` 构建推送，不再依赖外部 `web-runtime-vue` 子模块 SHA 镜像。本仓镜像变体：
 
@@ -50,7 +50,7 @@
   - `vars.ACR_USERNAME`：ACR 访问凭证中的登录名。
   - `secrets.ACR_PASSWORD`：ACR 访问凭证密码，不是阿里云控制台登录密码。
 
-稳定 Release 的目标推送清单如下。`v0.3.1` 的四类镜像已按上文范围查验；后续版本仍须逐版核对标签和 digest：
+稳定 Release 的目标推送清单如下，每次发布均需核对标签和 digest：
 
 ```text
 docker.io/llmxpm/web-presentation-renderer:<release_tag>

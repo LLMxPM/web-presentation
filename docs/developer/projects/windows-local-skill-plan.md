@@ -1,6 +1,6 @@
 # Windows 本机服务 Skill 架构与分阶段实施计划
 
-规划日期为 2026-11-25，状态为待实施。建议设立独立的本机发行仓 `web-presentation-local`（暂定名，尚未建仓）。主仓评估基线为 `dev@20220af98339`，CLI 仓为 `master@48cabf517b17`。CLI 工作树含未提交的 Skill 编辑，发行清单只接受固定的上游版本。
+状态：待实施。建议设立独立的本机发行仓 `web-presentation-local`（暂定名，尚未建仓）；发行清单只接受固定的上游平台与 CLI 发布版本。
 
 ## 1. 用户拿到什么
 
@@ -30,7 +30,7 @@ Backend → render_requests → 单槽 Renderer → 无界面 Edge / Chrome → 
 | Runtime | 随包交付原生 Windows Node、Runtime 源码、生产依赖、Runtime Kit 清单和 `.runtime-build-id`。动态 Vue 编译、诊断子进程和构建都需要可执行的 Node。临时工作区和 Vite 缓存放在用户可写目录。生产包须脱离源码仓、pnpm store 和开发依赖实际运行。[Lite 构建配方](../../../deploy/docker/Dockerfile.lite) · [Runtime 构建 Worker](../../../runtime/src/core/plugins/runtime-build-worker.ts) |
 | Renderer | 独立进程携带 Python Playwright 及其驱动。自检优先实际启动 `msedge`，失败再试已安装的 `chrome`，正式任务使用自检选中的通道，每个 attempt 新建浏览器与 Context。两者均不可用时返回现有浏览器不可用原因，截图请求和依赖渲染诊断的写操作返回可定位的失败原因。保留服务凭据、预览票据、期限及取消语义。[启动自检](../../../renderer/wp_renderer/startup_check.py) · [执行器](../../../renderer/wp_renderer/engine/executor.py) · [渲染契约](../backend/remote-render-service.md) |
 
-**浏览器版本属于渲染输入。** 启动器把实际通道、浏览器完整版本和现有渲染配置合成同一个 profile 摘要，传给 Backend 与 Renderer，并复用已有截图、诊断指纹。服务运行期间若系统浏览器升级，先识别新版本，再由启动器协调刷新两端，旧 attempt 不得以新身份提交。2026-11-25 已用 Python Playwright 1.63.0 在本机 Edge、Chrome 分别生成 800 × 450 PNG，仓内布局脚本均检出预置的右侧 80 px 溢出。这项证据覆盖浏览器通道和布局脚本。随包启动、真实票据、三维与媒体的完整链路在 P3/P5 验收。[检查指纹](../../../backend/app/services/code_check_fingerprint.py) · [截图身份](../../../backend/app/services/page_screenshot_fingerprint_service.py)
+**浏览器版本属于渲染输入。** 启动器把实际通道、浏览器完整版本和现有渲染配置合成同一个 profile 摘要，传给 Backend 与 Renderer，并复用已有截图、诊断指纹。服务运行期间若系统浏览器升级，先识别新版本，再由启动器协调刷新两端，旧 attempt 不得以新身份提交。随包启动、真实票据、三维与媒体的完整链路在 P3/P5 验收。[检查指纹](../../../backend/app/services/code_check_fingerprint.py) · [截图身份](../../../backend/app/services/page_screenshot_fingerprint_service.py)
 
 ## 3. 三仓职责与发行流程
 

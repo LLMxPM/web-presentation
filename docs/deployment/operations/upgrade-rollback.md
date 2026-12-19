@@ -1,6 +1,6 @@
 # 升级与回滚
 
-升级和回滚必须同时考虑平台、Runtime、Renderer 镜像、数据库迁移和配置变量。支持组合与摘流边界见[版本兼容矩阵](../production/compatibility-matrix.md)。本轮 M05 固定 N-1=`4c7eee8`，N 为 `73b0036` 加迁移事务修复；完整旧 platform/Lite 入口、真实 PG/SQLite 前滚及应用回滚通过，见[实机记录](../../archive/architecture-2026-09/runs/2026-10-01-73b0036/summary.md)。这一组合采用**排空、停旧实例、独立迁移、启动新实例**，不能在删列迁移期间混跑。
+升级和回滚必须同时考虑平台、Runtime、Renderer 镜像、数据库迁移和配置变量。支持组合与摘流边界见[版本兼容矩阵](../production/compatibility-matrix.md)。跨版本升级采用**排空、停旧实例、独立迁移、启动新实例**，不能在删列迁移期间混跑。
 
 ## 升级前
 
@@ -19,13 +19,13 @@
 | 构建/检查角色 | **排空后替换** | 等在途任务或租约过期；attempt 围栏防迟到上传 |
 | Backend 多副本 | **排空停旧、先迁移后启动** | 共享密钥环/DB/存储；当前迁移先删旧 ORM 列，再由补偿恢复，旧实例不能穿过迁移窗口；普通 AI Run 不迁移 |
 
-推荐顺序（M05 实测）：
+推荐顺序：
 
 1. 停止新的业务写入，排空普通 Run、页面/组件/图片外部任务与构建/截图；Worker 摘除前运行只读 `app.scripts.check_render_worker_removal`，不得仅看健康接口。
 2. 停止全部旧 Backend，备份 DB、资源、产物与密钥。
-3. 用 **N 镜像的独立迁移器**执行一次 `alembic upgrade head`，核对目标 `20260930_0300`。`20260930_0200` 恢复旧 ORM 所需兼容列，但默认 0 不能恢复删列前的历史值。
-4. 启动 N Backend；platform/Lite 可关闭入口自动迁移，由独立迁移器负责。按同版池与排空策略替换 Runtime/Renderer。
-5. 验证真实业务链路后恢复流量。补偿后的旧应用能回退运行，是应用回滚证据，不是迁移中混跑或无中断滚动的承诺。
+3. 用 **目标版本镜像的独立迁移器**执行一次 `alembic upgrade head`，核对目标 revision 与预期一致。
+4. 启动目标版本 Backend；platform/Lite 可关闭入口自动迁移，由独立迁移器负责。按同版池与排空策略替换 Runtime/Renderer。
+5. 验证真实业务链路后恢复流量。
 
 生产 env 版命令：
 
@@ -47,7 +47,7 @@ PG 迁移保持事务回滚；SQLite 的独立 Alembic 引擎显式接管 `BEGIN
 
 如果需要回滚，平台、Runtime 和 Renderer 镜像应一起回滚到兼容版本。
 
-本次约定的回滚是**保留新 schema、回退应用镜像**。先由 N 迁移器前滚到含补偿列的 head，再停 N 应用；回退完整 `4c7eee8` platform/Lite 镜像，分别设置 `PLATFORM_SIMPLE_RUN_MIGRATIONS=false` / `PLATFORM_LITE_RUN_MIGRATIONS=false`。旧入口默认开启迁移时，会因未知 revision 非零退出；关闭后，两种数据库均通过历史数据读写、真实页面任务取消与自动 deferred 续跑。
+若采用**保留新 schema、回退应用镜像**的策略，必须确认目标旧应用已实测兼容当前 schema，并关闭旧入口自动迁移（`PLATFORM_SIMPLE_RUN_MIGRATIONS=false` / `PLATFORM_LITE_RUN_MIGRATIONS=false`）；否则旧入口默认开启迁移时会因未知 revision 非零退出。
 
 不要把降到删列 revision 当成应用回滚步骤，也不要用 `alembic stamp` 覆盖版本号。需要数据库恢复时，单独按一致备份与恢复方案执行，并接受相应数据恢复边界。兼容列保留至旧实例退出且回滚窗口结束后再评估删除。
 
