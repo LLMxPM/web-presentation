@@ -7,6 +7,7 @@ set -euo pipefail
 current_port=$(sed -n 's/^WP_FNOS_SERVICE_PORT=//p' "$TRIM_PKGVAR/web-presentation.env")
 # 早期测试包固定使用 18080，配置文件中没有单独记录服务端口。
 current_port=${current_port:-18080}
+valid_port "$current_port" || fail_install '旧配置中的服务端口无效。'
 [[ ${wizard_port:-18080} == "$current_port" ]] || fail_install "当前服务端口为 $current_port，请在升级向导中填写该值。"
 
 # 只读取安装向导生成的两个公开地址，不在宿主机上执行配置文件。

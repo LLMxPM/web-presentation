@@ -243,7 +243,8 @@ jobs:
         run: echo "digest=${LITE_DIGEST}" >> "$GITHUB_OUTPUT"
 
   publish-fnos-package:
-    if: github.event_name == 'release' && !github.event.release.prerelease
+    # 手动安装仅供内部验证，公开仓库不自动分发待审签名包。
+    if: github.event.repository.private && github.event_name == 'release' && !github.event.release.prerelease
     needs: [release-meta, publish-platform-images]
     runs-on: ubuntu-latest
     timeout-minutes: 15

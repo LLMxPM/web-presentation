@@ -23,6 +23,12 @@ trap 'rm -f -- "$config_path"; if [[ -n $password_path ]]; then rm -f -- "$passw
     printf 'WP_FNOS_SERVICE_PORT=%s\n' "$service_port"
     printf "CORS_ORIGINS='[\"%s\"]'\n" "$business_origin"
 } > "$config_path" || fail_install '无法写入应用配置。'
+# 恢复或切换过数据版本的实例沿用已有账号，避免新密码落入历史卷根。
+if [[ -s $data_dir/.wp-active.json ]]; then
+    rm -f -- "$data_dir/.fnos-admin-password"
+    mv -f -- "$config_path" "$TRIM_PKGVAR/web-presentation.env" || fail_install '无法保存应用配置。'
+    exit 0
+fi
 password_path=$(mktemp "$data_dir/.fnos-admin-password.XXXXXXXX") || fail_install '无法创建首启密码文件。'
 printf '%s' "$admin_password" > "$password_path" || fail_install '无法写入首启密码文件。'
 mv -f -- "$config_path" "$TRIM_PKGVAR/web-presentation.env" || fail_install '无法保存应用配置。'
