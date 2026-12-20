@@ -1,15 +1,13 @@
 # 测试文档
 
-测试文档说明根仓、Backend、Editor、Runtime、Renderer、契约测试和 E2E smoke 的入口与适用场景。
+测试文档说明根仓、Backend、Editor、Runtime、Renderer、契约测试和 E2E smoke 的入口与适用场景。本地服务探测与按需启停优先使用 `.agents/skills/dev-start-test/`。
 
 ## 文档导航
 
 | 文档 | 内容 |
 | :--- | :--- |
 | [测试治理说明](./strategy.md) | L0-L3 测试分层、目录归属和 CI 策略 |
-| [测试命令](./commands.md) | 根仓 `pnpm`、Backend `uv` 和 Runtime 委托命令 |
-| [契约测试](./contract-tests.md) | 跨模块协议、E2E 集合与仓库边界检查 |
-| [放映接入](../runtime-integration/slideshow/README.md) | 当前放映行为与代码入口 |
+| [测试命令与契约测试](./commands.md) | 根仓 `pnpm`、Backend `uv`、Runtime 委托命令及跨模块契约测试清单 |
 | [E2E smoke](./e2e-smoke.md) | Playwright smoke、测试数据和报告目录 |
 | [本地 Docker 架构演练](./docker-architecture-drill.md) | 隔离多副本、Run 故障回收、旧 ORM、浏览器版本、实际截图/构建与凭证负例 |
 

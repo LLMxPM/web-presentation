@@ -170,7 +170,7 @@ import AssetChart from '@runtime-kit/public/components/assets/AssetChart.v1.vue'
 
 纯 2D `rotate()` / `rotateZ()` 与正值等比缩放优先映射为 PowerPoint 原生图元：导出前会先等待有限次入场动画结束，保留 `animation-fill-mode: forwards` 的最终状态；无限循环动画不会阻塞导出，测量时会回到稳定的静态样式。随后按变换前盒模型测量背景、文本与 SVG，围绕 `transform-origin` 统一换算位置和尺寸。旋转装饰元素允许保留负坐标，由幻灯片边界自然裁切。非等比缩放、镜像、倾斜、3D 或含表格的变换子树会降级为局部截图。
 
-简单 `ul` / `ol` 按原生列表段落导出并保留段内 rich text；受支持的 ECharts 图表可以通过[图表数据契约](./integration/pptx-export-dom-contract.md)写入原生图表。PPTX 以可编辑性优先，普通 `overflow` 越界和圆角裁切继续输出原生对象并保留实测几何，内部边缘可能与网页的裁切效果不同。无法逐图元表达的滤镜、显式遮罩或重叠组透明度会保留为整子树截图，截图中的文字不再可编辑。这些增强仍需 PowerPoint/WPS 排版与保存重开验收，复杂 CSS 或图表样式应检查降级报告。
+简单 `ul` / `ol` 按原生列表段落导出并保留段内 rich text；受支持的 ECharts 图表可以通过[图表数据契约](./pptx-export-dom-contract.md)写入原生图表。PPTX 以可编辑性优先，普通 `overflow` 越界和圆角裁切继续输出原生对象并保留实测几何，内部边缘可能与网页的裁切效果不同。无法逐图元表达的滤镜、显式遮罩或重叠组透明度会保留为整子树截图，截图中的文字不再可编辑。这些增强仍需 PowerPoint/WPS 排版与保存重开验收，复杂 CSS 或图表样式应检查降级报告。
 
 文本宽度保护只对单行文本生效，并受当前容器内容区、同高度相邻图元和页面边界限制。`TextTypographyWidthGuard` 将同一行的引号、括号、破折号、箭头、数学及其他常用符号、数字和空格差异相加，共用 2.5em 与文本框比例上限；弯双引号每个预留 0.7em，弯单引号每个预留 0.85em。中文加数字与中文加英文都参与混排判断，无显式宽度约束的单行文字可利用 Flex/list 祖先的剩余空间；已借用空间会从后续补偿中扣除，避免重复扩宽和不必要的左移。实际多行或已有显式换行的段落保留原宽度与位置，不追加字体替换、字距或复杂 token 补偿，也不借用祖先容器空白。判断优先测量文本节点的 Range 行片段，覆盖自动折行、行内富文本和直属文字；无布局环境才按盒高和行高回退，`pre-wrap` / `pre-line` 不作为单行依据。字号、字体映射与既有显式换行保持原样；空间不足时继续正常换行，不自动缩字或固定浏览器行布局。保留多行框宽度旨在避免扩宽引入重排，不保证字体替换后的自然换行完全一致。源对象已有越界不通过缩窄或移动来修正。
 
@@ -333,7 +333,7 @@ import Connector from '@runtime-kit/public/components/primitives/Connector.v1.vu
 ## 11. 相关文档
 
 - [页内动画与减少动态效果](./page-animation-guide.md)
-- [Runtime Kit 能力说明](./runtime-kit-capabilities.md)
-- [资源引用规范](./integration/asset-usage-guide.md)
+- [Runtime Kit 能力说明](./runtime-kit.md)
+- [资源引用规范](./asset-usage-guide.md)
 - [路由配置指南](./routes-config-guide.md)
 - [图标系统指南](./icon-system-guide.md)

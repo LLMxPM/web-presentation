@@ -4,8 +4,7 @@
 
 本文档是 `web-presentation` 仓库当前生效的界面设计与实现规范，面向页面开发、组件开发、代码评审和视觉验收。
 
-- [Editor UI 设计系统建设方案](docs/developer/projects/editor-ui-design-system.md)说明设计目标、技术选型和迁移路线。
-- 本文档说明代码现在应当怎样写，以及哪些写法不能进入业务页面。
+- 本文档是 Editor 界面设计Token、组件行为与实现约束的现行单一规范，说明代码现在应当怎样写，以及哪些写法不能进入业务页面。
 - 实际 Token、组件 API 和页面行为发生变化时，应同步更新本文档。
 
 当前规范主要约束 Editor 管理与创作界面。Runtime 内演示页面继续遵循主题、页面和 Runtime Kit 规范；若未来增加平台级跨端视觉约束，应在本文档中新增独立章节，不把 Editor 组件直接暴露为 `@runtime-kit` 能力。

@@ -51,6 +51,6 @@ ENV 覆盖  ≻  DB（system_settings 表）  ≻  代码常量
 
 ## 参考
 
-- [环境变量治理](../architecture/environment-variable-governance.md)
+- [环境变量治理](../architecture/config-governance.md)
 - [部署环境变量](../../deployment/production/env-vars.md)
 - [Editor 系统设置管理中心](../editor/admin-settings-center.md)

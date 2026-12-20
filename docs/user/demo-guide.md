@@ -12,7 +12,7 @@ Demo 环境**不预置在线模型额度**，推荐优先使用下方 **`wp` CLI
 
 ## 推荐：使用 CLI 与外部 Agent 体验
 
-除了在 Web 端浏览与预览外，推荐通过官方 `wp` CLI 或配合外部桌面 Agent（如 Cursor、Claude Desktop、Codex 等）直接连接公开 Demo 环境，复用你本地的 Agent 与模型完成页面生成、编辑、资产查询和截图复核。完整安装与命令说明见 [命令行与外部 Agent 创作 (CLI)](./workflows/cli-agent.md)。
+除了在 Web 端浏览与预览外，推荐通过官方 `wp` CLI 或配合外部桌面 Agent（如 Cursor、Claude Desktop、Codex 等）直接连接公开 Demo 环境，复用你本地的 Agent 与模型完成页面生成、编辑、资产查询和截图复核。完整安装与命令说明见 [命令行与外部 Agent 创作 (CLI)](./ai/cli-agent.md)。
 
 - Demo Endpoint：`https://wp-demo.inputloom.com`
 - Demo 体验访问令牌（PAT）：`wp_pat_17990ef5801756ed.c170525c2b4cdfae37ba5cff729484ed37020bc74676f3497c362f3c3ee860f0`
@@ -79,7 +79,7 @@ wp workspace list
 2. 打开已有项目或新建测试项目，查看代码编辑区、实时预览、截图预览与页面配置。
 3. 通过 CLI 与外部 Agent 创建或更新页面后，可在 Web 端即时查看渲染效果、调整配置或进行全屏演示与导出。
 
-更多操作说明见 [用户快速上手](./getting-started.md)、[命令行与外部 Agent 创作 (CLI)](./workflows/cli-agent.md) 与 [AI 协作创作指南](./ai/README.md)。
+更多操作说明见 [用户快速上手](./getting-started.md)、[命令行与外部 Agent 创作 (CLI)](./ai/cli-agent.md) 与 [AI 协作创作指南](./ai/README.md)。
 
 ## 可选：在 Web 端配置内置 AI 助手
 

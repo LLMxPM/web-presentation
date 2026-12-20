@@ -40,7 +40,7 @@
 - `README.md`：面向最终用户，说明产品定位、核心能力、典型流程、部署入口和文档导航。
 - `AGENTS.md`：面向开发者与智能代理，说明仓库内修改边界、编码规范、测试要求和文档维护规则。
 - `.agents/skills/`：仓库级智能体技能；`dev-start-test/` 维护本地启动、停服、测试选择、E2E/全量准备与排障经验，入口为 `SKILL.md`。
-- `docs/`：承载平台文档中心，按 `user/` 用户文档、`developer/` 开发文档和 `assets/` 图片资源拆分。
+- `docs/`：承载平台文档中心，按 `user/` 用户文档、`deployment/` 部署文档、`developer/` 开发文档和 `assets/` 图片资源拆分；未实施规划与发布检查位于 `plans/`，历史治理归档位于 `archive/`。
 - `deploy/`：交付部署配置中心；`deploy/compose/` 为 compose 模板，`deploy/docker/` 为平台/lite Dockerfile、nginx 与 entrypoints，`deploy/scripts/` 为备份恢复脚本。
 - `tests/`：承载根仓跨模块契约测试和 E2E smoke。
 
@@ -181,7 +181,7 @@ Runtime Kit 约束：
 
 ## 5. 文档维护规则
 
-尚未闭环的发布事项统一维护在 [`docs/deployment/release-checklist.md`](./docs/deployment/release-checklist.md)，功能级待验证项维护在 [`docs/developer/projects/pending-verification.md`](./docs/developer/projects/pending-verification.md)。不要在开源仓库提交个人服务器信息、临时桶名、本机路径或单次调试/验收过程日志。部署文档维护在 [`docs/deployment/`](./docs/deployment/README.md)，部署形态或执行拓扑变化后在部署文档中更新。模块拆分随相关风险修改推进，不因文件行数开启全仓重构。
+尚未闭环的发布事项统一维护在 [`docs/deployment/release-checklist.md`](./docs/plans/release-checklist.md)，功能级待验证项维护在 [`docs/developer/projects/pending-verification.md`](./docs/plans/pending-verification.md)。不要在开源仓库提交个人服务器信息、临时桶名、本机路径或单次调试/验收过程日志。部署文档维护在 [`docs/deployment/`](./docs/deployment/README.md)，部署形态或执行拓扑变化后在部署文档中更新。模块拆分随相关风险修改推进，不因文件行数开启全仓重构。
 
 出现以下情况时，同步更新顶层 `README.md`：
 
@@ -203,7 +203,7 @@ Runtime Kit 约束：
 
 - 部署、CI/CD、测试设计文档、接口契约或跨模块联调发生变化。
 - 接口契约尚未稳定但需要跨模块联调，应先在文档中声明请求路径、入参、出参和错误语义。
-- 面向开发者的现行契约、模块说明和操作指南保留在对应模块目录；进行中的实施计划与工作包放入 `docs/developer/projects/`，完成后把稳定结论回填现行文档，不要将过程调试记录或实机回执留在开源仓库。迁移文档时同步修复仓内链接。
+- 面向开发者的现行契约、模块说明和操作指南保留在对应模块目录；未实施的规划方案与发布检查清单放入 `docs/plans/`，完成后把稳定结论回填现行文档，不要将过程调试记录或实机回执留在开源仓库。迁移文档时同步修复仓内链接。
 
 出现以下情况时，优先更新 `docs/user/` 下用户文档：
 

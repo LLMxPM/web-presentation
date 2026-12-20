@@ -37,7 +37,7 @@ const runtimePreviewContractSource = readFileSync(
   'utf-8',
 )
 const contractDoc = readFileSync(
-  resolve(process.cwd(), 'docs/developer/runtime-integration/page-visual-edit.md'),
+  resolve(process.cwd(), 'docs/developer/runtime/page-visual-edit.md'),
   'utf-8',
 )
 

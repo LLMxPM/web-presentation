@@ -8,7 +8,7 @@ production env 版通过 `deploy/.env` 管理环境变量，模板来自 `deploy
 | :--- | :--- |
 | `BACKEND_PUBLIC_BASE_URL` | 平台对外访问地址 |
 | `RUNTIME_PUBLIC_BASE_URL` | 浏览器访问预览的地址，例如 `https://preview.example.com/runtime`；默认要求与业务入口使用不同主机名 |
-| `WORKSPACE_COLLABORATION_ENABLED` | Backend 默认 `false`。同版升级并完成数据库迁移后，所有 Backend 副本一致设为 `true` 并重启才能新增授权。允许邀请、接受、提升为编辑者和所有权交接。关闭后仍保留已有访问权、版本保护、降权、移除、退出与撤回。参见[协作试用与发布检查](../release-checklist.md#工作空间协作) |
+| `WORKSPACE_COLLABORATION_ENABLED` | Backend 默认 `false`。同版升级并完成数据库迁移后，所有 Backend 副本一致设为 `true` 并重启才能新增授权。允许邀请、接受、提升为编辑者和所有权交接。关闭后仍保留已有访问权、版本保护、降权、移除、退出与撤回。参见[协作试用与发布检查](../../plans/release-checklist.md#工作空间协作) |
 | `PREVIEW_ORIGIN_ISOLATION_ENABLED` | 默认 `true`，校验预览及私有构建的主机名隔离；受信私有部署可设为 `false` 允许同主机名，且不再自动改写回环地址。仅由 Backend 读取，修改后需重启 Backend；用户代码将共享业务源站权限 |
 | `CORS_ORIGINS` | 允许访问 Backend 的前端源；业务写接口（含登录）要求浏览器来源精确命中该列表或 `BACKEND_PUBLIC_BASE_URL`，否则 403 |
 | `SESSION_SECURE` | HTTPS 部署应设为 `true` |

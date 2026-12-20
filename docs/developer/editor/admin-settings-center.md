@@ -41,4 +41,4 @@ Editor 的「系统设置」视图为平台管理员提供在线配置管理界�
 ## 参考
 
 - [配置解析层](../backend/config-resolution.md)：三层优先级、防变砖和热替换的完整实现说明。
-- [设置与管理用户指南](../../user/management/settings-and-admin.md)：面向平台管理员的操作说明。
+- [设置与管理用户指南](../../user/reference/settings-and-admin.md)：面向平台管理员的操作说明。

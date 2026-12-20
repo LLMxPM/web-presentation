@@ -119,3 +119,32 @@ python scripts/contracts/check-deployment-pipeline.py --base-url $env:WP_SMOKE_B
 该探针拒绝失败/取消/跳过任务，检查截图版本、PNG 解码和视口、ZIP SHA-256/大小及 HTML 入口，输出 `pipeline.json`、`page.png`、`build.zip`。失败摘要保存已创建的任务 ID；超时不会自动取消仍在运行的任务。Cookie 只保留于内存，报告不保存密码、下载令牌或业务响应全文。
 
 此入口补足 M01 的截图与产物下载准备，不替代浏览器打开最终构建站点、Compose 全模板版本清单、双架构执行、容量或故障恢复验收。图片与 ZIP 仍须随候选 SHA、各服务实际镜像身份和环境配置一起归档。当前新增探针仅通过本地模拟传输与产物反例测试，真实容器和拓扑执行留待下一轮。
+
+---
+
+## 跨模块契约测试
+
+根仓契约测试位于 `tests/contracts/`，用于约束跨模块接口以及仓库配置、文档和部署边界。
+
+### 当前范围
+
+- `editor-backend/editor-api-contract.test.ts`：约束 Editor 依赖的 Backend API 基本契约。
+- `editor-backend/page-visual-edit-protocol.test.ts`：约束页面可视化编辑协议。
+- `runtime-backend/project-config-templates.test.ts`：约束 Backend 和 Runtime 配置模板入口与必要结构。
+- `runtime-backend/release-artifact-spec.test.ts`：约束构建产物规格。
+- `runtime-backend/runtime-kit-manifest.test.ts`：约束 Runtime Kit manifest 公开能力。
+- `e2e-backend/e2e-collection-contract.test.ts`：约束 E2E 测试集合与 Backend 的测试数据入口。
+- `repository/`：检查文档链接、部署边界和环境变量覆盖；也可单独运行 `pnpm run test:repository`。
+
+### 何时补充
+
+- Backend API 路径、入参、出参或错误语义变化。
+- Runtime Kit manifest 或公开 import path 变化。
+- 构建 snapshot、release artifact 或回源协议变化。
+- Editor 依赖的工具说明、AI 配置或资源结构变化。
+
+### 运行命令
+
+```powershell
+pnpm run test:contracts
+```

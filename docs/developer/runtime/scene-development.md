@@ -87,11 +87,11 @@ usePageScene({ root, define(scene) {
 
 一页最多一个自动发声主媒体，其余自动视频显式 muted；循环只允许 ambient。prepare 不播放，run 才请求许可，ended 才实际完成。播放受阻时在当前 Runtime frame 出现“允许播放”按钮，必须当前窗口的点击恢复；Editor 父窗口和演讲者控制台不能代理用户手势。内容、Scene 媒体与 Deck cue 共用窗口 AudioBus 的静音与分组音量，离页清除重试和旧回执；静态上下文零通道与零播放。
 
-交互 cue 使用 `@runtime-kit/public/composables/audio/useAudioCue.v1`；playCue 返回 Promise，等待真实许可回执后得到 played/skipped/unavailable，不等待 cue 结束，不参与 Scene 完成聚合。AssetAudio/Video.v2 已删除，旁白/cue 功能门也已删除，默认开放不代表 C3 实机发声通过。完整字段见[音频契约](../runtime-integration/audio/contract.md)。
+交互 cue 使用 `@runtime-kit/public/composables/audio/useAudioCue.v1`；playCue 返回 Promise，等待真实许可回执后得到 played/skipped/unavailable，不等待 cue 结束，不参与 Scene 完成聚合。AssetAudio/Video.v2 已删除，旁白/cue 功能门也已删除，默认开放不代表 C3 实机发声通过。完整字段见[音频契约](./audio-contract.md)。
 
 ## 维护约束
 
-变更编排、静态声明或宿主衔接时，保持版本化公开路径、最小充分测试、静态截图和导出回归；未验证边界见[待验证清单](../projects/pending-verification.md#7-页内编排与放映收敛沿用项未支持边界与推迟候选)。
+变更编排、静态声明或宿主衔接时，保持版本化公开路径、最小充分测试、静态截图和导出回归；未验证边界见[待验证清单](../../plans/pending-verification.md#7-页内编排与放映收敛沿用项未支持边界与推迟候选)。
 
 ## Presenter v5
 

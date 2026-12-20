@@ -10,7 +10,7 @@ from app.main import create_app
 
 pytestmark = pytest.mark.unit
 
-# Top 操作矩阵（与 docs/developer/architecture/dual-entry-contract-matrix.md 同步）
+# Top 操作矩阵（与 docs/developer/architecture/contract-and-queue-observation.md 同步）
 # 每项：(操作名, Internal 路径或 None, External 路径, 对齐类型, 有意差异说明或 None)
 TOP_OPERATIONS: list[tuple[str, str | None, str, str, str | None]] = [
     (

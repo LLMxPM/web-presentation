@@ -16,7 +16,7 @@
 - [业务动作](../../../backend/app/api/workspace_actions.py)和 External operation 分别登记。先按可见空间过滤再分页，详情和写入按真实对象再验。客户端的 `permissions` 仅用于界面。跨空间移动涉及已协作空间时返回 `409 WORKSPACE_MOVE_UNSUPPORTED`。
 - 授权快照包含账号、空间、成员三个版本。受保护写入在提交前复核。成员关系、账号或空间变更与[在途任务撤销](../../../backend/app/services/workspace_revocation.py)在同一事务内生效，共享截图保留仍有效的订阅。重新加入、恢复和重新启用均不能恢复旧授权。
 - 初次接受邀请记录 `collaboration_started_at`。后续覆盖写入按[接口基线](../reference/api-contracts.md#协作写入)检查。成员减少和关闭试用开关均不清除此时间。
-- 关于试用开关、迁移和待验证边界，见[发布检查](../../deployment/release-checklist.md#工作空间协作)。
+- 关于试用开关、迁移和待验证边界，见[发布检查](../../plans/release-checklist.md#工作空间协作)。
 
 ## Runtime 权限边界
 
