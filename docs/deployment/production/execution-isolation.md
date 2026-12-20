@@ -42,7 +42,7 @@
 | Runtime 自身健康/预览端口 | 可选 | 不需要 | 构建角色只在 `runtime-jobs-net` |
 | 公网 / Gateway | 不需要 | **不需要** | `runtime-build` 不挂 `platform-net` |
 
-## 3. 操作系统边界（W01 实现）
+## 3. 操作系统边界
 
 生产镜像（`runtime/Dockerfile`）建立两个系统用户：
 

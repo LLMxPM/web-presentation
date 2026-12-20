@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "description": "音频资源、AssetAudio、项目音量与 cue 的共享正反例；字段语义以 docs/developer/runtime-integration/audio/contract.md 为准。",
+  "description": "音频资源、AssetAudio、项目音量与 cue 的共享正反例；字段语义以 docs/developer/runtime/audio-contract.md 为准。",
   "resource": {
     "extensions": {
       ".mp3": ["audio/mpeg"],
