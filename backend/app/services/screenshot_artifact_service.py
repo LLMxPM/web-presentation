@@ -8,8 +8,10 @@ from typing import Any
 
 from fastapi import Request
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import AppException
+from app.db.tx import commit_end_read
 from app.models.page import Page
 from app.models.page_screenshot_artifact import PageScreenshotArtifact
 from app.services.file_auth_service import FileAuthService
@@ -47,19 +49,26 @@ def resolve_screenshot_object(page: Page, screenshot_id: str) -> tuple[str, str]
     return key, f"{name}{suffix}.png"
 
 
-async def serve_screenshot(request: Request, page: Page, screenshot_id: str, *, download: bool = False) -> Any:
-    """在调用方完成页面鉴权后读取截图；旧可变 key 不进入不可变对象缓存。"""
+async def serve_screenshot(
+    request: Request, page: Page, screenshot_id: str, *, session: AsyncSession, download: bool = False,
+) -> Any:
+    """复用鉴权的只读会话定位截图，在打开文件或访问对象存储前归还连接。"""
     key, filename = resolve_screenshot_object(page, screenshot_id)
     if re.fullmatch(r"[a-f0-9]{64}", screenshot_id):
-        from app.db.session import get_session_factory
-        async with get_session_factory()() as session:
-            mapped_key = await session.scalar(select(PageScreenshotArtifact.storage_key).where(
-                PageScreenshotArtifact.page_id == page.id, PageScreenshotArtifact.workspace_id == page.workspace_id,
-                PageScreenshotArtifact.sha256 == screenshot_id, PageScreenshotArtifact.expires_at.is_(None)).limit(1))
-            key = mapped_key or key
+        mapped_key = await session.scalar(
+            select(PageScreenshotArtifact.storage_key).where(
+                PageScreenshotArtifact.page_id == page.id,
+                PageScreenshotArtifact.workspace_id == page.workspace_id,
+                PageScreenshotArtifact.sha256 == screenshot_id,
+                PageScreenshotArtifact.expires_at.is_(None),
+            ).limit(1)
+        )
+        key = mapped_key or key
     match = re.fullmatch(rf"page-screenshots/{int(page.id)}/objects/([a-f0-9]{{64}})\.png", key)
     if not match:
         match = re.fullmatch(r"page-screenshots/staged/\d+/[a-f0-9]{32}/([a-f0-9]{64})\.png", key)
+    # 此后只使用已解析的值，避免文件传输期间再次加载 ORM 属性。
+    await commit_end_read(session)
     storage = ObjectStorageService()
     if match:
         return await FileAuthService.serve_protected_file(

@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import TimeoutError as SQLAlchemyTimeoutError
 
 from app.core.background_loop_guard import BackgroundLoopErrorGuard
 
@@ -94,6 +95,24 @@ def test_guard_summarizes_db_connectivity_error_without_traceback_and_throttles(
     assert all(record.exc_info is None for record in caplog.records)
     assert "secret" not in caplog.records[0].getMessage()
     assert caplog.records[1].suppressed_failures == 2  # type: ignore[attr-defined]
+
+
+def test_guard_reports_pool_timeout_separately(caplog) -> None:
+    """池耗尽保留后台事件名，与同类型的普通连接超时分别节流。"""
+    guard = BackgroundLoopErrorGuard(loop_name="queue", base_interval=1)
+    logger = logging.getLogger("test.background_loop_guard.pool")
+    for code in (None, "3o7r", "3o7r"):
+        guard.record_failure(
+            logger, SQLAlchemyTimeoutError("connection timed out", code=code),
+            event="queue.failed", message="轮询失败", database_url="sqlite+aiosqlite:///test.db",
+        )
+
+    assert len(caplog.records) == 2
+    first, second = caplog.records
+    assert not hasattr(first, "db_error")
+    assert second.db_error == "pool_timeout" and second.event == "queue.failed"
+    assert "连接池等待超时" in second.getMessage()
+    assert "DATABASE_CONNECT_TIMEOUT_SECONDS" not in second.getMessage()
 
 
 def test_guard_logs_traceback_once_for_non_db_error_changes_and_recovery(caplog) -> None:

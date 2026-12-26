@@ -17,6 +17,7 @@ from app.core.config import get_settings
 from app.core.exceptions import AppException
 from app.core.time_utils import normalize_utc, utc_now
 from app.db.session import get_session_factory
+from app.db.tx import commit_end_read
 from app.models.api_access_token import (
     ApiAccessToken,
     ApiAccessTokenScope,
@@ -521,6 +522,8 @@ class ApiAccessTokenService:
         except Exception as exc:
             logger.warning("运行态节流检查异常: %s", exc)
 
+        # 鉴权只读阶段已经完成。先归还连接，再由独立短事务写入使用记录。
+        await commit_end_read(self.session)
         try:
             session_factory = get_session_factory()
             async with session_factory() as session:

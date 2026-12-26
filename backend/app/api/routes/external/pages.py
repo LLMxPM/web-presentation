@@ -643,4 +643,4 @@ async def get_external_page_screenshot_content(
             headers={"Cache-Control": "no-store"},
         )
     await auth.ensure_workspace_access(x_workspace_id, session)
-    return await serve_screenshot(request, page, screenshot_id, download=download == 1)
+    return await serve_screenshot(request, page, screenshot_id, session=session, download=download == 1)
