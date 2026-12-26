@@ -11931,6 +11931,132 @@
         }
       }
     },
+    "/api/admin/backups/jobs/{job_id}/abandon": {
+      "post": {
+        "tags": [
+          "admin-backups"
+        ],
+        "summary": "Abandon Missing",
+        "description": "逐条确认放弃缺失的历史引用，仅允许经密码复核的平台管理员执行。",
+        "operationId": "abandon_missing_api_admin_backups_jobs__job_id__abandon_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "wp_user_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Wp User Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AbandonMissing"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/backups/rebind": {
+      "post": {
+        "tags": [
+          "admin-backups"
+        ],
+        "summary": "Rebind",
+        "description": "轻量恢复后允许重新关联已有存储，不移动原件或修改环境变量。",
+        "operationId": "rebind_api_admin_backups_rebind_post",
+        "parameters": [
+          {
+            "name": "wp_user_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Wp User Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorageRebind"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/backups/check": {
       "post": {
         "tags": [
@@ -12221,6 +12347,26 @@
         "description": "手动创建一个不会自动过期的恢复点。",
         "operationId": "create_snapshot_api_admin_backups_snapshots_post",
         "parameters": [
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "independent",
+                    "lightweight"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mode"
+            }
+          },
           {
             "name": "wp_user_session",
             "in": "cookie",
@@ -12874,7 +13020,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RestoreConfirmation"
+                "$ref": "#/components/schemas/RestoreExecution"
               }
             }
           }
@@ -29238,6 +29384,27 @@
   },
   "components": {
     "schemas": {
+      "AbandonMissing": {
+        "properties": {
+          "password": {
+            "type": "string",
+            "format": "password",
+            "title": "Password",
+            "writeOnly": true
+          },
+          "record": {
+            "$ref": "#/components/schemas/MissingRecord"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "password",
+          "record"
+        ],
+        "title": "AbandonMissing",
+        "description": "管理员确认指定失败任务中的单条历史引用。"
+      },
       "AgentActiveRunItem": {
         "properties": {
           "run_id": {
@@ -30550,6 +30717,11 @@
           "url": {
             "type": "string",
             "title": "Url"
+          },
+          "missing_confirmed": {
+            "type": "boolean",
+            "title": "Missing Confirmed",
+            "default": false
           },
           "preview_available": {
             "type": "boolean",
@@ -34086,6 +34258,28 @@
             ],
             "title": "Download Until"
           },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "independent",
+                  "lightweight"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/MissingRecord"
+            },
+            "type": "array",
+            "title": "Missing"
+          },
           "archive_bytes": {
             "type": "integer",
             "title": "Archive Bytes",
@@ -34311,6 +34505,11 @@
             ],
             "title": "Restore Id"
           },
+          "can_rebind": {
+            "type": "boolean",
+            "title": "Can Rebind",
+            "default": false
+          },
           "restore_session_id": {
             "anyOf": [
               {
@@ -34365,15 +34564,24 @@
             "title": "Monthly",
             "default": 6
           },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "independent",
+              "lightweight"
+            ],
+            "title": "Mode",
+            "default": "independent"
+          },
           "screenshots": {
             "type": "boolean",
             "title": "Screenshots",
-            "default": true
+            "default": false
           },
           "builds": {
             "type": "boolean",
             "title": "Builds",
-            "default": true
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -34392,6 +34600,15 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "independent",
+              "lightweight"
+            ],
+            "title": "Mode",
+            "default": "independent"
           },
           "automatic": {
             "type": "boolean",
@@ -40412,6 +40629,42 @@
         ],
         "title": "MessageResponse",
         "description": "简单操作响应，用于删除、登出等无需复杂数据的场景。"
+      },
+      "MissingRecord": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "history",
+              "attachment"
+            ],
+            "title": "Kind"
+          },
+          "record_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Record Id"
+          },
+          "workspace_id": {
+            "type": "integer",
+            "title": "Workspace Id"
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Digest"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "record_id",
+          "workspace_id",
+          "digest"
+        ],
+        "title": "MissingRecord",
+        "description": "单次任务遇到的历史引用，不向管理端暴露文件地址。"
       },
       "ModelCatalogSyncItem": {
         "properties": {
@@ -47201,6 +47454,33 @@
         "title": "RestoreConfirmation",
         "description": "预检标识绑定本次选定的备份和目标。"
       },
+      "RestoreExecution": {
+        "properties": {
+          "password": {
+            "type": "string",
+            "format": "password",
+            "title": "Password",
+            "writeOnly": true
+          },
+          "confirmation": {
+            "type": "string",
+            "title": "Confirmation"
+          },
+          "use_historical": {
+            "type": "boolean",
+            "title": "Use Historical",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "password",
+          "confirmation"
+        ],
+        "title": "RestoreExecution",
+        "description": "仅在生成副本前接受明确选择，后续启用不得变更目标。"
+      },
       "RestoreKey": {
         "properties": {
           "key": {
@@ -47334,6 +47614,21 @@
           "can_activate": {
             "type": "boolean",
             "title": "Can Activate",
+            "default": false
+          },
+          "storage_target": {
+            "type": "string",
+            "title": "Storage Target",
+            "default": ""
+          },
+          "historical_target": {
+            "type": "string",
+            "title": "Historical Target",
+            "default": ""
+          },
+          "use_historical": {
+            "type": "boolean",
+            "title": "Use Historical",
             "default": false
           },
           "required_bytes": {
@@ -47776,6 +48071,61 @@
         ],
         "title": "SlideshowTransition",
         "description": "整页翻页动画设置，none 时长必须为 0。"
+      },
+      "StorageRebind": {
+        "properties": {
+          "password": {
+            "type": "string",
+            "format": "password",
+            "title": "Password",
+            "writeOnly": true
+          },
+          "driver": {
+            "type": "string",
+            "enum": [
+              "local",
+              "s3"
+            ],
+            "title": "Driver"
+          },
+          "endpoint": {
+            "type": "string",
+            "title": "Endpoint",
+            "default": ""
+          },
+          "bucket": {
+            "type": "string",
+            "title": "Bucket",
+            "default": ""
+          },
+          "access_key": {
+            "type": "string",
+            "format": "password",
+            "title": "Access Key",
+            "default": "",
+            "writeOnly": true
+          },
+          "secret_key": {
+            "type": "string",
+            "format": "password",
+            "title": "Secret Key",
+            "default": "",
+            "writeOnly": true
+          },
+          "region": {
+            "type": "string",
+            "title": "Region",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "password",
+          "driver"
+        ],
+        "title": "StorageRebind",
+        "description": "轻量回滚后的存储关联只接受已知驱动及 S3 字段，禁止任意宿主路径。"
       },
       "StyleConfiguration": {
         "properties": {

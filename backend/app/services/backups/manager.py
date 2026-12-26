@@ -9,8 +9,14 @@ from zoneinfo import ZoneInfo
 
 from app.core.config import get_settings
 from app.core.time_utils import utc_now
-from app.db.backup import SnapshotError
-from app.schemas.backup import BackupActivation, BackupJob, BackupOverview, BackupPolicy
+from app.db.backup import SnapshotError, check_dump_client
+from app.schemas.backup import (
+    BackupActivation,
+    BackupJob,
+    BackupMode,
+    BackupOverview,
+    BackupPolicy,
+)
 
 from .crypto import BackupError, Cancelled
 from .engine import compatible, create, validate
@@ -125,10 +131,17 @@ class BackupManager:
         """主动检测才试写，不让概览轮询产生文件或初始化密钥。"""
         async with self.guard:
             self.ensure_idle()
-            free = await asyncio.to_thread(prepare, get_settings(), initialize)
+            settings = get_settings()
+            free = await asyncio.to_thread(prepare, settings, initialize)
+            try:
+                client = "" if initialize else await asyncio.to_thread(check_dump_client, settings.database_url)
+            except SnapshotError as exc:
+                raise BackupError(str(exc)) from exc
             self.usage = (0.0, 0, 0)
             result = await asyncio.to_thread(self.overview)
             result.free_bytes = free
+            if client and result.state in {"ready", "key_pending", "not_initialized"}:
+                result.notice = client
             if initialize:
                 logger.info("管理员 %s 初始化备份仓库", operator)
             return result
@@ -162,7 +175,7 @@ class BackupManager:
 
     async def start(
         self, action: str, operator: str, sid: str | None = None, activation: BackupActivation | None = None,
-        owner: str | None = None,
+        owner: str | None = None, mode: BackupMode | None = None,
     ) -> BackupJob:
         """分配任务后立即返回；已受理的任务独立于请求连接。"""
         async with self.guard:
@@ -176,6 +189,7 @@ class BackupManager:
             if sid and not (vault.snapshots / f"{sid}.meta").is_file():
                 raise BackupError("恢复点不存在。")
             progress = Progress(action, sid or uuid4().hex, operator)
+            progress.job.mode = mode
             if action == "export" and owner:
                 self.exports.owners[progress.job.id] = owner
             self.current = progress
@@ -235,7 +249,9 @@ class BackupManager:
                             raise Cancelled("计划已变更。")
                         vault.write("scheduled", now.date().isoformat())
                     try:
-                        policy = activation.policy if activation else None
+                        policy = activation.policy if activation else vault.policy()
+                        if job.mode:
+                            policy = policy.model_copy(update={"mode": job.mode})
                         asyncio.run(create(vault, settings, self.window, progress, auto, policy))
                         if activation:
                             commit_policy(vault, activation.policy)
@@ -253,10 +269,15 @@ class BackupManager:
                     item = vault.summary(job.snapshot_id)
                     validate(vault, item, progress)
                     compatible(item)
-                    job.message = "文件、密钥与迁移版本校验通过。恢复时还需检查目标空间和权限。"
+                    job.mode = item.mode
+                    job.message = ("轻量回滚点校验通过，未检查外部文件。"
+                                   if item.mode == "lightweight" else "文件、密钥与迁移版本校验通过。恢复时还需检查目标空间和权限。")
                 elif job.action == "export":
-                    self.exports.build(vault, vault.summary(job.snapshot_id), progress, settings)
-                    job.message = "加密包已生成，请在一小时内下载并单独保管原恢复密钥。"
+                    item = vault.summary(job.snapshot_id)
+                    job.mode = item.mode
+                    self.exports.build(vault, item, progress, settings)
+                    scope = "轻量包不含外部文件。" if item.mode == "lightweight" else ""
+                    job.message = scope + "加密包已生成，请在一小时内下载并单独保管原恢复密钥。"
                 elif job.action == "delete":
                     vault.summary(job.snapshot_id)
                     progress.begin("删除并回收无引用文件")

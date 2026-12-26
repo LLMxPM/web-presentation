@@ -9,6 +9,8 @@ import time
 from pathlib import Path
 from urllib.request import ProxyHandler, build_opener
 
+from app.services.backups.crypto import BackupError
+from app.services.backups.layout import bind_environment
 from app.services.backups.lite import directory, publish, state
 
 ROOT = Path("/app/backend/data")
@@ -29,6 +31,11 @@ def environment(root: Path, version: str, trial=False):
     env = os.environ.copy()
     env["WP_LITE_VOLUME"] = str(root)
     env.pop("WP_LITE_TRIAL", None)
+    settings = {}
+    if not version and (root / ".wp-ever-active").exists():
+        db = root / DB
+        if db.is_symlink() or not db.is_file() or not db.stat().st_size:
+            raise BackupError("卷根数据库缺失，禁止初始化空库。")
     if version:
         data = directory(root, version)
         for name in (DB, "runtime_rsa_key.pem", "ai_secret.key", "restore-settings.json"):
@@ -40,7 +47,6 @@ def environment(root: Path, version: str, trial=False):
             DATABASE_URL=f"sqlite+aiosqlite:///{data}/{DB}",
             PAGE_SCREENSHOT_LOCAL_ROOT=str(data),
             RUNTIME_RSA_KEY_ID=settings["runtime_rsa_key_id"],
-            ASSET_STORAGE_DRIVER="local",
             AI_SECRET_ENCRYPTION_KEY="",
             RUNTIME_RSA_PRIVATE_KEY="",
             RUNTIME_RSA_PRIVATE_KEY_FILE="",
@@ -48,6 +54,7 @@ def environment(root: Path, version: str, trial=False):
         if trial:
             env["WP_LITE_TRIAL"] = version
             env["PLATFORM_LITE_RUN_MIGRATIONS"] = "false"
+    bind_environment(env, root, version, settings, trial)
     return env
 
 
@@ -113,7 +120,7 @@ def run(root: Path, script: str):
                         success = True
                         break
                     time.sleep(1)
-            except (OSError, ValueError, KeyError, TypeError):
+            except (BackupError, OSError, ValueError, KeyError, TypeError):
                 print("Lite 候选启动失败，正在回退。", flush=True)
             if not success and child:
                 terminate(child)

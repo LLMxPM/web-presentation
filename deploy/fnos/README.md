@@ -57,7 +57,8 @@ curl -sS -D - -o /dev/null \
 
 ## 数据与验证
 
-- fnOS 的 `TRIM_PKGVAR` 目录保存 `web-presentation.env`、`data/` 和 `backups/`。容器启动时读取访问地址，并用安装向导提供的密码初始化 `admin`。初始化成功后删除权限为 `0600` 的一次性密码文件，已有账号沿用原密码。`data/` 挂载到 `/app/backend/data`，`backups/` 挂载到 `/app/backups`。管理员可在平台管理中[开启应用备份](../../docs/deployment/operations/application-backup.md)。卸载前请另存完整仓库和恢复密钥，保留行为需在目标 fnOS 版本上验证。
+- 私有路径由 TRIM_PKGVAR 提供，保留配置、实例清单和 data/。通过[飞牛资源声明](https://developer.fnnas.com/docs/core-concepts/resource/)创建 objects 与 backups，共享路径通过 TRIM_DATA_SHARE_PATHS 和应用 share 软链定位。容器从私有清单取得实例与仓库编号。首次启动按向导初始化管理员并删除一次性密码，保留数据重装沿用原密码。初始化、数据库迁移及 Backend 通过 setpriv 使用私有安装记录所属 UID/GID，避免容器创建仅 root 可清理的目录。
+- 参照[应用文件和卸载说明](../../docs/deployment/lite/fnos.md)分别验证三档卸载、保留数据重装、拒绝旧包、重置后默认隔离及授权接管、密钥不符和重新启用计划。核对打包后的 `cmd/storage_checks` 与 Compose 指向同一镜像摘要，确认应用账号能查询 Docker 停机状态并运行只读验仓容器。实机检查应用账号 ACL、容器写入、重建后的版本绑定、共享目录中无关文件保留，以及权限不足时的失败提示。
 - 覆盖升级时在向导中确认当前服务端口。早期测试包使用 `18080`。直连端口为 `80` 时，升级会从工作台、预览和 CORS 的 HTTP 地址中去除默认端口，保留端口映射、预览模式、账号和业务数据。
 - 旧地址包含非标准 IPv4 时，升级会在写入前停止。先停服并备份 `web-presentation.env`，将报错项改为标准点分十进制 IPv4 或有效主机名。同步核对 `CORS_ORIGINS` 与工作台地址一致，启用隔离时确保预览主机名独立，然后重新升级。
 - 包名为 `web-presentation` 的早期测试包属于另一个应用。切换到正式包名前，先停止旧应用并备份其私有目录，避免容器名称和监听端口冲突。
@@ -68,7 +69,7 @@ curl -sS -D - -o /dev/null \
 
 按[飞牛上架指南](https://developer.fnnas.com/docs/quick-started/publish-application/)和[应用上架协议及审核规则附件](https://developer.fnnas.com/app-publishing/)检查最终签名包。以下是本项目的复核方法。
 
-每次发布前按实际改动更新 [Manifest](./web-presentation/manifest) 中的 `changelog`。包内只使用应用私有目录，关闭授权目录设置。容器的 Backend、Runtime 和 Renderer 只监听回环地址，Docker 标准输出日志按每份 10 MiB、最多 3 份轮转，业务数据和备份另行管理。
+每次发布前按实际改动更新 [Manifest](./web-presentation/manifest) 中的 `changelog`。包内声明两个应用共享目录，私有数据独立保存，不申请其他用户目录。容器的 Backend、Runtime 和 Renderer 只监听回环地址，Docker 标准输出日志按每份 10 MiB、最多 3 份轮转，业务数据和备份另行管理。
 
 容器仅解析向导生成的配置字段。曾手动扩展 `web-presentation.env` 的实例，升级前应备份并核对[允许的字段和格式](./web-presentation/app/docker/read-config.sh)。不支持额外 Shell 命令。安装和升级后应在未登录时访问工作台的 `/fnos-privacy.html`，确认能看到随包提供的说明。
 

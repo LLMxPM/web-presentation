@@ -1,0 +1,107 @@
+#!/bin/bash
+# 文件功能：按飞牛私有归属清单定位独立实例，拒绝旧布局及越界目录。
+
+# 路径由应用中心提供，不能从可见的共享文件或向导参数中取得。
+resolve_storage() {
+    [[ -n ${TRIM_PKGVAR:-} && -d $TRIM_PKGVAR ]] || fail_install '应用私有目录未就绪。'
+    private=$(realpath -e -- "$TRIM_PKGVAR") || fail_install '无法定位私有目录。'
+    [[ $private == */@appdata/com.llmxpm.web-presentation ]] || fail_install '无法核实应用私有目录归属。'
+    layout="$private/.wp-layout"
+    [[ ! -L $layout && ! -L $private/data ]] || fail_install '应用目录不能使用额外的符号链接。'
+    local share root
+    objects='' backups=''
+    IFS=: read -ra paths <<< "${TRIM_DATA_SHARE_PATHS:-/var/apps/com.llmxpm.web-presentation/share/objects:/var/apps/com.llmxpm.web-presentation/share/backups}"
+    for share in "${paths[@]}"; do
+        root=$(realpath -e -- "$share") || fail_install '请检查飞牛应用文件目录和权限。'
+        case "$root" in
+            */@appshare/web-presentation/objects) objects=$root ;;
+            */@appshare/web-presentation/backups) backups=$root ;;
+        esac
+    done
+    [[ -d $objects && -d $backups ]] || fail_install '应用文件目录必须包含 objects 和 backups。'
+}
+
+# 私有目录中的合法编号和清单必须同时存在。
+read_layout() {
+    [[ -f $layout/current && ! -L $layout/current ]] || fail_install '早期测试包不支持直接升级，请先导出独立备份并另存恢复密钥。'
+    read -r instance repository < "$layout/current" || fail_install '无法读取实例编号。'
+    [[ $instance =~ ^[0-9a-f]{32}$ && $repository =~ ^[0-9a-f]{32}$ ]] || fail_install '实例编号无效。'
+    [[ -f $layout/objects-$instance && -f $layout/backups-$repository ]] || fail_install '应用目录归属不完整。'
+    [[ ! -L $objects/$instance && ! -L $backups/$repository ]] || fail_install '实例目录不能是软链接。'
+}
+
+. "$(dirname -- "$0")/storage_checks"
+
+# 挂载目录只能在本机分配的安装编号下创建。安装重试时核对已登记身份。
+prepare_share() {
+    local kind=$1 path=$2 marker=$2/.wp-ready
+    if [[ $kind == backups ]]; then marker="$path/.wp-repository"; fi
+    if [[ -f $layout/$kind-$instance ]]; then
+        check_owner "$kind" "$instance" "$path"
+        return
+    fi
+    if [[ ! -e $path ]]; then mkdir -- "$path"; fi
+    check_tree "$path"
+    [[ ! -L $marker && ( ! -e $marker || $(cat "$marker") == "$instance" ) ]] || fail_install '共享目录归属异常。'
+    if [[ ! -e $marker ]]; then
+        [[ -z $(find "$path" -mindepth 1 -maxdepth 1 -print -quit) ]] || fail_install '共享目录非空。'
+        (set -C; printf '%s' "$instance" > "$marker")
+    fi
+    write_record "$layout/$kind-$instance" "$(stat -c '%d:%i' -- "$path")"
+}
+
+# 保留数据重装不允许在缺失活动记录或数据库时初始化新管理员。
+prepare_layout() {
+    resolve_storage
+    [[ ! -e $layout/removing ]] || fail_install '上次清理未完成，请先核对数据并继续卸载。'
+    if [[ -f $layout/current ]]; then
+        read_layout
+        check_owner objects "$instance" "$objects/$instance"
+        check_owner backups "$repository" "$backups/$repository"
+        check_owner private "$instance" "$private/data"
+        if [[ ! -s $private/data/.wp-active.json ]]; then
+            [[ ! -e $private/data/.wp-ever-active && ! -e $private/data/.wp-active.copy.json && ! -e $private/data/.wp-versions ]] || fail_install '活动版本指针缺失，禁止重新初始化。'
+            [[ -s $private/data/web_presentation.db || -f $private/data/.wp-first-start ]] || fail_install '原数据库缺失，请先恢复。'
+        fi
+        rm -f -- "$layout/installing"
+        return
+    fi
+    mkdir -p -- "$layout"
+    local selected= latest=
+    if [[ -f $layout/retained ]]; then read -r latest < "$layout/retained"; fi
+    if [[ ${wizard_takeover:-no} == yes ]]; then
+        selected=${wizard_repository:-$latest}
+        [[ $selected =~ ^[0-9a-f]{32}$ && -f $layout/retained-$selected ]] || fail_install '没有匹配的可接管仓库，请核对编号。'
+        verify_repo "$selected" "$layout" "key-$selected"
+        [[ $verified != empty ]] || fail_install '原仓库为空。'
+    fi
+    if [[ -f $layout/installing ]]; then
+        read -r instance repository < "$layout/installing"
+        [[ $instance =~ ^[0-9a-f]{32}$ && $repository == "${selected:-$instance}" ]] || fail_install '请使用上次相同的接管选项重试未完成安装。'
+    else
+        if [[ -d $private/data ]]; then
+            [[ -z $(find "$private/data" -mindepth 1 -maxdepth 1 -print -quit) && -w $private/data && -r $private/data ]] || fail_install '发现原数据，不能覆盖安装。'
+        fi
+        [[ ! -e $private/backups && ! -e $private/web-presentation.env ]] || fail_install '发现旧版或未完成的安装，已停止以保护原数据。'
+        instance=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+        [[ $instance =~ ^[0-9a-f]{32}$ ]] || fail_install '无法生成实例编号。'
+        repository=${selected:-$instance}
+        write_record "$layout/installing" "$instance $repository"
+    fi
+    prepare_share objects "$objects/$instance"
+    mkdir -p -- "$private/data"
+    printf '%s' "$instance" > "$private/data/.wp-instance"
+    touch "$private/data/.wp-first-start"
+    if [[ $repository != "$instance" ]]; then
+        touch "$private/data/.wp-takeover"
+        cp -- "$layout/key-$repository" "$private/data/backup.key"
+        cmp -s "$layout/key-$repository" "$private/data/backup.key" || fail_install '恢复密钥复制失败。'
+    else
+        prepare_share backups "$backups/$repository"
+    fi
+    write_record "$layout/private-$instance" "$(stat -c '%d:%i' -- "$private/data")"
+    write_record "$layout/owner-$instance" "$repository"
+    sync -f "$private/data"
+    write_record "$layout/current" "$instance $repository"
+    rm -f -- "$layout/installing"
+}

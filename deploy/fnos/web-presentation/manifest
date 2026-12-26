@@ -13,5 +13,5 @@ os_min_version=1.2.1200
 service_port=${wizard_port}
 checkport=true
 disable_authorization_path=true
-changelog=服务端口仅使用 IPv4，内部服务仅在容器内回环访问。新增隐私说明，新安装需明确填写预览入口，升级保留原配置。
+changelog=对象与备份使用独立应用文件目录。新增轻量回滚、重装授权和三种卸载方式。早期测试包请先导出独立备份并另存恢复密钥，不支持原地升级。
 ctl_stop=true

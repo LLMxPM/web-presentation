@@ -14,13 +14,20 @@ const bash = windows
 const cmd = 'deploy/fnos/web-presentation/cmd'
 const config = 'web-presentation.env'
 let dir: string
+let sandbox: string
+let share: string
 
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wp-fnos-'))
+  sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'wp-fnos-'))
+  dir = path.join(sandbox, '@appdata', 'com.llmxpm.web-presentation')
+  share = path.join(sandbox, '@appshare', 'web-presentation')
+  for (const part of [dir, path.join(share, 'objects'), path.join(share, 'backups')]) {
+    fs.mkdirSync(part, { recursive: true })
+  }
 })
 
 afterEach(() => {
-  fs.rmSync(dir, { recursive: true, force: true })
+  fs.rmSync(sandbox, { recursive: true, force: true })
 })
 
 /** 仅在独立目录中执行测试脚本，保留错误输出以便定位失败原因。 */
@@ -33,17 +40,27 @@ function run(script: string, env: Record<string, string>) {
 }
 
 /** 使用向导参数调用真实生命周期入口，应用数据落在当前测试目录。 */
-function lifecycle(script: string, business: string, preview: string, port = '18080') {
-  return run(`bash cmd/${script}`, {
+function lifecycle(script: string, business: string, preview: string, port = '18080', extra: Record<string, string> = {}) {
+  return run(`export PATH="$PWD:$PATH"; bash cmd/${script}`, {
     TRIM_PKGVAR: '.', TRIM_TEMP_LOGFILE: './error.log', TRIM_SERVICE_PORT: port,
     wizard_access_mode: business.startsWith('https:') ? 'proxy' : 'lan',
     wizard_business_host: business, wizard_preview_host: preview, wizard_port: port,
     wizard_admin_password: 'temporary-test-only', wizard_timezone: 'UTC',
+    TRIM_DATA_SHARE_PATHS: '../../@appshare/web-presentation/objects:../../@appshare/web-presentation/backups',
+    ...extra,
   })
 }
 
 describe('飞牛浏览器地址', () => {
   beforeEach(() => {
+    // 隔离宿主 Docker，模拟停止状态、查询失败及只读验仓结果。
+    fs.writeFileSync(path.join(dir, 'docker'), `#!/bin/bash
+case "$1" in
+  ps) [[ $TEST_STATE != denied ]] || exit 1; echo "$TEST_STATE" ;;
+  run) [[ $TEST_STATE != badkey ]] || exit 1; echo independent ;;
+  *) exit 1 ;;
+esac
+`, { mode: 0o755 })
     fs.cpSync(cmd, path.join(dir, 'cmd'), { recursive: true })
     fs.copyFileSync('deploy/fnos/web-presentation/app/docker/read-config.sh', path.join(dir, 'read-config.sh'))
     if (windows) {
@@ -61,6 +78,96 @@ describe('飞牛浏览器地址', () => {
     expect(preview).toBeDefined()
     expect(preview.initValue).toBeUndefined()
   })
+
+  it('拒绝覆盖未登记的旧数据', () => {
+    fs.mkdirSync(path.join(dir, 'data'))
+    fs.writeFileSync(path.join(dir, 'data/web_presentation.db'), 'legacy')
+    expect(lifecycle('install_callback', 'nas', 'preview').status).toBe(1)
+    expect(fs.existsSync(path.join(dir, 'data'))).toBe(true)
+  })
+
+  it.each(['yes', 'no'])('保留、重置、重装接管 %s 和彻底卸载只处理登记目录', (takeover) => {
+    const install = () => lifecycle('install_callback', 'nas', 'preview', '18080', { wizard_takeover: takeover })
+    const uninstall = (wizard_removal = 'keep', wizard_confirm_removal = '') =>
+      lifecycle('uninstall_init', 'nas', 'preview', '18080', { wizard_removal, wizard_confirm_removal })
+    const current = () => fs.readFileSync(path.join(dir, '.wp-layout/current'), 'utf8').trim().split(' ')
+    expect(lifecycle('install_callback', 'nas', 'preview').status).toBe(0)
+    const [instance, repo] = current()
+    const key = path.join(dir, 'data/backup.key')
+    const identity = path.join(share, 'backups', repo, 'identity')
+    fs.writeFileSync(identity, 'vault')
+    fs.writeFileSync(key, 'secret')
+    fs.writeFileSync(path.join(share, 'objects/other'), 'untouched')
+    expect(uninstall().status).toBe(0)
+    expect(install().status).toBe(0)
+    expect(current()).toEqual([instance, repo])
+    expect(uninstall('reset').status).toBe(1)
+    expect(uninstall('reset', '重置').status).toBe(0)
+    expect(fs.existsSync(path.join(dir, 'data'))).toBe(false)
+    expect(install().status).toBe(0)
+    const [fresh, selected] = current()
+    expect(fresh).not.toBe(instance)
+    expect(selected).toBe(takeover === 'yes' ? repo : fresh)
+    expect(fs.existsSync(key)).toBe(takeover === 'yes')
+    expect(fs.existsSync(path.join(dir, 'data/.wp-takeover'))).toBe(takeover === 'yes')
+    expect(uninstall('purge', '重置').status).toBe(1)
+    expect(fs.readFileSync(identity, 'utf8')).toBe('vault')
+    expect(fs.existsSync(path.join(share, 'objects', instance))).toBe(true)
+    const purge = uninstall('purge', '彻底卸载')
+    expect(purge.status, purge.stderr).toBe(0)
+    expect(fs.existsSync(path.join(dir, '.wp-layout'))).toBe(false)
+    expect(fs.readdirSync(path.join(share, 'objects'))).toEqual(['other'])
+    expect(fs.readdirSync(path.join(share, 'backups'))).toEqual([])
+  }, 30000)
+
+  it('停机、密钥或目录归属检查失败时不删除任何数据', () => {
+    expect(lifecycle('install_callback', 'nas', 'preview').status).toBe(0)
+    const [id] = fs.readFileSync(path.join(dir, '.wp-layout/current'), 'utf8').split(' ')
+    const key = path.join(dir, 'data/backup.key')
+    const root = path.join(share, 'objects', id)
+    const identity = path.join(share, 'backups', id, 'identity')
+    fs.writeFileSync(identity, 'vault')
+    const remove = (TEST_STATE = '') => lifecycle('uninstall_init', 'nas', 'preview', '18080', {
+      wizard_removal: 'reset', wizard_confirm_removal: '重置', TEST_STATE,
+    })
+    expect(remove().status).toBe(1)
+    fs.writeFileSync(key, 'secret')
+    for (const state of ['running', 'denied', 'badkey']) expect(remove(state).status).toBe(1)
+    fs.renameSync(root, root + '-original')
+    fs.mkdirSync(root)
+    fs.writeFileSync(path.join(root, '.wp-ready'), id)
+    expect(lifecycle('uninstall_init', 'nas', 'preview', '18080', {
+      wizard_removal: 'purge', wizard_confirm_removal: '彻底卸载',
+    }).status).toBe(1)
+    expect(fs.readFileSync(identity, 'utf8')).toBe('vault')
+    expect(fs.readFileSync(key, 'utf8')).toBe('secret')
+    expect(fs.existsSync(root)).toBe(true)
+  }, 30000)
+
+  it('拒绝接管后再次重置可选旧仓库，接管中断后仍可重试', () => {
+    const install = (wizard_takeover = 'no') => lifecycle('install_callback', 'nas', 'preview', '18080', { wizard_takeover })
+    const reset = () => lifecycle('uninstall_init', 'nas', 'preview', '18080', {
+      wizard_removal: 'reset', wizard_confirm_removal: '重置',
+    })
+    expect(install().status).toBe(0)
+    const [id] = fs.readFileSync(path.join(dir, '.wp-layout/current'), 'utf8').split(' ')
+    const key = path.join(dir, 'data/backup.key')
+    fs.writeFileSync(path.join(share, 'backups', id, 'identity'), 'vault')
+    fs.writeFileSync(key, 'secret')
+    expect(reset().status).toBe(0)
+    expect(install().status).toBe(0)
+    expect(reset().status).toBe(0)
+    const fail = path.join(dir, 'cp')
+    fs.writeFileSync(fail, '#!/bin/bash\nexit 1\n', { mode: 0o755 })
+    expect(install('yes').status).not.toBe(0)
+    expect(fs.readFileSync(path.join(dir, '.wp-layout/key-' + id), 'utf8')).toBe('secret')
+    expect(install().status).toBe(1)
+    fs.unlinkSync(fail)
+    expect(install('yes').status).toBe(0)
+    expect(fs.readFileSync(key, 'utf8')).toBe('secret')
+    fs.writeFileSync(path.join(dir, 'data/.wp-ever-active'), '1')
+    expect(install().status).toBe(1)
+  }, 45000)
 
   it('切换过数据版本的实例重装时不保留临时密码', () => {
     expect(lifecycle('install_callback', 'nas', 'preview').status).toBe(0)
@@ -90,7 +197,7 @@ describe('飞牛浏览器地址', () => {
   ])('安装 %s 和 %s，服务端口 %s', (business, preview, port, workbench, runtime) => {
     const result = lifecycle('install_callback', business, preview, port)
     expect(result.status, result.stderr).toBe(0)
-    expect(fs.statSync(path.join(dir, 'backups')).isDirectory()).toBe(true)
+    expect(fs.readdirSync(path.join(share, 'backups'))).toHaveLength(1)
     const loaded = run('. ./read-config.sh; read_fnos_config web-presentation.env; echo "$CORS_ORIGINS"', {})
     expect(loaded.status, loaded.stderr).toBe(0)
     expect(loaded.stdout.trim()).toBe(JSON.stringify([workbench]))
@@ -119,18 +226,20 @@ describe('飞牛浏览器地址', () => {
 
   it('升级时同步修正旧 HTTP 地址与 CORS，重复执行不改变结果', () => {
     const file = path.join(dir, config)
+    expect(lifecycle('install_callback', 'nas', 'preview', '80').status).toBe(0)
     const old = 'BACKEND_PUBLIC_BASE_URL=http://nas:80\nRUNTIME_PUBLIC_BASE_URL=http://preview:80/runtime\n'
       + 'CORS_ORIGINS=\'["http://nas:80"]\'\nWP_FNOS_SERVICE_PORT=80\n'
     fs.writeFileSync(file, old)
     expect(lifecycle('upgrade_init', 'nas', 'preview', '80').status).toBe(0)
     for (let attempt = 0; attempt < 2; attempt++) {
       expect(lifecycle('upgrade_callback', 'nas', 'preview', '80').status).toBe(0)
-      expect(fs.statSync(path.join(dir, 'backups')).isDirectory()).toBe(true)
+      expect(fs.readdirSync(path.join(share, 'backups'))).toHaveLength(1)
       expect(fs.readFileSync(file, 'utf8')).toBe(old.replaceAll(':80', ''))
     }
   })
 
   it('升级前拒绝旧配置中的非标准 IPv4，不改原配置', () => {
+    expect(lifecycle('install_callback', 'nas', 'preview', '80').status).toBe(0)
     const old = 'BACKEND_PUBLIC_BASE_URL=http://192.168.1.20:18080\nRUNTIME_PUBLIC_BASE_URL=http://0xc0a80114:18080/runtime\n'
     fs.writeFileSync(path.join(dir, config), old)
     const result = lifecycle('upgrade_init', 'nas', 'preview')
@@ -216,6 +325,8 @@ describe('飞牛桌面入口与 Compose', () => {
     })
 
     const service = parse(read('app/docker/docker-compose.yaml')).services['platform-lite']
+    expect(read('cmd/storage_checks')).toContain(`image='${service.image}'`)
+    expect(service.image).toContain(`v1.2.3@sha256:${'a'.repeat(64)}`)
     expect(service.ports).toEqual(['0.0.0.0:${TRIM_SERVICE_PORT:-18080}:80'])
     expect(service.environment).toMatchObject({ BACKEND_HOST: '127.0.0.1', RUNTIME_SERVER_HOST: '127.0.0.1' })
     expect(service.logging.options).toEqual({ 'max-size': '10m', 'max-file': '3' })

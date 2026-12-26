@@ -153,7 +153,7 @@ class RestoreSessions:
             status.expires_at = deadline()
             return status.model_copy()
 
-    async def advance(self, owner, identity, action, confirmation="", secret=None):
+    async def advance(self, owner, identity, action, confirmation="", secret=None, *, use_historical=False):
         """分步确认，重复提交只返回已受理的操作。"""
         async with self.manager.guard:
             status = self.lookup(owner, identity)
@@ -176,6 +176,10 @@ class RestoreSessions:
                 raise BackupError("请完成上传并按顺序操作。")
             if action == "activating" and not status.can_activate:
                 raise BackupError("此部署仅支持恢复到新目录，请按离线指南切换。")
+            if action == "restoring":
+                if use_historical and not self.plan.historical:
+                    raise BackupError("没有可接管的原对象目录，请重新预检。")
+                self.plan.use_historical = status.use_historical = use_historical
             status.state = action
             self.progress = Progress("verify", identity, self.operator)
             self.worker = asyncio.create_task(self.run(action, secret))
@@ -221,8 +225,20 @@ class RestoreSessions:
         self.progress.begin("等待业务排空，准备切换")
         settings = get_settings()
         with window.pause(settings.database_url, self.progress.check):
-            lite.request_activation(settings, self.status.id)
-            window.switching = True
+            if settings is not self.plan.settings:
+                raise BackupError("预检后系统配置发生变化，请重新预检。")
+            lightweight = self.status.snapshot.mode == "lightweight"
+            if lightweight and not self.plan.use_historical:
+                from app.db.backup_binding import inherit_storage
+                inherit_storage(settings.database_url, self.plan.target / "web_presentation.db")
+            try:
+                lite.request_activation(settings, self.status.id, lightweight=lightweight)
+            finally:
+                # 主指针可能已经替换而备份指针或目录刷盘失败。此时不能恢复旧库写入。
+                window.switching = True
+                root = lite.volume()
+                if not root or self.status.id not in lite.state(root).values():
+                    window.switching = False
 
     async def shutdown(self):
         """停机时保留已交接数据，其余临时资料由本进程清理。"""

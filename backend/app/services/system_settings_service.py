@@ -118,6 +118,7 @@ class SystemSettingsService:
         self,
         updates: dict[str, Any],
         user_id: int | None = None,
+        *, restore_rebind: bool = False,
     ) -> SystemSettingsListResponse:
         """批量校验并更新系统设置，写穿数据库并在进程内原子热更新。"""
         if not updates:
@@ -172,6 +173,30 @@ class SystemSettingsService:
                 )
             validated_values[key] = converted
 
+        if restore_rebind:
+            from sqlalchemy import delete
+
+            from app.db.backup_binding import REBIND
+            from app.services.backups.probe import probe_storage
+
+            if any(SYSTEM_SETTING_SPECS[key].category != "storage" for key in updates):
+                raise AppException(400, "INVALID_REBIND", "只能重新接入存储设置。")
+            endpoint = validated_values.get("s3_endpoint_url", current_settings.s3_endpoint_url)
+            credentials = all(validated_values.get(key) for key in ("s3_access_key", "s3_secret_key"))
+            if endpoint != current_settings.s3_endpoint_url and not credentials:
+                raise AppException(400, "FRESH_KEYS_REQUIRED", "切换存储端点须提供新凭据。")
+
+            if updates.get("asset_storage_driver") == "s3" and any(
+                not updates.get(key, "").strip() or "******" in updates[key] for key in ("s3_access_key", "s3_secret_key")
+            ):
+                raise AppException(400, "FRESH_KEYS_REQUIRED", "请提供完整的新凭据。")
+            await probe_storage(current_settings.model_copy(update=validated_values))
+            if current_settings is not get_settings():
+                raise AppException(409, "STORAGE_CHANGED", "验证期间配置发生变化，请重试。")
+            marker = await self.session.execute(delete(SystemSetting).where(SystemSetting.key == REBIND))
+            if marker.rowcount != 1:
+                raise AppException(409, "REBIND_NOT_AVAILABLE", "仅轻量恢复后允许重新接入一次。")
+
         # 4. 守卫复核：计算最终生效配置状态（合并 validated_values 与 current_settings）
         candidate_driver = validated_values.get("asset_storage_driver", current_settings.asset_storage_driver)
         if candidate_driver:
@@ -192,7 +217,7 @@ class SystemSettingsService:
                     asset_count = int(scalar_val or 0)
                 except (TypeError, ValueError):
                     asset_count = 0
-                if asset_count > 0:
+                if asset_count > 0 and not restore_rebind:
                     raise AppException(
                         status_code=400,
                         code="STORAGE_MIGRATION_REQUIRED",
@@ -216,7 +241,7 @@ class SystemSettingsService:
                     asset_count = int(scalar_val or 0)
                 except (TypeError, ValueError):
                     asset_count = 0
-                if asset_count > 0:
+                if asset_count > 0 and not restore_rebind:
                     raise AppException(
                         status_code=400,
                         code="STORAGE_MIGRATION_REQUIRED",
@@ -230,7 +255,7 @@ class SystemSettingsService:
                     asset_count = int(scalar_val or 0)
                 except (TypeError, ValueError):
                     asset_count = 0
-                if asset_count > 0:
+                if asset_count > 0 and not restore_rebind:
                     raise AppException(
                         status_code=400,
                         code="BUCKET_MIGRATION_REQUIRED",

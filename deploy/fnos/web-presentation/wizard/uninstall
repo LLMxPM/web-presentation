@@ -1,0 +1,28 @@
+[
+  {
+    "stepTitle": "卸载 Web Presentation",
+    "items": [
+      {
+        "type": "radio",
+        "field": "wizard_removal",
+        "label": "如何处理本机数据",
+        "initValue": "keep",
+        "options": [
+          {"label": "仅卸载应用，保留全部数据（推荐）", "value": "keep"},
+          {"label": "重置应用，保留对象、备份仓库和恢复密钥", "value": "reset"},
+          {"label": "彻底卸载，删除本机应用数据和备份", "value": "purge"}
+        ]
+      },
+      {
+        "type": "tips",
+        "helpText": "重置前请另存独立备份和密钥。未备份时数据库无法恢复，仅有轻量回滚点时还需原对象目录。重置将删除所有账号、数据库、配置和业务密钥，不能用于设备转交。重装后需授权接管旧仓库。彻底卸载还会清理本应用管理的本地对象、历史仓库和托管恢复密钥，无法撤销。请先另存独立备份与恢复密钥。以上操作均不删除外部 S3 对象。"
+      },
+      {
+        "type": "text",
+        "field": "wizard_confirm_removal",
+        "label": "确认操作",
+        "helpText": "仅卸载请留空。重置请填写“重置”，彻底卸载请填写“彻底卸载”。"
+      }
+    ]
+  }
+]

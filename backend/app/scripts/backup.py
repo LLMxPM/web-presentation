@@ -20,6 +20,7 @@ def main() -> int:
     parser.add_argument("--key-file", type=Path, default=os.getenv("BACKUP_KEY_FILE"))
     parser.add_argument("--snapshot")
     parser.add_argument("--destination", type=Path)
+    parser.add_argument("--object-destination", type=Path, help="独立恢复专用的全新对象目录")
     args = parser.parse_args()
     if not args.key_file:
         parser.error("请指定 --key-file")
@@ -38,6 +39,8 @@ def main() -> int:
         if not args.snapshot:
             parser.error("请指定 --snapshot")
         item = vault.summary(args.snapshot)
+        if item.mode == "lightweight":
+            print("轻量回滚点仅含数据库和必要密钥，不含对象正文。请核对目标存储。")
         progress = Progress("verify", item.id, "offline")
         if args.action == "verify":
             validate(vault, item, progress)
@@ -46,8 +49,10 @@ def main() -> int:
         else:
             if not args.destination:
                 parser.error("请用 --destination 指定全新目录")
-            restore(vault, item, args.destination, progress, os.getenv("WP_RESTORE_DATABASE_URL"))
-            print("已恢复至新目录。请使用本地存储驱动，在隔离环境核对密钥和服务配置后启动。")
+            restore(vault, item, args.destination, progress, os.getenv("WP_RESTORE_DATABASE_URL"),
+                    object_target=args.object_destination, storage_source=os.getenv("WP_RESTORE_SETTINGS_DATABASE_URL"))
+            print("已恢复至新目录。请核对当前对象存储连接后切换。" if item.mode == "lightweight"
+                  else "已恢复至新目录。请使用本地存储驱动，在隔离环境核对密钥和服务配置后启动。")
     return 0
 
 

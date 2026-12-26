@@ -36,6 +36,7 @@ def generate_key(path: Path) -> None:
     except OSError:
         path.unlink(missing_ok=True)
         raise
+    sync_dir(path.parent)
 
 
 def read_key(path: Path) -> bytes:
@@ -47,6 +48,16 @@ def read_key(path: Path) -> bytes:
     except (OSError, ValueError):
         pass
     raise BackupError("无法读取 32 字节恢复密钥，请检查 BACKUP_KEY_FILE。")
+
+
+def sync_dir(path: Path):
+    """目录项持久化成功后上层才可发布引用该目录的记录。"""
+    if os.name != "nt":
+        fd = os.open(path, os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
 
 
 @contextmanager
@@ -61,6 +72,7 @@ def atomic_file(path: Path) -> Iterator[BinaryIO]:
             os.fsync(file.fileno())
             file.close()
             os.replace(temp, path)
+            sync_dir(path.parent)
         finally:
             file.close()
             temp.unlink(missing_ok=True)
@@ -93,6 +105,8 @@ class Writer:
 
 def decrypt(path: Path, key: bytes, label: str, output: Callable[[bytes], object]) -> tuple[str, int]:
     """输出只能进入暂存区，全部读完并通过认证后方可使用。"""
+    if path.is_symlink() or not path.is_file():
+        raise BackupError("仓库文件缺失或类型不安全。")
     digest = hashlib.sha256()
     with path.open("rb") as file:
         header = file.read(16)

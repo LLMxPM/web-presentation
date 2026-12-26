@@ -4,6 +4,27 @@
     "items": [
       {
         "type": "tips",
+        "helpText": "本地素材与加密备份存入应用文件 web-presentation 下的 objects 和 backups。素材含明文私有文件，请仅允许可信管理员访问，勿直接修改目录内容。"
+      },
+      {
+        "type": "radio",
+        "field": "wizard_takeover",
+        "label": "重置后接管旧备份",
+        "initValue": "no",
+        "options": [
+          {"label":"不接管，使用新仓库","value":"no"},
+          {"label":"授权新管理员访问原备份","value":"yes"}
+        ],
+        "helpText": "仅重置后重装时生效。接管会允许新管理员读取和删除所有旧备份。系统核对原恢复密钥，旧计划保持暂停。恢复原数据库后请用原账号登录。"
+      },
+      {
+        "type": "text",
+        "field": "wizard_repository",
+        "label": "指定历史仓库编号（可选）",
+        "helpText": "授权接管时默认选择最近保留的仓库。多个历史仓库可填写 backups 下的 32 位目录编号。暂不接管仍保留原记录。"
+      },
+      {
+        "type": "tips",
         "helpText": "<strong>数据与联网说明</strong><br>账号、项目、素材和会话保存在 NAS，备份可能保留旧内容。首次安装及更新需联网拉取镜像，应用会访问 Models.dev 更新模型目录。使用 AI 时，提示词、相关源码、图片或截图可能发送给所选服务商并产生费用。请先确认授权和服务商的数据政策。安装后在工作台网址后加 /fnos-privacy.html 查看用户协议与隐私政策。"
       },
       {

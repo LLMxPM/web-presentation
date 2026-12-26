@@ -24,7 +24,8 @@ services:
       - "${TRIM_APPDEST:-/var/apps/@APP_NAME@/target}:/fnos-entry"
       - "${TRIM_PKGVAR:-/var/apps/@APP_NAME@/var}:/fnos:ro"
       - "${TRIM_PKGVAR:-/var/apps/@APP_NAME@/var}/data:/app/backend/data"
-      - "${TRIM_PKGVAR:-/var/apps/@APP_NAME@/var}/backups:/app/backups"
+      - "/var/apps/@APP_NAME@/share/objects:/fnos-objects"
+      - "/var/apps/@APP_NAME@/share/backups:/fnos-backups"
     healthcheck:
       # 通过与桌面相同的 Socket 和路径验证跳转，不跟随跳转访问外部域名。
       test:

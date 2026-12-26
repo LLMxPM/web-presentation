@@ -13,8 +13,17 @@ it.each([
   const volumes: string[] = config.services[backend].volumes
   const base = prefix === 'fnos' ? '${TRIM_PKGVAR:-/var/apps/@APP_NAME@/var}/' : prefix + '-'
   expect(volumes).toContain(base + 'data:/app/backend/data')
-  expect(volumes).toContain(base + 'backups:/app/backups')
-  if (prefix !== 'fnos') expect(config.volumes).toHaveProperty(base + 'backups')
+  if (prefix === 'fnos') {
+    const resource = JSON.parse(readFileSync('deploy/fnos/web-presentation/config/resource', 'utf8'))
+    for (const name of ['objects', 'backups']) {
+      expect(resource['data-share'].shares).toContainEqual({ name: 'web-presentation/' + name })
+      expect(volumes).toContain('/var/apps/@APP_NAME@/share/' + name + ':/fnos-' + name)
+    }
+    expect(volumes).not.toContain(base + 'backups:/app/backups')
+  } else {
+    expect(volumes).toContain(base + 'backups:/app/backups')
+    expect(config.volumes).toHaveProperty(base + 'backups')
+  }
   for (const service of Object.keys(config.services)) {
     if (service !== backend) expect(JSON.stringify(config.services[service].volumes ?? [])).not.toContain('/app/backups')
   }

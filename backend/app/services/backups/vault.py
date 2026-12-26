@@ -64,7 +64,23 @@ def backup_paths(settings: AppSettings) -> tuple[Path, Path]:
     key = Path(settings.backup_key_file) if settings.backup_key_file else (volume() or data) / "backup.key"
     if not root.is_absolute() or not key.is_absolute() or not root.is_dir():
         raise SetupError("storage_unavailable", "未找到独立备份目录，请检查挂载和绝对路径。")
+    if (key.parent / ".wp-takeover").exists():
+        raise SetupError("key_mismatch", "接管尚未完成，请核对原仓库和私有恢复密钥后重启。")
+    if root.is_symlink():
+        raise BackupError("备份仓库不可通过软链接挂载。")
+    repository = os.getenv("WP_FNOS_REPOSITORY")
+    if repository:
+        marker = root / ".wp-repository"
+        if marker.is_symlink() or not marker.is_file() or marker.read_text() != repository:
+            raise BackupError("备份目录与飞牛安装记录不符，已禁用仓库操作。")
     root = root.resolve()
+    # 不探测可能离线的对象卷，实际对象读写时另行检查挂载与路径身份。
+    objects = Path(os.path.abspath(os.getenv("WP_LITE_OBJECT_BASE") or settings.object_storage_local_path))
+    split = settings.object_storage_local_root and (not volume() or os.getenv("WP_LITE_OBJECT_BASE"))
+    if split and (key.resolve().is_relative_to(objects) or objects.is_relative_to(data) or data.is_relative_to(objects)):
+        raise BackupError("对象卷不能与私有数据或恢复密钥目录重叠。")
+    if root.is_relative_to(objects) or objects.is_relative_to(root):
+        raise BackupError("请使用与业务数据互相独立的备份目录。")
     if root == root.parent or root.is_relative_to(data) or data.is_relative_to(root):
         raise BackupError("请使用与业务数据互相独立的备份目录。")
     if key.resolve().is_relative_to(root) or (not settings.backup_key_file and key.is_symlink()):
@@ -74,7 +90,7 @@ def backup_paths(settings: AppSettings) -> tuple[Path, Path]:
 
 def require_empty(root: Path) -> None:
     """只允许明确的空仓库初始化，不能误认损坏仓库为新目录。"""
-    if any(p.name not in {".lock", "lost+found"} and not p.name.startswith(".writing-") for p in root.iterdir()):
+    if any(p.name not in {".lock", "lost+found", ".wp-repository"} and not p.name.startswith(".writing-") for p in root.iterdir()):
         raise BackupError("仓库标记缺失，请使用独立空目录或完整备份仓库。")
 
 
@@ -217,6 +233,8 @@ class Vault:
         """验证索引结构，避免回收时漏掉仍被引用的内容。"""
         data = self.read(f"snapshots/{summary.id}.index")
         objects = data["objects"]
+        if summary.mode == "lightweight" and (objects or summary.screenshots or summary.builds):
+            raise BackupError("轻量回滚点不能携带对象副本。")
         if len(objects) != summary.count:
             raise BackupError("恢复点对象数量不一致。")
         for name, (digest, size) in objects.items():
@@ -226,29 +244,16 @@ class Vault:
         return data
 
     def discard_unpublished(self, sid: str) -> None:
-        """任务取消或失败后清除专属暂存文件，共享内容由下次成功回收。"""
+        """任务取消或失败后清除专属暂存文件，未发布的密文保留待人工核对。"""
         if not (self.snapshots / f"{sid}.meta").exists():
             for ext in ("db", "index"):
                 (self.snapshots / f"{sid}.{ext}").unlink(missing_ok=True)
 
     def collect(self, remove: set[str]) -> None:
         """先验证所有保留索引，撤下待删清单后才允许回收无引用的密文。"""
-        history = self.history()
-        if not history or not remove.issubset(item.id for item in history):
-            raise BackupError("无法确认恢复点清单，已停止清理。")
-        live = set()
-        for item in history:
-            if item.id not in remove:
-                if not (self.snapshots / f"{item.id}.db").is_file():
-                    raise BackupError("存在缺少数据库的恢复点，已停止清理。")
-                live.update(ref[0] for ref in self.index(item)["objects"].values())
-        for item in history:
-            if item.id in remove:
-                for ext in ("meta", "index", "db"):
-                    (self.snapshots / f"{item.id}.{ext}").unlink(missing_ok=True)
-        for path in self.objects.glob("*/*"):
-            if re.fullmatch("[0-9a-f]{64}", path.name) and path.name not in live and path == self.blob(path.name):
-                path.unlink()
+        from .collection import collect
+
+        collect(self, remove)
 
     def usage(self) -> tuple[int, int]:
         """返回仓库所用字节和当前文件系统剩余字节。"""

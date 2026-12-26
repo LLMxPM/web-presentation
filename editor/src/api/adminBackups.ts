@@ -1,6 +1,6 @@
 /** 文件功能：提供管理员备份策略、恢复点和任务接口，复用后端生成的契约。 */
 import { http } from '@/api/http'
-import type { BackupActivation, BackupJob, BackupOverview, BackupPolicy } from '@/types/api.generated'
+import type { MissingRecord, StorageRebind, BackupActivation, BackupJob, BackupOverview, BackupPolicy } from '@/types/api.generated'
 import { downloadBlob } from '@/utils/zip-download'
 
 const root = '/admin/backups'
@@ -33,12 +33,12 @@ export async function saveBackupPolicy(policy: BackupPolicy) {
 }
 
 /** 触发操作，所有长耗时任务均通过概览查询终态。 */
-export async function runBackup(action: BackupJob['action'] | 'cancel', id = '') {
+export async function runBackup(action: BackupJob['action'] | 'cancel', id = '', mode?: BackupPolicy['mode']) {
   const base = root + '/snapshots'
   if (action === 'delete') return (await http.delete<BackupJob>(base + '/' + id)).data
   const url = action === 'cancel' ? root + '/jobs/' + id + '/cancel'
     : action === 'verify' ? base + '/' + id + '/verify'
-    : action === 'export' ? base + '/' + id + '/exports' : base
+    : action === 'export' ? base + '/' + id + '/exports' : mode ? base + '?mode=' + mode : base
   return (await http.post<BackupJob>(url)).data
 }
 
@@ -46,4 +46,14 @@ export async function runBackup(action: BackupJob['action'] | 'cancel', id = '')
 export function backupSize(value = 0) {
   const power = Math.min(4, Math.floor(Math.log(Math.max(1, value)) / Math.log(1024)))
   return (value / 1024 ** power).toFixed(power ? 1 : 0) + ' ' + ['B', 'KiB', 'MiB', 'GiB', 'TiB'][power]
+}
+
+/** 确认失败任务中一条已丢失的历史记录，后台会重新校验。 */
+export async function abandonBackupRecord(id: string, record: MissingRecord, password: string) {
+  await http.post(root + '/jobs/' + id + '/abandon', { record, password })
+}
+
+/** 仅轻量恢复后的实例可重新关联目标存储。 */
+export async function rebindBackupStorage(payload: StorageRebind) {
+  await http.post(root + '/rebind', payload)
 }

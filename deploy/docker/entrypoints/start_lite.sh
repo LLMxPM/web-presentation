@@ -141,11 +141,16 @@ configure_lite_defaults
 ensure_local_upstreams
 mkdir -p /app/backend/data
 
+# 飞牛共享目录使用安装账号写入。其他 Lite 部署继续使用容器当前身份。
+set --
+if [ -n "${WP_FNOS_UID:-}" ]; then
+    set -- setpriv --reuid "$WP_FNOS_UID" --regid "$WP_FNOS_GID" --clear-groups --
+fi
 if [ "${PLATFORM_LITE_RUN_MIGRATIONS:-true}" = "true" ]; then
-    alembic upgrade head
+    "$@" alembic upgrade head
 fi
 
-uvicorn app.main:app \
+"$@" uvicorn app.main:app \
     --host "${BACKEND_HOST:-0.0.0.0}" \
     --port "${BACKEND_PORT:-8000}" \
     --no-access-log &

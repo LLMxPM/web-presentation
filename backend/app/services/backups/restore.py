@@ -2,6 +2,8 @@
 
 import base64
 import hashlib
+import json
+import os
 import re
 import shutil
 from contextlib import contextmanager
@@ -14,6 +16,8 @@ from . import lite
 from .archive import members, unpack_archive
 from .crypto import BackupError
 from .engine import compatible, restore, validate
+from .historical import current_binding, registered
+from .layout import bind_candidate, candidate, check_space, describe_storage
 from .objects import inventory
 from .vault import Vault
 
@@ -37,8 +41,36 @@ def clean_abandoned(root: Path):
             current.get("pending"),
             current.get("previous"),
         ):
+            if work.name == os.getenv("WP_LITE_OBJECT_VERSION"):
+                continue
+            if not discard_objects(target):
+                continue
             shutil.rmtree(target)
         shutil.rmtree(work)
+
+
+def discard_objects(target: Path) -> bool:
+    """仅处理私有暂存记录绑定的独立对象副本。未知或离线卷留待挂载恢复后重试。"""
+    try:
+        record = json.loads((target / "restore-settings.json").read_bytes())
+        if not record.get("split") or record.get("mode") == "lightweight":
+            return True
+        if record.get("object_version") != target.name:
+            return False
+        objects = candidate(target.name)
+        if not objects:
+            return False
+        if objects.exists():
+            from .layout import check_marker
+
+            stat = objects.stat()
+            if [stat.st_dev, stat.st_ino] != record.get("object_identity"):
+                return False
+            check_marker(objects, target.name)
+            shutil.rmtree(objects)
+        return True
+    except (OSError, ValueError, BackupError):
+        return False
 
 
 class RestorePlan:
@@ -54,6 +86,9 @@ class RestorePlan:
         self.key = None
         self.fingerprint = None
         self.created = False
+        self.objects = None
+        self.historical = None
+        self.use_historical = False
 
     def prepare(self, size):
         """预留上传和解包空间，文件只落入新建会话目录。"""
@@ -67,11 +102,15 @@ class RestorePlan:
     def discard(self, candidate=True):
         """只清理当前会话的暂存区和未交给启动器的副本。"""
         self.key = None
-        if self.work.exists():
-            shutil.rmtree(self.work)
         if candidate and self.created and self.target.exists():
+            if lite.volume() and self.target.name in lite.state(self.root).values():
+                return
+            if self.objects and not discard_objects(self.target):
+                return
             shutil.rmtree(self.target)
             self.created = False
+        if self.work.exists():
+            shutil.rmtree(self.work)
 
     @contextmanager
     def opened(self):
@@ -120,27 +159,41 @@ class RestorePlan:
                 raise BackupError("恢复点容量与索引不一致。")
             if self.target.exists():
                 raise BackupError("目标目录已被使用。")
-            self.target.parent.mkdir(mode=0o700, exist_ok=True)
-            status.required_bytes = item.logical_bytes + item.database_bytes
-            status.free_bytes = shutil.disk_usage(self.target.parent).free
-            if status.free_bytes < status.required_bytes:
-                raise BackupError("空间不足，请为新副本及临时数据库预留空间。")
+            self.objects = candidate(self.target.name) if item.mode == "independent" else None
+            if lite.volume() and not (self.root / ".wp-active.json").exists():
+                lite.publish(self.root, lite.state(self.root))
+            status.required_bytes, status.free_bytes = check_space(self.target, self.objects, item)
+            status.can_activate = lite.supported(self.settings, lightweight=item.mode == "lightweight")
             validate(vault, item, progress)
+            if item.mode == "lightweight":
+                status.storage_target = describe_storage(self.settings)
+                if self.sid and status.can_activate and os.getenv("WP_FNOS_INSTANCE"):
+                    binding = vault.index(item).get("local_binding")
+                    if registered(binding, os.getenv("WP_FNOS_REPOSITORY")) and binding != current_binding():
+                        self.historical = binding
+                        version = binding["version"] or "根目录"
+                        status.historical_target = f"原实例 {binding['instance'][:8]}… / {version[:8]}"
             status.snapshot = item
 
     def execute(self, progress):
         """原子生成新目录并核对账号及资源引用，任何异常都不触碰在线库。"""
         with self.opened() as (vault, item):
-            restore(vault, item, self.target, progress, None)
+            if item.mode == "independent" and self.objects != candidate(self.target.name):
+                raise BackupError("预检后对象卷配置已变化。")
+            staged = restore(vault, item, self.target, progress, None, object_target=self.objects)
             self.created = True
-            progress.begin("核对管理员与资源引用")
             objects = vault.index(item)["objects"]
+            bind_candidate(
+                self.target, item, self.objects, objects,
+                historical=self.historical if self.use_historical else None, staged=staged,
+            )
+            progress.begin("核对管理员与资源引用")
             with connect(f"sqlite:///{self.target}/web_presentation.db") as conn:
                 if not conn.execute(
                     "SELECT 1 FROM users WHERE role='platform_admin' AND status='active' LIMIT 1"
                 ).fetchone():
                     raise BackupError("副本中缺少可登录的平台管理员。")
-                policy = BackupPolicy(screenshots=item.screenshots, builds=item.builds)
+                policy = BackupPolicy(mode=item.mode, screenshots=item.screenshots, builds=item.builds)
                 for name, (digest, size) in inventory(references(conn, policy)).items():
                     actual = objects.get(name)
                     if not actual or (digest and actual[0] != digest) or (size and actual[1] != size):

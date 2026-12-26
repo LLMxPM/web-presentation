@@ -5,6 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
+BackupMode = Literal["independent", "lightweight"]
+
 
 class BackupKeyRequest(BaseModel):
     """敏感操作验证当前管理员密码，禁止记录明文。"""
@@ -22,8 +24,9 @@ class BackupPolicy(BaseModel):
     daily: int = Field(default=7, ge=1, le=365)
     weekly: int = Field(default=4, ge=0, le=104)
     monthly: int = Field(default=6, ge=0, le=120)
-    screenshots: bool = True
-    builds: bool = True
+    mode: BackupMode = "independent"
+    screenshots: bool = False
+    builds: bool = False
 
 
 class BackupActivation(BaseModel):
@@ -40,6 +43,7 @@ class BackupSnapshot(BaseModel):
 
     id: str = Field(pattern="^[0-9a-f]{32}$")
     created_at: datetime
+    mode: BackupMode = "independent"
     automatic: bool
     database: Literal["sqlite", "postgresql"]
     revision: str
@@ -53,12 +57,41 @@ class BackupSnapshot(BaseModel):
     database_bytes: int
 
 
+class MissingRecord(BaseModel):
+    """单次任务遇到的历史引用，不向管理端暴露文件地址。"""
+
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["history", "attachment"]
+    record_id: int = Field(gt=0)
+    workspace_id: int
+    digest: str = Field(pattern="^[0-9a-f]{64}$")
+
+
+class AbandonMissing(BackupKeyRequest):
+    """管理员确认指定失败任务中的单条历史引用。"""
+
+    record: MissingRecord
+
+
+class StorageRebind(BackupKeyRequest):
+    """轻量回滚后的存储关联只接受已知驱动及 S3 字段，禁止任意宿主路径。"""
+
+    driver: Literal["local", "s3"]
+    endpoint: str = ""
+    bucket: str = ""
+    access_key: SecretStr = SecretStr("")
+    secret_key: SecretStr = SecretStr("")
+    region: str = ""
+
+
 class BackupJob(BaseModel):
     """任务进度只报告脱敏后的错误，保留触发者供审计。"""
 
     id: str
     action: Literal["create", "verify", "delete", "export"]
     download_until: datetime | None = None
+    mode: BackupMode | None = None
+    missing: list[MissingRecord] = Field(default_factory=list)
     archive_bytes: int = 0
     snapshot_id: str
     operator: str
@@ -92,4 +125,5 @@ class BackupOverview(BaseModel):
     maintenance: bool = False
     restore_result: Literal["activated", "rolled_back"] | None = None
     restore_id: str | None = None
+    can_rebind: bool = False
     restore_session_id: str | None = None

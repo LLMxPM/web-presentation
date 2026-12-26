@@ -129,6 +129,7 @@ class AgentMessageAttachmentItem(SchemaBase):
     width: int | None = None
     height: int | None = None
     url: str
+    missing_confirmed: bool = False
     preview_available: bool = True
     promoted_asset_id: int | None = None
     promotion_status: Literal["never", "promoted", "deleted"] = "never"

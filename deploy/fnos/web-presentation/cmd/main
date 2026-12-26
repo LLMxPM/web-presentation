@@ -3,6 +3,7 @@
 
 case ${1:-} in
     start)
+        [[ ! -e $TRIM_PKGVAR/.wp-layout/removing ]] || exit 1
         if [[ -n ${TRIM_PKGVAR:-} && -s $TRIM_PKGVAR/web-presentation.env && -d $TRIM_PKGVAR/data ]]; then
             # Docker 项目由飞牛应用中心启动。
             exit 0

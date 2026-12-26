@@ -57,11 +57,6 @@ class LocalStorageDriver:
     def __init__(self) -> None:
         self.object_storage = ObjectStorageService()
 
-    def _get_workspace_asset_dir(self, workspace_id: int) -> Path:
-        dir_path = self.object_storage.resolve_local_path(f"assets/{workspace_id}")
-        dir_path.mkdir(parents=True, exist_ok=True)
-        return dir_path
-
     async def upload(self, workspace_id: int, file_hash: str, ext: str, content: bytes, content_type: str | None = None) -> str:
         save_name = f"{file_hash}{ext}"
         await self.object_storage.put_object(f"assets/{workspace_id}/{save_name}", content, content_type)
@@ -71,7 +66,7 @@ class LocalStorageDriver:
         await self.object_storage.delete_object(f"assets/{workspace_id}/{file_name}")
 
     async def get_physical_path(self, workspace_id: int, file_name: str) -> Path | None:
-        file_path = self._get_workspace_asset_dir(workspace_id) / file_name
+        file_path = self.object_storage.resolve_local_path(f"assets/{workspace_id}/{file_name}")
         if file_path.exists():
             return file_path
         return None

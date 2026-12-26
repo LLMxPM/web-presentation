@@ -24,11 +24,19 @@
       <div v-if="snapshot" class="rounded-ui-md bg-surface-muted p-3">
         <p class="font-medium">{{ formatDateTime(snapshot.created_at) }} · {{ snapshot.database }} · {{ snapshot.source }}</p>
         <p>{{ snapshot.count }} 项 · {{ backupSize(snapshot.logical_bytes) }} · 应用 {{ snapshot.version }}</p>
-        <p>截图{{ snapshot.screenshots ? '已包含' : '已排除' }}，构建包{{ snapshot.builds ? '已包含' : '已排除' }}</p>
+        <p v-if="snapshot.mode === 'lightweight'" class="text-warning-strong">
+          轻量回滚点不含原始文件。将连接{{ status?.use_historical || (state === 'checked' && historical)
+            ? status?.historical_target : status?.storage_target || '当前实例的对象存储' }}。请核对存储归属，启用后可重新接入。
+        </p>
+        <p v-else>独立备份 · 截图{{ snapshot.screenshots ? '已包含' : '已排除' }}，构建包{{ snapshot.builds ? '已包含' : '已排除' }}</p>
         <p class="break-all text-xs text-text-muted">数据库版本 {{ snapshot.revision }}</p>
       </div>
+      <label v-if="state === 'checked' && status?.historical_target" class="flex items-start gap-2">
+        <UiCheckbox :model-value="historical" :disabled="pending" @update:model-value="historical = $event === true" />
+        接入 {{ status.historical_target }} 的原对象目录。后续修改和删除会直接作用于原文件。
+      </label>
       <p v-if="state === 'checked'">
-        完整性与版本检查通过。恢复需要 {{ backupSize(status?.required_bytes) }}，可用 {{ backupSize(status?.free_bytes) }}。
+        备份包与版本检查通过。恢复需要 {{ backupSize(status?.required_bytes) }}，可用 {{ backupSize(status?.free_bytes) }}。
         将创建独立副本，当前服务继续运行。
       </p>
       <p v-if="state === 'ready'" role="status" class="text-success">副本校验通过，当前服务仍在使用原数据。</p>
@@ -67,7 +75,7 @@ import { isAxiosError } from 'axios'
 import { backupSize } from '@/api/adminBackups'
 import { beginRestore, restoreAction, restoreStatus, sendPart } from '@/api/backupRestore'
 import { getErrorMessage, resolveApiBaseUrl } from '@/api/http'
-import { UiButton, UiDialog, UiFileInput, UiInput } from '@/components/ui'
+import { UiButton, UiCheckbox, UiDialog, UiFileInput, UiInput } from '@/components/ui'
 import type { BackupSnapshot, RestoreStatus } from '@/types/api.generated'
 import { formatDateTime } from '@/utils/format'
 
@@ -78,6 +86,7 @@ const status = ref<RestoreStatus>()
 const selected = ref<BackupSnapshot>()
 const file = ref<File>()
 const key = ref<File>()
+const historical = ref(false)
 const password = ref('')
 const pending = ref(false)
 const error = ref('')
@@ -122,6 +131,7 @@ defineExpose({ open })
 
 /** 关闭窗口不取消后台任务。 */
 function close() {
+  historical.value = false
   visible.value = false
   password.value = ''
   if (finished.value) status.value = undefined
@@ -194,7 +204,11 @@ function preflight() {
 /** 服务端分别验证生成副本和切换操作的密码。 */
 function confirm() {
   return submit(async () => {
-    update(await restoreAction(status.value!, state.value === 'ready' ? 'activate' : 'execute', password.value))
+    if (state.value === 'checked' && historical.value && status.value?.historical_target) {
+      update(await restoreAction(status.value, 'execute', password.value, true))
+    } else {
+      update(await restoreAction(status.value!, state.value === 'ready' ? 'activate' : 'execute', password.value))
+    }
   })
 }
 

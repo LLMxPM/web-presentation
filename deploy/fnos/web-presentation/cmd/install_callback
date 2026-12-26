@@ -8,9 +8,10 @@ load_install_parameters
 [[ ${TRIM_SERVICE_PORT:-$service_port} == "$service_port" ]] || fail_install '飞牛分配的服务端口与向导配置不一致。'
 
 umask 077
+. "$(dirname -- "$0")/storage_layout"
+prepare_layout
 data_dir="$TRIM_PKGVAR/data"
 mkdir -p -- "$data_dir" || fail_install '无法创建应用数据目录。'
-mkdir -p -- "$TRIM_PKGVAR/backups" || fail_install '无法创建备份目录。'
 password_path=''
 config_path=$(mktemp "$TRIM_PKGVAR/.web-presentation.XXXXXXXX") || fail_install '无法创建临时配置文件。'
 trap 'rm -f -- "$config_path"; if [[ -n $password_path ]]; then rm -f -- "$password_path"; fi' EXIT
@@ -24,7 +25,7 @@ trap 'rm -f -- "$config_path"; if [[ -n $password_path ]]; then rm -f -- "$passw
     printf "CORS_ORIGINS='[\"%s\"]'\n" "$business_origin"
 } > "$config_path" || fail_install '无法写入应用配置。'
 # 恢复或切换过数据版本的实例沿用已有账号，避免新密码落入历史卷根。
-if [[ -s $data_dir/.wp-active.json ]]; then
+if [[ -s $data_dir/.wp-active.json || -s $data_dir/web_presentation.db ]]; then
     rm -f -- "$data_dir/.fnos-admin-password"
     mv -f -- "$config_path" "$TRIM_PKGVAR/web-presentation.env" || fail_install '无法保存应用配置。'
     exit 0
