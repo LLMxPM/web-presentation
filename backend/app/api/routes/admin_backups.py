@@ -11,10 +11,8 @@ from app.api.dependencies import require_platform_admin
 from app.core.config import get_settings
 from app.core.exceptions import AppException
 from app.core.security import hash_session_token, verify_password
-from app.db.backup_binding import REBIND
 from app.db.session import get_db_session
 from app.db.tx import commit_end_read
-from app.models.system_setting import SystemSetting
 from app.schemas.backup import (
     AbandonMissing,
     BackupActivation,
@@ -41,7 +39,7 @@ Identifier = Annotated[str, Path(pattern="^[0-9a-f]{32}$")]
 async def overview(request: Request, current: Admin, db: Session) -> BackupOverview:
     """返回配置、恢复点和任务进度。"""
     result = await asyncio.to_thread(request.app.state.backups.overview)
-    result.can_rebind = await db.get(SystemSetting, REBIND) is not None
+    result.can_rebind = await SystemSettingsService(db).can_rebind_storage()
     owners = request.app.state.backups.exports.owners
     owner = hash_session_token(current.session_token)
     jobs = [job.model_copy(update={"download_until": None})
@@ -79,14 +77,15 @@ async def rebind(request: Request, payload: StorageRebind, current: Admin, db: S
 async def _rebind(manager, db, updates, operator):
     """在备份互斥窗口内更新设置，禁止与试运行交接重叠。"""
     manager.ensure_idle()
-    if not await db.get(SystemSetting, REBIND):
+    service = SystemSettingsService(db)
+    if not await service.can_rebind_storage():
         raise BackupError("仅轻量恢复后允许重新接入一次。")
     settings = get_settings()
     await commit_end_read(db)
     async with manager.window.drain(settings.database_url):
         if settings is not get_settings():
             raise BackupError("排空期间存储配置已变化，请重新确认。")
-        await SystemSettingsService(db).update_settings(updates, user_id=operator, restore_rebind=True)
+        await service.update_settings(updates, user_id=operator, restore_rebind=True)
 
 
 @router.post("/check")

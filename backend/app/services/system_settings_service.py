@@ -22,6 +22,7 @@ from app.core.system_settings_spec import (
 )
 from app.core.time_utils import utc_now
 from app.core.exceptions import AppException
+from app.db.backup_binding import REBIND
 from app.models.system_setting import SystemSetting
 from app.schemas.system_setting import (
     S3TestConnectionRequest,
@@ -50,6 +51,10 @@ class SystemSettingsService:
     def __init__(self, session: AsyncSession) -> None:
         """初始化服务。"""
         self.session = session
+
+    async def can_rebind_storage(self) -> bool:
+        """检查轻量恢复后的存储重绑标记，实际写入时仍需在事务内原子消费标记。"""
+        return await self.session.get(SystemSetting, REBIND) is not None
 
     async def list_settings(self) -> SystemSettingsListResponse:
         """获取全量系统设置列表，按分类组织并附带来源与脱敏信息。"""
@@ -176,7 +181,6 @@ class SystemSettingsService:
         if restore_rebind:
             from sqlalchemy import delete
 
-            from app.db.backup_binding import REBIND
             from app.services.backups.probe import probe_storage
 
             if any(SYSTEM_SETTING_SPECS[key].category != "storage" for key in updates):
