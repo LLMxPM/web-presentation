@@ -1,32 +1,7 @@
 [
   {
-    "stepTitle": "安装配置",
+    "stepTitle": "访问与预览",
     "items": [
-      {
-        "type": "tips",
-        "helpText": "本地素材与加密备份存入应用文件 web-presentation 下的 objects 和 backups。素材含明文私有文件，请仅允许可信管理员访问，勿直接修改目录内容。"
-      },
-      {
-        "type": "radio",
-        "field": "wizard_takeover",
-        "label": "重置后接管旧备份",
-        "initValue": "no",
-        "options": [
-          {"label":"不接管，使用新仓库","value":"no"},
-          {"label":"授权新管理员访问原备份","value":"yes"}
-        ],
-        "helpText": "仅重置后重装时生效。接管会允许新管理员读取和删除所有旧备份。系统核对原恢复密钥，旧计划保持暂停。恢复原数据库后请用原账号登录。"
-      },
-      {
-        "type": "text",
-        "field": "wizard_repository",
-        "label": "指定历史仓库编号（可选）",
-        "helpText": "授权接管时默认选择最近保留的仓库。多个历史仓库可填写 backups 下的 32 位目录编号。暂不接管仍保留原记录。"
-      },
-      {
-        "type": "tips",
-        "helpText": "<strong>数据与联网说明</strong><br>账号、项目、素材和会话保存在 NAS，备份可能保留旧内容。首次安装及更新需联网拉取镜像，应用会访问 Models.dev 更新模型目录。使用 AI 时，提示词、相关源码、图片或截图可能发送给所选服务商并产生费用。请先确认授权和服务商的数据政策。安装后在工作台网址后加 /fnos-privacy.html 查看用户协议与隐私政策。"
-      },
       {
         "type": "radio",
         "field": "wizard_access_mode",
@@ -34,44 +9,54 @@
         "initValue": "lan",
         "options": [
           {"label": "局域网直连", "value": "lan"},
-          {"label": "HTTPS 反代", "value": "proxy"}
+          {"label": "HTTPS 反向代理", "value": "proxy"}
         ]
-      },
-      {
-        "type": "tips",
-        "helpText": "切换访问方式后，请按下列示例填写「工作台地址」和「预览入口」。<br><strong>局域网直连</strong>　工作台填 192.168.1.20，预览入口建议填独立主机名 preview.home.arpa。<br><strong>HTTPS 反代</strong>　工作台填 https://slides.example.com，预览入口填 https://preview.example.com。"
       },
       {
         "type": "text",
         "field": "wizard_business_host",
         "label": "工作台地址",
-        "helpText": "直连只填 NAS 主机名或 IPv4，省略协议、端口和路径。反代填浏览器实际访问的 HTTPS 根地址。如果对外端口是 8443，可填 https://slides.example.com:8443。",
+        "helpText": "直连填 NAS 的 IPv4 或主机名，不带端口。反代填 HTTPS 根地址，如 https://wp.example.com。",
         "rules": [{"required": true, "message": "请输入工作台地址"}]
+      },
+      {
+        "type": "radio",
+        "field": "wizard_preview_mode",
+        "label": "预览方式",
+        "initValue": "isolated",
+        "options": [
+          {"label": "独立地址（推荐）", "value": "isolated"},
+          {"label": "与工作台共用地址", "value": "same"}
+        ],
+        "helpText": "共用地址时，预览代码可使用你的登录权限。仅在信任所有用户和页面代码时选择。"
       },
       {
         "type": "text",
         "field": "wizard_preview_host",
-        "label": "预览入口",
-        "helpText": "直连手动输入「同地址」时，预览代码可使用已登录用户的工作台权限，仅用于受信的私有部署。需要隔离时填写另一个解析到同一台 NAS 的主机名。反代须填写与工作台主机名不同的 HTTPS 根地址，应用会自动补上 /runtime。",
-        "rules": [{"required": true, "message": "请输入预览入口"}]
-      },
+        "label": "独立预览地址（共用地址时留空）",
+        "helpText": "请用不同的主机名。直连如 preview.home.arpa，反代如 https://preview.example.com。"
+      }
+    ]
+  },
+  {
+    "stepTitle": "管理员与服务",
+    "items": [
       {
         "type": "password",
         "field": "wizard_admin_password",
         "label": "admin 初始密码",
-        "helpText": "首次登录 Web Presentation 时，账号用 admin，密码用这里设置的 12 到 128 个字符。保留原有数据重装时，继续使用原密码。",
+        "helpText": "登录账号为 admin。密码设为 12 至 128 个字符，首尾不留空白。保留数据重装仍用原密码。",
         "rules": [
           {"required": true, "message": "请设置管理员密码"},
           {"pattern": "^\\S[^\\r\\n]{10,126}\\S$", "message": "请输入 12 到 128 个字符，首尾不要留空白"}
         ]
       },
-      {"type": "tips", "helpText": "<strong>高级设置</strong>"},
       {
         "type": "text",
         "field": "wizard_port",
-        "label": "服务端口",
+        "label": "NAS 服务端口",
         "initValue": "18080",
-        "helpText": "这是 NAS 上的 HTTP 端口，默认 18080。局域网直连地址和反代工具的回源目标都用此端口。浏览器访问的 HTTPS 端口由反代工具设置。仅监听所有 IPv4 接口。请勿将此明文 HTTP 端口直接暴露到公网。",
+        "helpText": "直连和反代回源都用此端口。服务监听所有 IPv4 接口，请勿将此 HTTP 端口暴露到公网。",
         "rules": [
           {"required": true, "message": "请输入服务端口"},
           {"pattern": "^[1-9][0-9]{0,4}$", "message": "请输入 1 到 65535 之间的端口"}
@@ -80,13 +65,39 @@
       {
         "type": "text",
         "field": "wizard_timezone",
-        "label": "业务时区",
+        "label": "工作台时区",
         "initValue": "Asia/Shanghai",
-        "helpText": "影响工作台的日期和时间展示，例如 Asia/Shanghai 或 UTC。"
+        "helpText": "用于显示日期和时间。中国大陆用户可保留默认值。"
+      }
+    ]
+  },
+  {
+    "stepTitle": "数据与备份",
+    "items": [
+      {
+        "type": "radio",
+        "field": "wizard_takeover",
+        "label": "安装方式",
+        "initValue": "no",
+        "options": [
+          {"label": "正常安装（首次安装或保留数据重装）", "value": "no"},
+          {"label": "接管重置前的备份", "value": "yes"}
+        ],
+        "helpText": "仅重置后重装可接管。新管理员可读取和删除原仓库的全部备份。接管不会自动恢复项目或启用旧计划。"
+      },
+      {
+        "type": "text",
+        "field": "wizard_repository",
+        "label": "原备份仓库编号（选填）",
+        "helpText": "仅接管指定仓库时填写 backups 下的 32 位目录名。接管时留空会选最近保留的仓库。"
       },
       {
         "type": "tips",
-        "helpText": "<strong>HTTPS 反代怎么配置</strong><br>让两个域名解析到反代服务，并为两个入口配置 HTTPS 证书。https://slides.example.com 和 https://preview.example.com 都回源到 http://192.168.1.20:18080。<br>将示例 IP 换成 NAS 的局域网 IP。服务端口填 19080 时，回源端口也用 19080。反代须保留请求路径和查询参数，并支持 WebSocket 和 SSE。"
+        "helpText": "<strong>本机数据</strong><br>账号、项目和会话保存在 NAS。web-presentation 下的 objects 存明文素材，backups 存加密备份。仅向可信管理员开放，勿手动修改。"
+      },
+      {
+        "type": "tips",
+        "helpText": "<strong>联网与隐私</strong><br>应用可能下载镜像并访问 Models.dev。使用 AI 前请确认授权，服务商可能收到提示词、源码和图片并收费。协议与隐私政策见工作台地址下的 /fnos-privacy.html。"
       }
     ]
   }

@@ -46,6 +46,7 @@ elif [[ $scope != empty ]]; then
     write_record "$layout/retained" "$repository"
 fi
 require_stopped
+prepare_legacy_removal
 write_record "$layout/removing" "$wizard_removal"
 for target in "${targets[@]}"; do
     rm -rf --one-file-system -- "$target" || fail_install '清理中断，已保留私有密钥。'

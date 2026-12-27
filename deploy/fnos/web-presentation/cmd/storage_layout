@@ -1,16 +1,23 @@
 #!/bin/bash
 # 文件功能：按飞牛私有归属清单定位独立实例，拒绝旧布局及越界目录。
 
-# 路径由应用中心提供，不能从可见的共享文件或向导参数中取得。
-resolve_storage() {
+# 升级前检查时新版本的共享资源可能尚未创建，先独立核实私有路径。
+resolve_private() {
     [[ -n ${TRIM_PKGVAR:-} && -d $TRIM_PKGVAR ]] || fail_install '应用私有目录未就绪。'
     private=$(realpath -e -- "$TRIM_PKGVAR") || fail_install '无法定位私有目录。'
     [[ $private == */@appdata/com.llmxpm.web-presentation ]] || fail_install '无法核实应用私有目录归属。'
     layout="$private/.wp-layout"
     [[ ! -L $layout && ! -L $private/data ]] || fail_install '应用目录不能使用额外的符号链接。'
-    local share root
+}
+
+# 与 Compose 使用同一卷根，核对应用中心实际授权的目录，禁止误接其他卷上的同名仓库。
+resolve_shares() {
+    local share root volume shared
+    local -a paths
+    volume=${TRIM_APPDEST_VOL:-${private%/@appdata/com.llmxpm.web-presentation}}
+    shared="${volume%/}/@appshare/web-presentation"
     objects='' backups=''
-    IFS=: read -ra paths <<< "${TRIM_DATA_SHARE_PATHS:-/var/apps/com.llmxpm.web-presentation/share/objects:/var/apps/com.llmxpm.web-presentation/share/backups}"
+    IFS=: read -ra paths <<< "${TRIM_DATA_SHARE_PATHS:-$shared/objects:$shared/backups}"
     for share in "${paths[@]}"; do
         root=$(realpath -e -- "$share") || fail_install '请检查飞牛应用文件目录和权限。'
         case "$root" in
@@ -19,11 +26,23 @@ resolve_storage() {
         esac
     done
     [[ -d $objects && -d $backups ]] || fail_install '应用文件目录必须包含 objects 和 backups。'
+    [[ $objects -ef "$shared/objects" && $backups -ef "$shared/backups" \
+        && ! -L $shared && ! -L $shared/objects && ! -L $shared/backups ]] \
+        || fail_install '飞牛授权的素材或备份目录与安装卷不一致。请核对应用文件位置，勿清空或重建目录。'
+}
+
+# 安装、重装和卸载均不得绕过专用升级流程接入旧目录。
+resolve_storage() {
+    resolve_private
+    if [[ ! -e $layout/current && ( -e $private/backups || -e $private/web-presentation.env || -e $private/.wp-upgrade-053 ) ]]; then
+        fail_install '检测到旧版数据或缺失的安装记录，已停止。v0.5.3 请保留原应用并使用升级入口，勿卸载或清空目录。'
+    fi
+    resolve_shares
 }
 
 # 私有目录中的合法编号和清单必须同时存在。
 read_layout() {
-    [[ -f $layout/current && ! -L $layout/current ]] || fail_install '早期测试包不支持直接升级，请先导出独立备份并另存恢复密钥。'
+    [[ -f $layout/current && ! -L $layout/current ]] || fail_install '找不到有效的安装记录，已停止。请保留原数据并核对私有目录。'
     read -r instance repository < "$layout/current" || fail_install '无法读取实例编号。'
     [[ $instance =~ ^[0-9a-f]{32}$ && $repository =~ ^[0-9a-f]{32}$ ]] || fail_install '实例编号无效。'
     [[ -f $layout/objects-$instance && -f $layout/backups-$repository ]] || fail_install '应用目录归属不完整。'
@@ -82,7 +101,6 @@ prepare_layout() {
         if [[ -d $private/data ]]; then
             [[ -z $(find "$private/data" -mindepth 1 -maxdepth 1 -print -quit) && -w $private/data && -r $private/data ]] || fail_install '发现原数据，不能覆盖安装。'
         fi
-        [[ ! -e $private/backups && ! -e $private/web-presentation.env ]] || fail_install '发现旧版或未完成的安装，已停止以保护原数据。'
         instance=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
         [[ $instance =~ ^[0-9a-f]{32}$ ]] || fail_install '无法生成实例编号。'
         repository=${selected:-$instance}

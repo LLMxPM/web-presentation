@@ -1,0 +1,138 @@
+#!/bin/bash
+# 文件功能：只在飞牛升级回调中将 0.5.3 私有单卷迁移到独立目录，最后发布安装记录。
+
+# 旧目录无实例标记，必须同时匹配旧版本、原配置、数据目录和仓库。新布局缺记录时不能降级推断。
+inspect_upgrade() {
+    resolve_private
+    stage="$private/.wp-upgrade-053"
+    legacy=false
+    [[ -f $private/web-presentation.env && ! -L $private/web-presentation.env && -s $private/web-presentation.env ]] \
+        || fail_install '找不到原工作台配置，请核对应用私有目录。'
+    if [[ -e $layout ]]; then
+        resolve_shares
+        read_layout
+        [[ ! -e $layout/removing ]] || fail_install '上次清理未完成，禁止升级。'
+        # 仅更换挂载路径时同样核实已登记的目录，不接管同名空目录。
+        check_owner objects "$instance" "$objects/$instance"
+        check_owner backups "$repository" "$backups/$repository"
+        return
+    fi
+    [[ ${TRIM_OLD_APPVER:-} == 0.5.3 && ! -L $stage ]] \
+        || fail_install '没有有效的安装记录。仅支持从 v0.5.3 的标准目录迁移，请核对原版本和私有目录。'
+    legacy=true
+    if [[ -d $stage && -f $stage/ready && ! -L $stage/ready ]]; then return; fi
+    [[ -d $private/data && -d $private/backups && ! -L $private/backups \
+        && ! -e $private/data/.wp-instance && ! -e $private/data/.wp-legacy-053 ]] \
+        || fail_install 'v0.5.3 数据或备份目录不完整，请保留原件并检查挂载。'
+}
+
+# 在新建且登记过的目录写入。旧数据只读挂载，容器无网络，不能接触其他实例。
+copy_legacy() {
+    local image source="${TRIM_APPDEST:-}/docker/upgrade_053.py"
+    [[ -f $source && ! -L $source ]] || fail_install '找不到升级程序，请核对安装包。'
+    check_tree "$private/data"
+    check_tree "$private/backups"
+    resolve_lite_image
+    require_stopped
+    docker run --rm -i --network none --read-only --cap-drop ALL --cap-add DAC_OVERRIDE --cap-add CHOWN \
+        --cap-add SETUID --cap-add SETGID \
+        --workdir /app/backend --entrypoint python \
+        --mount "type=bind,src=$private/data,dst=/old-data,readonly" \
+        --mount "type=bind,src=$private/backups,dst=/old-vault,readonly" \
+        --mount "type=bind,src=$stage/new,dst=/candidate" \
+        --mount "type=bind,src=$objects/$instance,dst=/objects" \
+        --mount "type=bind,src=$backups/$instance,dst=/vault" \
+        "$image" -B - "$instance" "$(id -u)" "$(id -g)" < "$source" \
+        || fail_install '迁移校验未通过，未切换原数据。请检查镜像、权限、剩余空间、数据库和备份密钥后重试。'
+}
+
+# 断电后按私有记录识别移动到一半的原件，拒绝将重新创建的空目录当作旧数据。
+check_legacy_source() {
+    local folder=$1 archive=$2 path="$private/$1"
+    if [[ ! -e $path ]]; then path="$archive/$folder"; fi
+    check_tree "$path"
+    [[ $(stat -c '%d:%i' -- "$path") == "$(cat "$stage/$folder")" ]] || fail_install '迁移原件目录发生变化，请核对原始卷。'
+}
+
+# 源目录和目标均在私有卷；只做重命名。失败时可按各目录位置继续，禁止覆盖已有文件。
+move_once() {
+    local from=$1 to=$2
+    [[ ! -L $from && ! -L $to ]] || fail_install '迁移目录出现软链接。'
+    if [[ -d $from && ! -e $to ]]; then
+        [[ $(stat -c %d -- "$from") == "$(stat -c %d -- "$(dirname -- "$to")")" ]] \
+            || fail_install '迁移目录必须在同一私有卷内。'
+        mv -nT -- "$from" "$to"
+        [[ ! -e $from && -d $to ]] || fail_install '迁移目录未能切换，请保留全部目录并重新升级。'
+        sync -f "$private"
+    else
+        [[ ! -e $from && -d $to ]] || fail_install '迁移目录状态冲突，已停止。'
+    fi
+}
+
+# 旧数据和仓库原件随新私有数据保留，不参与日常读写。安装记录出现前启动脚本不会播种。
+publish_legacy() {
+    local archive="$stage/new/.wp-legacy-053"
+    [[ ! -L $stage/ready && $(cat "$stage/ready") == "$instance" ]] || fail_install '迁移提交记录不完整。'
+    require_stopped
+    check_owner objects "$instance" "$objects/$instance"
+    check_owner backups "$instance" "$backups/$instance"
+    if [[ -d $stage/new ]]; then
+        check_owner private "$instance" "$stage/new"
+        [[ -d $archive && ! -L $archive ]] || fail_install '升级前原件保存目录异常。'
+        check_legacy_source data "$archive"
+        check_legacy_source backups "$archive"
+        move_once "$private/backups" "$archive/backups"
+        move_once "$private/data" "$archive/data"
+        move_once "$stage/new" "$private/data"
+    fi
+    check_owner private "$instance" "$private/data"
+    [[ -d $private/data/.wp-legacy-053/data && -d $private/data/.wp-legacy-053/backups ]] \
+        || fail_install '迁移前原件不完整，禁止启动。'
+    move_once "$layout" "$private/.wp-layout"
+    layout="$private/.wp-layout"
+    read_layout
+    rm -f -- "$stage/ready" "$stage/data" "$stage/backups"
+    rmdir -- "$stage" || true
+}
+
+# 只在回调时要求共享目录存在；重试时复用私有登记的编号，不把共享目录中的内容视为可信输入。
+upgrade_storage() {
+    inspect_upgrade
+    [[ $legacy == true ]] || return 0
+    umask 077
+    resolve_shares
+    require_stopped
+    layout="$stage/ledger"
+    if [[ ! -e $stage ]]; then
+        mkdir -- "$stage"
+    fi
+    check_tree "$stage"
+    [[ ! -L $layout && ! -L $stage/new && ! -L $layout/current && ! -L $stage/ready ]] || fail_install '迁移暂存目录异常。'
+    mkdir -p -- "$layout"
+    if [[ ! -e $layout/current ]]; then
+        instance=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+        [[ $instance =~ ^[0-9a-f]{32}$ && ! -e $objects/$instance && ! -e $backups/$instance ]] || fail_install '无法分配新实例。'
+        write_record "$layout/current" "$instance $instance"
+    fi
+    read -r instance repository < "$layout/current"
+    [[ $instance =~ ^[0-9a-f]{32}$ && $instance == "$repository" ]] || fail_install '迁移记录无效。'
+    if [[ ! -f $stage/ready || ( -d $stage/new && -d $private/backups && -d $private/data ) ]]; then
+        mkdir -p -- "$stage/new"
+        check_tree "$stage/new"
+        prepare_share objects "$objects/$instance"
+        prepare_share backups "$backups/$instance"
+        write_record "$stage/data" "$(stat -c '%d:%i' -- "$private/data")"
+        write_record "$stage/backups" "$(stat -c '%d:%i' -- "$private/backups")"
+        copy_legacy
+        [[ -f $stage/new/.wp-instance && $(cat "$stage/new/.wp-instance") == "$instance" ]] || fail_install '迁移未完成。'
+        local archive="$stage/new/.wp-legacy-053"
+        mkdir -p -- "$archive"
+        check_tree "$archive"
+        cp -- "$private/web-presentation.env" "$archive/web-presentation.env"
+        write_record "$layout/legacy-$instance" "$(stat -c '%d:%i' -- "$archive")"
+        write_record "$layout/private-$instance" "$(stat -c '%d:%i' -- "$stage/new")"
+        write_record "$layout/owner-$instance" "$instance"
+        write_record "$stage/ready" "$instance"
+    fi
+    publish_legacy
+}

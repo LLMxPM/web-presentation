@@ -10,14 +10,19 @@ it.each([
   ['deploy/fnos/web-presentation/app/docker/docker-compose.yaml', 'platform-lite', 'fnos'],
 ])('%s 仅业务服务挂载独立备份目录', (file, backend, prefix) => {
   const config = parse(readFileSync(file, 'utf8'), { merge: true })
-  const volumes: string[] = config.services[backend].volumes
+  const volumes = config.services[backend].volumes
   const base = prefix === 'fnos' ? '${TRIM_PKGVAR:-/var/apps/@APP_NAME@/var}/' : prefix + '-'
   expect(volumes).toContain(base + 'data:/app/backend/data')
   if (prefix === 'fnos') {
     const resource = JSON.parse(readFileSync('deploy/fnos/web-presentation/config/resource', 'utf8'))
     for (const name of ['objects', 'backups']) {
       expect(resource['data-share'].shares).toContainEqual({ name: 'web-presentation/' + name })
-      expect(volumes).toContain('/var/apps/@APP_NAME@/share/' + name + ':/fnos-' + name)
+      expect(volumes).toContainEqual({
+        type: 'bind',
+        source: '${TRIM_APPDEST_VOL:-${TRIM_PKGVAR:?缺少飞牛安装卷路径}/../..}/@appshare/web-presentation/' + name,
+        target: '/fnos-' + name,
+        bind: { create_host_path: false },
+      })
     }
     expect(volumes).not.toContain(base + 'backups:/app/backups')
   } else {

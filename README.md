@@ -89,7 +89,7 @@ docker logs web-presentation
 
 局域网或域名访问可使用仓库中的 [Compose 模板](./deploy/compose/compose.sqlite-lite.yml)，将 `BACKEND_PUBLIC_BASE_URL`、`RUNTIME_PUBLIC_BASE_URL` 和 `CORS_ORIGINS` 改为实际访问地址。默认启用预览主机名隔离；受信私有部署可设 `PREVIEW_ORIGIN_ISOLATION_ENABLED=false` 使用[无域名的单 IP 入口](./docs/deployment/lite/README.md#局域网单-ip-访问无域名)，此时用户代码共享业务源站权限。
 
-飞牛 NAS 用户可按[飞牛 fnOS 部署指南](./docs/deployment/lite/fnos.md)使用应用中心或 Docker 管理器。应用包仅发布 IPv4 端口，新安装需填写预览入口。使用外部模型前请阅读[飞牛版用户协议与隐私政策](./deploy/fnos/web-presentation/app/docker/fnos-privacy.html)。
+飞牛 NAS 用户可按[飞牛 fnOS 部署指南](./docs/deployment/lite/fnos.md)使用应用中心或 Docker 管理器。应用包仅发布 IPv4 端口，默认使用独立预览地址。受信私有部署可选择共用一个局域网地址或 HTTPS 域名，预览代码将共享工作台登录权限。使用外部模型前请阅读[飞牛版用户协议与隐私政策](./deploy/fnos/web-presentation/app/docker/fnos-privacy.html)。
 
 ## 文档导航
 

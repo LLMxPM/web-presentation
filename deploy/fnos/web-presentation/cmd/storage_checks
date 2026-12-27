@@ -33,7 +33,12 @@ check_owner() {
         && $(stat -c '%d:%i' -- "$path") == "$(cat "$entry")" ]] || fail_install '实例目录与安装记录不符，未清理。'
 }
 
-# 仅使用打包时固定摘要的本机镜像。只读挂载，不向命令行或日志传递密钥正文。
+# 迁移与离线验仓使用和 Compose 相同的固定镜像。测试包在这里核验本地镜像。
+resolve_lite_image() {
+    image='registry.cn-hangzhou.aliyuncs.com/llmxpm/web-presentation:sqlite-lite-@RELEASE_TAG@@@LITE_DIGEST@'
+}
+
+# 只读挂载，不向命令行或日志传递密钥正文。
 verify_repo() {
     local id=$1 base=$2 filename=$3 image
     check_owner backups "$id" "$backups/$id"
@@ -46,7 +51,7 @@ verify_repo() {
         return
     fi
     [[ -f $base/$filename && ! -L $base/$filename ]] || fail_install '仓库缺少恢复密钥，请找回原密钥后重试。'
-    image='registry.cn-hangzhou.aliyuncs.com/llmxpm/web-presentation:sqlite-lite-@RELEASE_TAG@@@LITE_DIGEST@'
+    resolve_lite_image
     verified=$(docker run --rm --pull=never --network none --read-only --cap-drop ALL \
         --user "$(id -u):$(id -g)" --workdir /app/backend --entrypoint python \
         --mount "type=bind,src=$backups/$id,dst=/vault,readonly" \
@@ -66,4 +71,18 @@ write_record() {
     printf '%s\n' "$2" > "$tmp"
     mv -fT -- "$tmp" "$1"
     sync -f "$layout"
+}
+
+# 仅在已确认重置或彻底卸载后处理升级原件。旧容器创建的 root 目录需先交回应用账号。
+prepare_legacy_removal() {
+    local archive="$private/data/.wp-legacy-053" entry="$layout/legacy-$instance" image
+    [[ -e $archive || -L $archive || -e $entry ]] || return 0
+    check_tree "$archive"
+    [[ -f $entry && ! -L $entry && $(stat -c '%d:%i' -- "$archive") == "$(cat "$entry")" ]] \
+        || fail_install '升级前原件目录与登记不一致，已停止清理。'
+    resolve_lite_image
+    docker run --rm --pull=never --network none --read-only --cap-drop ALL --cap-add DAC_OVERRIDE --cap-add CHOWN \
+        --mount "type=bind,src=$archive,dst=/legacy" --entrypoint find "$image" \
+        /legacy -xdev -type d -exec chown --no-dereference "$(id -u):$(id -g)" '{}' + \
+        || fail_install '无法核实旧版目录权限，请检查本地镜像并重试。'
 }

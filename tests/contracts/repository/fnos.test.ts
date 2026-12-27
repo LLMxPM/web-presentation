@@ -57,7 +57,17 @@ describe('飞牛浏览器地址', () => {
     fs.writeFileSync(path.join(dir, 'docker'), `#!/bin/bash
 case "$1" in
   ps) [[ $TEST_STATE != denied ]] || exit 1; echo "$TEST_STATE" ;;
-  run) [[ $TEST_STATE != badkey ]] || exit 1; echo independent ;;
+  run)
+    if [[ $2 == --rm && $3 == -i ]]; then
+      [[ $TEST_COPY != fail && "$*" == *"/old-data,readonly"* && "$*" == *"/old-vault,readonly"* ]] || exit 1
+      stage=.wp-upgrade-053
+      read -r instance repo < "$stage/ledger/current"
+      printf '%s' "$instance" > "$stage/new/.wp-instance"
+      cp data/web_presentation.db "$stage/new/"
+    else
+      [[ $TEST_STATE != badkey ]] || exit 1
+      echo independent
+    fi ;;
   *) exit 1 ;;
 esac
 `, { mode: 0o755 })
@@ -74,10 +84,118 @@ esac
   it('新安装不能隐式启用同地址预览', () => {
     expect(lifecycle('install_init', 'nas', '').status).toBe(1)
     const wizard = JSON.parse(fs.readFileSync('deploy/fnos/web-presentation/wizard/install', 'utf8'))
-    const preview = wizard[0].items.find((item: { field: string }) => item.field === 'wizard_preview_host')
-    expect(preview).toBeDefined()
+    const [, , mode, preview] = wizard[0].items
+    expect(mode).toMatchObject({ type: 'radio', initValue: 'isolated' })
+    expect(mode.options.map((option: { value: string }) => option.value)).toEqual(['isolated', 'same'])
+    expect(mode.helpText).toContain('登录权限')
+    expect(preview.rules?.some((rule: { required?: boolean }) => rule.required)).not.toBe(true)
     expect(preview.initValue).toBeUndefined()
   })
+
+  it('共享目录与 Compose 安装卷不一致时不初始化，省略共享路径时沿用私有卷', () => {
+    const wrong = lifecycle('install_callback', 'nas', 'preview', '18080', { TRIM_APPDEST_VOL: '../other' })
+    expect(wrong.status).toBe(1)
+    expect(wrong.stderr).toContain('与安装卷不一致')
+    expect(fs.existsSync(path.join(dir, '.wp-layout'))).toBe(false)
+    const result = lifecycle('install_callback', 'nas', 'preview', '18080', { TRIM_DATA_SHARE_PATHS: '' })
+    expect(result.status, result.stderr).toBe(0)
+    const [instance, repo] = fs.readFileSync(path.join(dir, '.wp-layout/current'), 'utf8').trim().split(' ')
+    expect(fs.readFileSync(path.join(share, 'objects', instance, '.wp-ready'), 'utf8')).toBe(instance)
+    expect(fs.readFileSync(path.join(share, 'backups', repo, '.wp-repository'), 'utf8')).toBe(repo)
+  })
+
+  it('更换挂载时复用原登记仓库，拒绝同编号的替代目录', () => {
+    expect(lifecycle('install_callback', 'nas', 'preview').status).toBe(0)
+    const [, repo] = fs.readFileSync(path.join(dir, '.wp-layout/current'), 'utf8').trim().split(' ')
+    const folder = path.join(share, 'backups', repo)
+    fs.writeFileSync(path.join(folder, 'identity'), 'original')
+    const upgrade = () => lifecycle('upgrade_init', '', '', '18080', { TRIM_APPDEST_VOL: '../..' })
+    expect(upgrade().status).toBe(0)
+    fs.renameSync(folder, folder + '-original')
+    fs.mkdirSync(folder)
+    fs.writeFileSync(path.join(folder, '.wp-repository'), repo)
+    expect(upgrade().status).toBe(1)
+    expect(fs.readFileSync(path.join(folder + '-original', 'identity'), 'utf8')).toBe('original')
+  }, 15000)
+
+  it('先配置访问和服务，最后由管理员主动选择是否接管备份', () => {
+    const wizard = JSON.parse(fs.readFileSync('deploy/fnos/web-presentation/wizard/install', 'utf8'))
+    const steps = wizard.map(({ items }: { items: { field?: string }[] }) =>
+      items.map(item => item.field).filter(Boolean))
+    expect(steps).toEqual([
+      ['wizard_access_mode', 'wizard_business_host', 'wizard_preview_mode', 'wizard_preview_host'],
+      ['wizard_admin_password', 'wizard_port', 'wizard_timezone'],
+      ['wizard_takeover', 'wizard_repository'],
+    ])
+    const [takeover, repository] = wizard[2].items
+    expect(takeover.initValue).toBe('no')
+    expect(repository.rules?.some((rule: { required?: boolean }) => rule.required)).not.toBe(true)
+    expect(JSON.parse(fs.readFileSync('deploy/fnos/web-presentation/wizard/upgrade', 'utf8'))[0].items[0].helpText)
+      .toContain('v0.5.3')
+  })
+
+  it.each(['upgrade_init', 'upgrade_callback', 'install_callback'])(
+    '未确认来源版本时 %s 拒绝接入旧数据',
+    (script) => {
+      const originals = {
+        [config]: 'WP_FNOS_SERVICE_PORT=18080\n',
+        'data/web_presentation.db': 'database',
+        'data/assets/1/file.png': 'asset',
+        'data/backup.key': 'recovery-key',
+        'backups/identity': 'repository',
+      }
+      for (const [name, content] of Object.entries(originals)) {
+        fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true })
+        fs.writeFileSync(path.join(dir, name), content)
+      }
+      const result = lifecycle(script, 'nas', 'preview', '18080', { TRIM_DATA_SHARE_PATHS: './missing/objects' })
+      expect(result.status).toBe(1)
+      expect(fs.readFileSync(path.join(dir, 'error.log'), 'utf8')).toContain('v0.5.3')
+      for (const [name, content] of Object.entries(originals)) {
+        expect(fs.readFileSync(path.join(dir, name), 'utf8')).toBe(content)
+      }
+      expect(fs.existsSync(path.join(dir, '.wp-layout'))).toBe(false)
+      expect(fs.existsSync(path.join(dir, 'data/.fnos-admin-password'))).toBe(false)
+    },
+  )
+
+  it('0.5.3 先检查配置，停机复制成功才发布；重试沿用同一实例及原件', () => {
+    fs.mkdirSync(path.join(dir, 'data'))
+    fs.mkdirSync(path.join(dir, 'backups'))
+    fs.mkdirSync(path.join(dir, 'docker-app/docker'), { recursive: true })
+    fs.writeFileSync(path.join(dir, 'docker-app/docker/upgrade_053.py'), '# test')
+    fs.writeFileSync(path.join(dir, config), 'WP_FNOS_SERVICE_PORT=18080\n')
+    fs.writeFileSync(path.join(dir, 'data/web_presentation.db'), 'old-database')
+    fs.writeFileSync(path.join(dir, 'backups/identity'), 'old-repo')
+    const upgrade = (script: string, extra = {}) => lifecycle(script, 'nas', 'preview', '18080', {
+      TRIM_OLD_APPVER: '0.5.3', TRIM_APPDEST: './docker-app', ...extra,
+    })
+    expect(upgrade('upgrade_init', { TRIM_DATA_SHARE_PATHS: './not-ready' }).status).toBe(0)
+    expect(upgrade('upgrade_callback', { TEST_STATE: 'running' }).status).toBe(1)
+    expect(fs.existsSync(path.join(dir, '.wp-upgrade-053'))).toBe(false)
+    expect(upgrade('upgrade_callback', { TEST_COPY: 'fail' }).status).toBe(1)
+    expect(fs.existsSync(path.join(dir, '.wp-layout/current'))).toBe(false)
+    expect(fs.readFileSync(path.join(dir, 'data/web_presentation.db'), 'utf8')).toBe('old-database')
+    const expected = fs.readFileSync(path.join(dir, '.wp-upgrade-053/ledger/current'), 'utf8')
+    // 模拟仓库已经改名、旧数据尚未移动时中断，重试不得重做复制或创建新实例。
+    fs.writeFileSync(path.join(dir, 'mv'), `#!/bin/bash
+if [[ $* == *"/.wp-legacy-053/data" ]]; then exit 1; fi
+exec /usr/bin/mv "$@"
+`, { mode: 0o755 })
+    expect(upgrade('upgrade_callback').status).toBe(1)
+    expect(fs.existsSync(path.join(dir, '.wp-layout/current'))).toBe(false)
+    expect(fs.readFileSync(path.join(dir, '.wp-upgrade-053/new/.wp-legacy-053/backups/identity'), 'utf8')).toBe('old-repo')
+    fs.unlinkSync(path.join(dir, 'mv'))
+    for (let i = 0; i < 2; i++) {
+      const result = upgrade('upgrade_callback', { TEST_COPY: 'fail' })
+      expect(result.status, result.stderr).toBe(0)
+      expect(fs.readFileSync(path.join(dir, '.wp-layout/current'), 'utf8')).toBe(expected)
+      const original = path.join(dir, 'data/.wp-legacy-053')
+      expect(fs.readFileSync(path.join(original, 'data/web_presentation.db'), 'utf8')).toBe('old-database')
+      expect(fs.readFileSync(path.join(original, 'backups/identity'), 'utf8')).toBe('old-repo')
+      expect(fs.existsSync(path.join(dir, 'data/.fnos-admin-password'))).toBe(false)
+    }
+  }, 30000)
 
   it('拒绝覆盖未登记的旧数据', () => {
     fs.mkdirSync(path.join(dir, 'data'))
@@ -190,13 +308,18 @@ esac
   })
 
   it.each([
-    ['192.168.1.20', '同地址', '80', 'http://192.168.1.20', 'http://192.168.1.20'],
+    ['192.168.1.20', '', '80', 'http://192.168.1.20', 'http://192.168.1.20'],
     ['NAS', 'Preview.home.arpa', '80', 'http://nas', 'http://preview.home.arpa'],
-    ['nas', '同地址', '18080', 'http://nas:18080', 'http://nas:18080'],
+    ['nas', '', '18080', 'http://nas:18080', 'http://nas:18080'],
+    ['https://WP.example.com:443/', '', '18080', 'https://wp.example.com', 'https://wp.example.com'],
+    ['https://wp.example.com:8443', '', '19080', 'https://wp.example.com:8443', 'https://wp.example.com:8443'],
     ['https://nas:443', 'https://preview:8443', '80', 'https://nas', 'https://preview:8443'],
   ])('安装 %s 和 %s，服务端口 %s', (business, preview, port, workbench, runtime) => {
-    const result = lifecycle('install_callback', business, preview, port)
-    expect(result.status, result.stderr).toBe(0)
+    const mode = { wizard_preview_mode: preview ? 'isolated' : 'same' }
+    for (const stage of ['install_init', 'install_callback']) {
+      const result = lifecycle(stage, business, preview, port, mode)
+      expect(result.status, result.stderr).toBe(0)
+    }
     expect(fs.readdirSync(path.join(share, 'backups'))).toHaveLength(1)
     const loaded = run('. ./read-config.sh; read_fnos_config web-presentation.env; echo "$CORS_ORIGINS"', {})
     expect(loaded.status, loaded.stderr).toBe(0)
@@ -206,16 +329,54 @@ esac
       `BACKEND_PUBLIC_BASE_URL=${workbench}`,
       `CORS_ORIGINS='${JSON.stringify([new URL(workbench).origin])}'`,
       `RUNTIME_PUBLIC_BASE_URL=${runtime}/runtime`,
-      `PREVIEW_ORIGIN_ISOLATION_ENABLED=${preview !== '同地址'}`,
+      `PREVIEW_ORIGIN_ISOLATION_ENABLED=${workbench !== runtime}`,
+      `SESSION_SECURE=${workbench.startsWith('https:')}`,
       `WP_FNOS_SERVICE_PORT=${port}`,
     ]))
+  }, 15000)
+
+  it.each([
+    ['nas', 'NAS', 'isolated', '与工作台共用地址'],
+    ['nas', '同地址', 'isolated', '留空'],
+    ['https://wp.example.com', '', 'isolated', '与工作台共用地址'],
+    ['https://wp.example.com', 'https://WP.example.com:8443/', 'isolated', '相同的主机名'],
+    ['https://wp.example.com', 'https://preview.example.com', 'same', '留空'],
+    ['https://wp.example.com/runtime', '', 'same', 'HTTPS 根地址'],
+    ['nas', '', 'unknown', '预览方式'],
+  ])('拒绝矛盾的预览选项 %s %s %s 并提示修正方式', (business, preview, mode, hint) => {
+    const result = lifecycle('install_callback', business, preview, '18080', { wizard_preview_mode: mode })
+    expect(result.status).toBe(1)
+    expect(fs.readFileSync(path.join(dir, 'error.log'), 'utf8')).toContain(hint)
+    expect(fs.existsSync(path.join(dir, config))).toBe(false)
+    expect(fs.existsSync(path.join(dir, '.wp-layout'))).toBe(false)
   })
+
+  it('升级保留单域名 HTTPS，启动拒绝不一致的地址、隔离和会话策略', () => {
+    expect(lifecycle('install_callback', 'https://wp.example.com', '', '18080', { wizard_preview_mode: 'same' }).status).toBe(0)
+    const file = path.join(dir, config)
+    const original = fs.readFileSync(file, 'utf8')
+    for (const stage of ['upgrade_init', 'upgrade_callback']) {
+      expect(lifecycle(stage, '', '').status).toBe(0)
+      expect(fs.readFileSync(file, 'utf8')).toBe(original)
+    }
+    for (const invalid of [
+      original.replace('SESSION_SECURE=true', 'SESSION_SECURE=false'),
+      original.replace('wp.example.com/runtime', 'wp.example.com:8443/runtime'),
+      original.replace('ISOLATION_ENABLED=false', 'ISOLATION_ENABLED=true')
+        .replace('wp.example.com/runtime', 'WP.example.com:8443/runtime'),
+      original.replace('ISOLATION_ENABLED=false', 'ISOLATION_ENABLED=true')
+        .replace('https://wp.example.com/runtime', 'http://preview.example.com/runtime'),
+    ]) {
+      fs.writeFileSync(file, invalid)
+      expect(run('. ./read-config.sh; read_fnos_config web-presentation.env', {}).status).toBe(1)
+    }
+  }, 20000)
 
   it.each([
     ['192.168.1.20', '0xC0A80114'],
     ['192.168.1.20', '192.168.1.0x14'],
     ['192.168.1.20', '0300.0250.1.024'],
-    ['0xc0a80114', '同地址'],
+    ['0xc0a80114', 'preview'],
     ['https://192.168.1.20', 'https://0xc0a80114'],
     ['https://nas:443', 'https://NAS:8443'],
   ])('拒绝不规范或同主机的隔离地址 %s 和 %s', (business, preview) => {

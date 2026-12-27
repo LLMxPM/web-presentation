@@ -3,8 +3,12 @@
 set -euo pipefail
 . "$(dirname -- "$0")/install_parameters"
 . "$(dirname -- "$0")/storage_layout"
-resolve_storage
-read_layout
+. "$(dirname -- "$0")/upgrade_storage"
+if [[ $(uname -s) == Linux ]]; then
+    exec 9< "${TRIM_PKGVAR:?}"
+    flock -n 9 || fail_install '已有升级任务，请稍后重试。'
+fi
+upgrade_storage
 
 [[ -n ${TRIM_PKGVAR:-} && -s $TRIM_PKGVAR/web-presentation.env ]] || fail_install '找不到现有工作台配置。'
 if grep -qx 'WP_FNOS_SERVICE_PORT=80' "$TRIM_PKGVAR/web-presentation.env"; then

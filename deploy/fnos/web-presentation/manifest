@@ -13,5 +13,5 @@ os_min_version=1.2.1200
 service_port=${wizard_port}
 checkport=true
 disable_authorization_path=true
-changelog=对象与备份使用独立应用文件目录。新增轻量回滚、重装授权和三种卸载方式。早期测试包请先导出独立备份并另存恢复密钥，不支持原地升级。
+changelog=修复应用文件已创建但容器找不到备份或素材目录的问题。支持从 v0.5.3 原地升级，保留账号、项目、素材、备份和原设置。升级前请停用应用、另存备份和密钥，并为数据副本预留空间。新版安装向导支持单域名 HTTPS 反代，默认使用独立预览地址。
 ctl_stop=true

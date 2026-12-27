@@ -14,6 +14,17 @@ as_package() {
     setpriv --reuid "$WP_FNOS_UID" --regid "$WP_FNOS_GID" --clear-groups -- "$@"
 }
 
+# 按 Backend 的真实身份只读诊断挂载。仓库暂时离线时仍可进入工作台排查。
+diagnose_backup_mount() {
+    if [ ! -d "$BACKUP_ROOT" ]; then
+        echo '飞牛备份挂载中找不到登记仓库。请核对 /fnos-backups 是否指向安装卷的 @appshare/web-presentation/backups。' >&2
+    elif ! as_package test -r "$BACKUP_ROOT/.wp-repository" || ! as_package test -w "$BACKUP_ROOT"; then
+        echo '飞牛应用账号无权读取仓库标记或写入备份目录，请检查应用文件授权。' >&2
+    elif [ "$(stat -c '%d:%i' "$BACKUP_ROOT")" != "$(cat "/fnos/.wp-layout/backups-$repository")" ]; then
+        echo '飞牛备份目录身份与安装记录不符。请核对原挂载，勿新建或清空仓库。' >&2
+    fi
+}
+
 # 只在首次安装时使用密码文件，保留 Lite 自带的数据库初始化和管理员创建逻辑。
 initialize_admin() {
     password_file=/app/backend/data/.fnos-admin-password
@@ -82,6 +93,7 @@ if [ -L "$BACKUP_ROOT" ] || [ -L "$OBJECT_STORAGE_LOCAL_ROOT" ]; then
     printf '%s\n' '共享目录不能是软链接。' >&2
     exit 1
 fi
+diagnose_backup_mount
 if [ -f /app/backend/data/.wp-takeover ]; then
     as_package python -m app.scripts.fnos_takeover
 fi

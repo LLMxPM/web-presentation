@@ -1,6 +1,12 @@
 #!/bin/sh
 # 文件功能：按向导字段读取飞牛配置，拒绝执行持久化目录中的 Shell 语句。
 
+# 已通过格式检查的公开地址只按主机名比较，端口和大小写不能提供隔离。
+fnos_hostname() {
+    authority=${1#*://}
+    printf '%s' "${authority%%[:/]*}" | tr 'A-Z' 'a-z'
+}
+
 # 只接收向导生成的配置，旧版允许缺少服务端口。检查全部字段后再导出。
 read_fnos_config() {
     BACKEND_PUBLIC_BASE_URL=
@@ -35,9 +41,23 @@ read_fnos_config() {
         printf '%s\n' '飞牛地址、时区、端口或跨域配置无效。' >&2
         return 1
     fi
-    case "$BACKEND_PUBLIC_BASE_URL,$SESSION_SECURE,$PREVIEW_ORIGIN_ISOLATION_ENABLED" in
-        https://*,true,true|http://*,false,true|http://*,false,false) ;;
-        *) printf '%s\n' '飞牛会话或隔离配置无效。' >&2; return 1 ;;
+    # 无论预览方式如何，两个地址必须使用相同协议，HTTPS 必须开启安全会话。
+    case "$BACKEND_PUBLIC_BASE_URL,$RUNTIME_PUBLIC_BASE_URL,$SESSION_SECURE" in
+        https://*,https://*,true|http://*,http://*,false) ;;
+        *) printf '%s\n' '飞牛访问协议或会话配置无效。' >&2; return 1 ;;
+    esac
+    case "$PREVIEW_ORIGIN_ISOLATION_ENABLED" in
+        false)
+            if [ "$RUNTIME_PUBLIC_BASE_URL" != "$BACKEND_PUBLIC_BASE_URL/runtime" ]; then
+                printf '%s\n' '共用地址时预览必须使用工作台的 /runtime 路径。' >&2
+                return 1
+            fi ;;
+        true)
+            if [ "$(fnos_hostname "$BACKEND_PUBLIC_BASE_URL")" = "$(fnos_hostname "$RUNTIME_PUBLIC_BASE_URL")" ]; then
+                printf '%s\n' '独立预览必须使用与工作台不同的主机名。' >&2
+                return 1
+            fi ;;
+        *) printf '%s\n' '飞牛预览方式无效。' >&2; return 1 ;;
     esac
     CORS_ORIGINS="[\"$BACKEND_PUBLIC_BASE_URL\"]"
     export BACKEND_PUBLIC_BASE_URL RUNTIME_PUBLIC_BASE_URL PREVIEW_ORIGIN_ISOLATION_ENABLED

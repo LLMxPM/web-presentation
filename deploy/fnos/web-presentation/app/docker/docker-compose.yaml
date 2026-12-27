@@ -24,8 +24,18 @@ services:
       - "${TRIM_APPDEST:-/var/apps/@APP_NAME@/target}:/fnos-entry"
       - "${TRIM_PKGVAR:-/var/apps/@APP_NAME@/var}:/fnos:ro"
       - "${TRIM_PKGVAR:-/var/apps/@APP_NAME@/var}/data:/app/backend/data"
-      - "/var/apps/@APP_NAME@/share/objects:/fnos-objects"
-      - "/var/apps/@APP_NAME@/share/backups:/fnos-backups"
+      # 与安装回调使用同一存储卷。部分启动环境只传私有目录，从其上两级取得卷根。
+      # 不通过 /var/apps 的链接挂载，也不允许 Docker 在挂错位置时创建空目录。
+      - type: bind
+        source: "${TRIM_APPDEST_VOL:-${TRIM_PKGVAR:?缺少飞牛安装卷路径}/../..}/@appshare/web-presentation/objects"
+        target: /fnos-objects
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${TRIM_APPDEST_VOL:-${TRIM_PKGVAR:?缺少飞牛安装卷路径}/../..}/@appshare/web-presentation/backups"
+        target: /fnos-backups
+        bind:
+          create_host_path: false
     healthcheck:
       # 通过与桌面相同的 Socket 和路径验证跳转，不跟随跳转访问外部域名。
       test:
