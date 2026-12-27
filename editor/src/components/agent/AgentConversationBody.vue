@@ -663,6 +663,8 @@ function openAttachmentPreview(attachment: AgentMessageAttachmentItem) {
 }
 
 function attachmentPlaceholderText(attachment: AgentMessageAttachmentItem) {
+  if (attachment.missing_confirmed) return '已放弃'
+  if (failedAttachmentIds.value.has(attachment.id)) return '加载失败'
   return attachment.source_kind === 'tool_output' ? '工具图片' : '图片'
 }
 

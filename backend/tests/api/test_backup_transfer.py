@@ -90,7 +90,7 @@ async def test_portable_restore(repo, authenticated_client, monkeypatch):
     checked = await settled(client, path, "checked")
     assert checked["snapshot"]["id"] == sid and key.decode() not in str(checked)
     auth = {"confirmation": checked["confirmation"], "password": "Admin123456"}
-    for extra, code in [({"password": "wrong"}, 403), ({"confirmation": "stale"}, 409), ({}, 202)]:
+    for extra, code in [({"password": "wrong"}, 403), ({"confirmation": "stale"}, 409), ({"use_historical": True}, 409), ({}, 202)]:
         result = await client.post(path + "/execute", headers=ORIGIN, json={**auth, **extra})
         assert result.status_code == code, result.text
     status = await settled(client, path, "ready")

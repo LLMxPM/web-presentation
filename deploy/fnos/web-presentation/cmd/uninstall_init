@@ -1,3 +1,62 @@
 #!/bin/bash
-# 文件功能：提供飞牛要求的卸载前入口，应用中心处理 Docker 项目停机。
-exit 0
+# 文件功能：仅在明确确认后清理本应用管理的文件；保留操作不依赖任何挂载。
+set -euo pipefail
+. "$(dirname -- "$0")/install_parameters"
+. "$(dirname -- "$0")/storage_layout"
+case ${wizard_removal:-keep} in
+    keep) exit 0 ;;
+    reset) [[ ${wizard_confirm_removal:-} == 重置 ]] || fail_install '请填写“重置”确认。' ;;
+    purge) [[ ${wizard_confirm_removal:-} == 彻底卸载 ]] || fail_install '请填写“彻底卸载”确认。' ;;
+    *) fail_install '卸载选项无效，未清理数据。' ;;
+esac
+umask 077
+. "$(dirname -- "$0")/storage_checks"
+require_stopped
+resolve_storage
+read_layout
+check_tree "$layout"
+check_owner private "$instance" "$private/data"
+check_owner objects "$instance" "$objects/$instance"
+verify_repo "$repository" "$private/data" backup.key
+scope=$verified
+targets=()
+if [[ $wizard_removal == purge ]]; then
+    # 所有历史目录全部通过再开始删除；原密钥始终最后清理。
+    for entry in "$layout"/objects-* "$layout"/backups-*; do
+        name=${entry##*/}
+        [[ -f $entry && ! -L $entry && $name =~ ^(objects|backups)-([0-9a-f]{32})$ ]] || fail_install '实例清单异常。'
+        kind=${BASH_REMATCH[1]}
+        id=${BASH_REMATCH[2]}
+        root=$backups
+        if [[ $kind == objects ]]; then
+            root=$objects
+            check_owner objects "$id" "$root/$id"
+        elif [[ $id != "$repository" ]]; then
+            verify_repo "$id" "$layout" "key-$id"
+        fi
+        targets+=("$root/$id")
+    done
+elif [[ $scope != empty ]]; then
+    # 先复制并落盘，重置中断时原实例仍持有密钥。不同仓库分别登记。
+    tmp=$(mktemp "$layout/.key-XXXXXXXX")
+    cp -- "$private/data/backup.key" "$tmp"
+    cmp -s -- "$private/data/backup.key" "$tmp" || fail_install '密钥副本不完整。'
+    mv -fT -- "$tmp" "$layout/key-$repository"
+    write_record "$layout/retained-$repository" "$instance"
+    write_record "$layout/retained" "$repository"
+fi
+require_stopped
+prepare_legacy_removal
+write_record "$layout/removing" "$wizard_removal"
+for target in "${targets[@]}"; do
+    rm -rf --one-file-system -- "$target" || fail_install '清理中断，已保留私有密钥。'
+done
+rm -rf --one-file-system -- "$private/data" || fail_install '私有数据清理中断，请检查权限。'
+rm -f -- "$private/web-presentation.env"
+if [[ $wizard_removal == purge ]]; then
+    rm -rf --one-file-system -- "$layout" || fail_install '请检查私有恢复密钥。'
+else
+    rm -f -- "$layout/current"
+    sync -f "$layout"
+    rm -f -- "$layout/removing"
+fi

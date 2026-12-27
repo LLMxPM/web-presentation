@@ -952,6 +952,7 @@ export interface AgentMessageAttachmentItem {
   width?: number | null
   height?: number | null
   url: string
+  missing_confirmed?: boolean
   preview_available: boolean
   promoted_asset_id: number | null
   promotion_status: 'never' | 'promoted' | 'deleted'

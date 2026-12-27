@@ -55,9 +55,10 @@ from app.db.errors import (
     DatabaseConnectivityError,
     format_database_connectivity_error,
     is_database_connectivity_error,
+    is_pool_timeout,
 )
 from app.db.profile import resolve_deployment_profile
-from app.db.session import get_session_factory
+from app.db.session import get_session_factory, pool_timeout_log_fields
 from app.db.sqlite_single_process import (
     SqliteSingleProcessGuard,
     ensure_sqlite_single_process,
@@ -399,6 +400,7 @@ def create_app() -> FastAPI:
         request_id = _resolve_request_id(request)
         token = bind_request_id(request_id)
         start_time = time.perf_counter()
+        request.state.request_started_at = start_time
         path = request.url.path
         try:
             response = await call_next(request)
@@ -469,10 +471,24 @@ def create_app() -> FastAPI:
         )
 
     @app.exception_handler(SQLAlchemyError)
-    async def handle_sqlalchemy_exception(_: Request, exc: SQLAlchemyError) -> JSONResponse:
+    async def handle_sqlalchemy_exception(request: Request, exc: SQLAlchemyError) -> JSONResponse:
+        """保持 503 响应契约，池耗尽时仅记录路由模板，不输出实际参数和票据。"""
+
         if is_database_connectivity_error(exc):
             message = format_database_connectivity_error(exc, settings.database_url, phase="Backend 请求时")
-            logger.error("%s", message)
+            extra = {}
+            if is_pool_timeout(exc):
+                # 嵌套路由的原始 path 可能不含 /api 或 /api/v1 前缀。
+                route = request.scope.get("fastapi", {}).get("effective_route_context") or request.scope.get("route")
+                extra = {
+                    **pool_timeout_log_fields(),
+                    "event": "db.pool.timeout",
+                    "method": request.method,
+                    "path": getattr(route, "path", "<unknown>"),
+                    "status_code": 503,
+                    "duration_ms": round((time.perf_counter() - request.state.request_started_at) * 1000, 2),
+                }
+            logger.error("%s", message, extra=extra)
             return JSONResponse(
                 status_code=503,
                 content={"code": "DATABASE_UNAVAILABLE", "message": "数据库连接不可用，请稍后重试。"},

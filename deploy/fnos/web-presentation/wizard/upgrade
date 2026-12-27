@@ -1,21 +1,25 @@
 [
   {
-    "stepTitle": "确认服务端口",
+    "stepTitle": "升级前检查",
     "items": [
       {
         "type": "tips",
-        "helpText": "<strong>数据与联网说明</strong><br>账号、项目、素材和会话保存在 NAS，备份可能保留旧内容。首次安装及更新需联网拉取镜像，应用会访问 Models.dev 更新模型目录。使用 AI 时，提示词、相关源码、图片或截图可能发送给所选服务商并产生费用。请先确认授权和服务商的数据政策。安装后在工作台网址后加 /fnos-privacy.html 查看用户协议与隐私政策。"
+        "helpText": "<strong>从 v0.5.3 升级时，应用会自动迁移数据。</strong><br>请先保存工作、另存备份和恢复密钥，停止应用后再升级，无需卸载。迁移期间请勿启动应用或关机。旧数据会保留，请预留至少一份原数据和备份所需的可用空间。"
       },
       {
         "type": "text",
         "field": "wizard_port",
         "label": "当前服务端口",
         "initValue": "18080",
-        "helpText": "升级沿用当前端口。升级保留原预览设置。「同地址」预览共享登录权限，请仅运行可信代码。仅监听所有 IPv4 接口。请勿将此明文 HTTP 端口直接暴露到公网。",
+        "helpText": "填写原端口。升级会保留原地址、账号和预览方式。共用地址时，预览代码可使用你的登录权限。请勿将 HTTP 端口暴露到公网。",
         "rules": [
           {"required": true, "message": "请输入当前服务端口"},
           {"pattern": "^[1-9][0-9]{0,4}$", "message": "请输入 1 到 65535 之间的端口"}
         ]
+      },
+      {
+        "type": "tips",
+        "helpText": "<strong>数据与联网</strong><br>应用文件 web-presentation 下的 objects 存放明文素材，backups 存放加密备份。仅向可信管理员开放。更新可能下载镜像并访问 Models.dev。使用 AI 时，服务商可能收到提示词、源码和图片并收费。协议与隐私政策见工作台地址下的 /fnos-privacy.html。"
       }
     ]
   }

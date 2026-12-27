@@ -25,7 +25,7 @@
 - **快速可视反馈与交付**：Runtime 基于 Vue 与 Vite 加载页面、组件和配置包，为 Editor 提供 iframe 预览、远程 Chromium 截图、可编辑 PPTX 导出与生产静态构建。
 - **工作空间协作**：支持站内邀请、只读审阅、共同编辑、所有权移交与保存版本并发校验。新增授权默认关闭，启用前请先阅读[用户与工作空间管理](./docs/user/workflows/team-and-workspace.md)。
 - **隔离式视觉工具与开放模型接入**：通过无历史的单次图片理解工具与持久化图片生成任务处理视觉素材，生成结果自动进入工作空间资源库；聊天模型目录由 Models.dev 同步并允许自定义 OpenAI-compatible 连接，图片生成使用独立供应商与凭证。
-- **平台备份与恢复**：在「设置与管理 → 平台管理 → 备份与恢复」单独保存恢复密钥，手动或定时加密备份 SQLite/PostgreSQL 数据库及本地或 S3 文件。标准 SQLite Lite 本地存储部署支持管理页恢复、原子切换与自动回退。详见[应用备份指南](./docs/deployment/operations/application-backup.md)。
+- **平台备份与恢复**：在「设置与管理 → 平台管理 → 备份与恢复」单独保存恢复密钥，单进程部署支持独立备份和轻量回滚点。独立备份默认保存数据库、原始素材和 AI 附件。轻量回滚默认沿用当前对象存储。飞牛重装接管旧仓库后，可在恢复时明确选择已登记的原对象目录。标准 Lite 支持管理页恢复、原子切换与自动回退。飞牛应用将本地对象与加密仓库分开放在应用共享目录。详见[应用备份指南](./docs/deployment/operations/application-backup.md)。
 - **私有化交付**：提供 SQLite Lite 单容器镜像与多服务 Docker Compose 模板，便于团队掌控数据、模型凭证和发布流程。
 
 ## 产品定位
@@ -89,7 +89,7 @@ docker logs web-presentation
 
 局域网或域名访问可使用仓库中的 [Compose 模板](./deploy/compose/compose.sqlite-lite.yml)，将 `BACKEND_PUBLIC_BASE_URL`、`RUNTIME_PUBLIC_BASE_URL` 和 `CORS_ORIGINS` 改为实际访问地址。默认启用预览主机名隔离；受信私有部署可设 `PREVIEW_ORIGIN_ISOLATION_ENABLED=false` 使用[无域名的单 IP 入口](./docs/deployment/lite/README.md#局域网单-ip-访问无域名)，此时用户代码共享业务源站权限。
 
-飞牛 NAS 用户可按[飞牛 fnOS 部署指南](./docs/deployment/lite/fnos.md)使用应用中心或 Docker 管理器。应用包仅发布 IPv4 端口，新安装需填写预览入口。使用外部模型前请阅读[飞牛版用户协议与隐私政策](./deploy/fnos/web-presentation/app/docker/fnos-privacy.html)。
+飞牛 NAS 用户可按[飞牛 fnOS 部署指南](./docs/deployment/lite/fnos.md)使用应用中心或 Docker 管理器。应用包仅发布 IPv4 端口，默认使用独立预览地址。受信私有部署可选择共用一个局域网地址或 HTTPS 域名，预览代码将共享工作台登录权限。使用外部模型前请阅读[飞牛版用户协议与隐私政策](./deploy/fnos/web-presentation/app/docker/fnos-privacy.html)。
 
 ## 文档导航
 

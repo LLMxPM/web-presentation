@@ -30,29 +30,36 @@ def directory(root: Path, version: str) -> Path:
 def state(root: Path) -> dict:
     """缺少记录代表尚未切换，损坏指针不得回退到空库。"""
     path = root / ".wp-active.json"
+    if path.is_symlink():
+        raise BackupError("活动版本记录不可为符号链接。")
     if not path.exists():
+        if any(os.path.lexists(root / name) for name in (".wp-versions", ".wp-ever-active", ".wp-active.copy.json")):
+            raise BackupError("活动版本指针缺失，请停机核对版本和指针副本。")
         return {"active": ""}
     current = json.loads(path.read_bytes())
-    directory(root, current["active"])
+    for name in ("active", "previous", "pending"):
+        if name == "active" or name in current:
+            directory(root, current[name])
     return current
 
 
 def publish(root: Path, record: dict):
-    """原子提交指针及结果，在 Linux 上同步目录项。"""
-    with atomic_file(root / ".wp-active.json") as file:
-        file.write(json.dumps(record).encode())
-    if os.name != "nt":
-        fd = os.open(root, os.O_DIRECTORY)
-        try:
-            os.fsync(fd)
-        finally:
-            os.close(fd)
+    """先持久化防回退标记，再提交主指针。副本仅用于停机人工核对。"""
+    directory(root, record["active"])
+    if not (root / ".wp-ever-active").exists():
+        with atomic_file(root / ".wp-ever-active") as file:
+            file.write(b"1")
+    for name in (".wp-active.json", ".wp-active.copy.json"):
+        with atomic_file(root / name) as file:
+            file.write(json.dumps(record).encode())
+            if os.name == "posix" and os.getenv("WP_FNOS_UID") and os.geteuid() == 0:
+                os.fchown(file.fileno(), int(os.environ["WP_FNOS_UID"]), int(os.environ["WP_FNOS_GID"]))
 
 
-def supported(settings) -> bool:
+def supported(settings, *, lightweight: bool = False) -> bool:
     """目标只能接管本进程正在使用的默认数据库和本地存储。"""
     root = volume()
-    if not root or settings.asset_storage_driver != "local":
+    if not root or (not lightweight and settings.asset_storage_driver != "local"):
         return False
     data = directory(root, state(root)["active"])
     return (
@@ -61,10 +68,10 @@ def supported(settings) -> bool:
     )
 
 
-def request_activation(settings, version: str):
+def request_activation(settings, version: str, *, lightweight: bool = False):
     """已排空业务后写入切换意图，旧进程不能自行替换数据库。"""
     root = volume()
-    if not root or not supported(settings):
+    if not root or not supported(settings, lightweight=lightweight):
         raise BackupError("此部署未启用 Lite 自动切换。")
     current = state(root)
     if current.get("pending") or version == current["active"]:

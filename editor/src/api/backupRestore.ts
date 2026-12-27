@@ -29,8 +29,8 @@ export async function sendPart(status: RestoreStatus, file: File) {
 }
 
 /** 恢复副本和切换分别校验密码，避免跨阶段持有凭证。 */
-export async function restoreAction(status: RestoreStatus, action: 'preflight' | 'execute' | 'activate' | 'cancel', value = '') {
+export async function restoreAction(status: RestoreStatus, action: 'preflight' | 'execute' | 'activate' | 'cancel', value = '', useHistorical = false) {
   const payload = action === 'cancel' ? undefined : action === 'preflight' ? { key: value || null }
-    : { password: value, confirmation: status.confirmation }
+    : { password: value, confirmation: status.confirmation, ...(action === 'execute' && useHistorical ? { use_historical: true } : {}) }
   return (await http.post<RestoreStatus>(root + '/' + status.id + '/' + action, payload)).data
 }

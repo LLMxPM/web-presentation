@@ -29,7 +29,13 @@
       </div>
       <p v-if="busy" role="status">正在创建并校验首次备份，成功后将自动保存策略。</p>
       <template v-else>
-        <p v-if="last?.message" role="alert" class="text-warning-strong">{{ last.message }} 请检查后重试，计划尚未开启。</p>
+        <details v-if="last && (last.status === 'failed' || last.status === 'cancelled')"
+          :key="last.id" :open="!checked && !error" class="text-xs text-text-secondary">
+          <summary class="cursor-pointer">
+            上次备份{{ last.status === 'failed' ? '失败' : '已取消' }}（{{ formatDateTime(last.finished_at ?? last.started_at) }}）· 计划尚未开启
+          </summary>
+          <p v-if="last.message" class="mt-1 break-words">{{ last.message }}</p>
+        </details>
         <div class="space-y-3 border-t border-border-muted pt-4">
           <h3 class="font-medium">保存恢复密钥</h3>
           <p class="text-text-secondary">请将 backup.key 单独保存在安全的离线位置。启用后不再提供下载，丢失密钥将无法解密备份。</p>
@@ -73,6 +79,7 @@ import { computed, ref, watch } from 'vue'
 import { Download, HardDrive } from '@lucide/vue'
 import { backupSize, downloadBackupKey, enableBackup, prepareBackup } from '@/api/adminBackups'
 import { getErrorMessage, resolveApiBaseUrl } from '@/api/http'
+import { formatDateTime } from '@/utils/format'
 import { UiButton, UiCheckbox, UiInput } from '@/components/ui'
 import type { BackupOverview, BackupPolicy } from '@/types/api.generated'
 import BackupPolicyFields from './BackupPolicyFields.vue'
@@ -99,9 +106,13 @@ const secure = [new URL(location.href), new URL(resolveApiBaseUrl(), location.hr
 // 切换设置批次时不沿用上次对密钥的确认，轮询相同批次时保留用户输入。
 watch(() => props.overview.setup_id, () => {
   password.value = ''
+  checked.value = error.value = ''
   confirmed.value = downloaded.value = false
   policy.value = { ...props.overview.policy, enabled: true }
 })
+
+// 其他管理员发起新任务时，不能继续展示上一次复检的结果。
+watch(() => last.value?.id, () => { checked.value = '' })
 
 /** 每次只提交一个操作，服务端拒绝时保留可重试的当前表单。 */
 async function submit(name: string, operation: () => Promise<void>) {
@@ -118,11 +129,16 @@ async function submit(name: string, operation: () => Promise<void>) {
   }
 }
 
-/** 检查只做临时试写，初始化才生成密钥。 */
+/** 复检反馈只取本次请求的结果，历史任务和计划保持不变。 */
 function prepare(name: 'initialize' | 'check') {
   return submit(name, async () => {
     const result = await prepareBackup(name)
-    if (name === 'check') checked.value = '读写与锁检测通过，可用空间 ' + backupSize(result.free_bytes)
+    if (name !== 'check') return
+    if (result.state && !['ready', 'key_pending', 'not_initialized'].includes(result.state)) {
+      error.value = result.notice || '备份仓库不可用，请检查目录和密钥。'
+      return
+    }
+    checked.value = '目录读写与锁检测通过。' + (result.notice || '') + '本次检测未执行备份。'
   })
 }
 

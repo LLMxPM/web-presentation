@@ -18,13 +18,13 @@ from tests.integration.test_preview_service_token_exchange import (
 )
 
 
-@pytest.fixture
-def single_address_settings(client, monkeypatch):
-    """仅修改本测试进程配置，使用一个局域网 IP 的业务和 Runtime Gateway 入口。"""
+@pytest.fixture(params=["http://192.168.1.20:8080", "https://wp.example.com"])
+def single_address_settings(client, monkeypatch, request):
+    """分别模拟局域网单 IP 和 HTTPS 单域名共用工作台与 Runtime 网关的部署。"""
     cfg = get_settings()
-    monkeypatch.setattr(cfg, "backend_public_base_url", "http://192.168.1.20:8080")
-    monkeypatch.setattr(cfg, "runtime_public_base_url", "http://192.168.1.20:8080/runtime")
-    monkeypatch.setattr(cfg, "cors_origins", ["http://192.168.1.20:8080"])
+    monkeypatch.setattr(cfg, "backend_public_base_url", request.param)
+    monkeypatch.setattr(cfg, "runtime_public_base_url", f"{request.param}/runtime")
+    monkeypatch.setattr(cfg, "cors_origins", [request.param])
     return cfg
 
 
@@ -32,7 +32,7 @@ def single_address_settings(client, monkeypatch):
 async def test_single_address_preview_keeps_signed_version_and_token_checks(
     client, single_address_settings, monkeypatch, isolation_enabled, expected_status,
 ):
-    """显式关闭后放行单 IP iframe；版本绑定和无效票据拒绝均沿用正式预览入口。"""
+    """显式关闭隔离后放行同源 iframe，仍校验版本绑定和票据。"""
     monkeypatch.setattr(single_address_settings, "preview_origin_isolation_enabled", isolation_enabled)
     original = TokenService.verify_preview_context_token(_generate_preview_token())
     original["runtime_version_fingerprint"] = "1.0.0+lan-release"
@@ -45,12 +45,13 @@ async def test_single_address_preview_keeps_signed_version_and_token_checks(
         assert response.json()["code"] == "PREVIEW_ORIGIN_NOT_ISOLATED"
     else:
         target = urlsplit(unescape(re.search(r'<iframe[^>]+src="([^"]+)"', response.text).group(1)))
-        assert f"{target.scheme}://{target.netloc}{target.path}" == "http://192.168.1.20:8080/runtime/__preview"
+        origin = single_address_settings.backend_public_base_url
+        assert f"{target.scheme}://{target.netloc}{target.path}" == f"{origin}/runtime/__preview"
         bound = TokenService.verify_preview_context_token(parse_qs(target.query)["token"][0])
         assert bound["artifact_id"] == original["artifact_id"]
         assert bound["runtime_version_fingerprint"] == original["runtime_version_fingerprint"]
         assert bound["exp"] <= original["exp"]
-        assert "frame-src http://192.168.1.20:8080" in response.headers["content-security-policy"]
+        assert f"frame-src {origin}" in response.headers["content-security-policy"]
     assert response.headers["cache-control"] == "no-store"
 
     invalid = await client.get(path, params={"token": "invalid"}, headers={"Accept": "application/json"})
@@ -62,13 +63,13 @@ async def test_single_address_preview_keeps_signed_version_and_token_checks(
 async def test_single_address_build_keeps_access_token_requirement(
     client, single_address_settings, monkeypatch, isolation_enabled, expected_status,
 ):
-    """单 IP 构建 HTML 只在关闭隔离后返回，关闭开关不会放行匿名访问或越界票据。"""
+    """同源构建 HTML 只在关闭隔离后返回，关闭开关不会放行匿名访问或越界票据。"""
     monkeypatch.setattr(single_address_settings, "preview_origin_isolation_enabled", isolation_enabled)
     read_file = AsyncMock(return_value=BuildArtifactProxyResult(
         content=b"<html>lan build</html>", media_type="text/html", headers={"Cache-Control": "no-store"},
     ))
     monkeypatch.setattr(ProjectBuildArtifactProxyService, "get_artifact_file", read_file)
-    base = "http://192.168.1.20:8080/build-artifacts/1/2/"
+    base = f"{single_address_settings.backend_public_base_url}/build-artifacts/1/2/"
     token = TokenService.generate_build_access_token(project_id=1, job_id=2, user_id=1, expires_in_seconds=300)
 
     anonymous = await client.get(base)

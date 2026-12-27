@@ -380,4 +380,4 @@ async def get_page_screenshot_content(
     from app.services.screenshot_artifact_service import serve_screenshot
 
     page = await PageService(session).get_model(page_id, user_id=current.user.id)
-    return await serve_screenshot(request, page, screenshot_id, download=download == 1)
+    return await serve_screenshot(request, page, screenshot_id, session=session, download=download == 1)

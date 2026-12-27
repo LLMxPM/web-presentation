@@ -130,7 +130,10 @@ async def test_external_asset_file_download_and_304(mock_auth, monkeypatch):
 async def test_external_page_screenshot_content(mock_auth, monkeypatch):
     """测试 External API 读取页面截图端点。"""
 
-    mock_session = AsyncMock()
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    mock_session = AsyncMock(spec=AsyncSession)
+    mock_session.in_transaction.return_value = False
     mock_auth_ensure = AsyncMock()
     monkeypatch.setattr(ExternalAuthContext, "ensure_workspace_access", mock_auth_ensure)
 

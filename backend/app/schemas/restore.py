@@ -36,6 +36,12 @@ class RestoreConfirmation(BackupKeyRequest):
     confirmation: str
 
 
+class RestoreExecution(RestoreConfirmation):
+    """仅在生成副本前接受明确选择，后续启用不得变更目标。"""
+
+    use_historical: bool = False
+
+
 class RestoreStatus(BaseModel):
     """阶段独立于仓库和业务库，供页面刷新后查询。"""
 
@@ -64,5 +70,8 @@ class RestoreStatus(BaseModel):
     confirmation: str = ""
     expires_at: datetime
     can_activate: bool = False
+    storage_target: str = ""
+    historical_target: str = ""
+    use_historical: bool = False
     required_bytes: int = 0
     free_bytes: int = 0

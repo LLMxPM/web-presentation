@@ -257,6 +257,17 @@ class AppSettings(BaseSettings):
     asset_render_hint_backfill_queue_poll_interval_seconds: float = 1.0
     asset_render_hint_backfill_job_lease_seconds: int = 180
     page_screenshot_local_root: str = "data"
+    object_storage_local_root: str = ""
+
+    @property
+    def object_storage_local_path(self) -> Path:
+        """空配置沿用旧布局；显式对象卷只接受部署端提供的独立绝对路径。"""
+        if not self.object_storage_local_root:
+            return self.page_screenshot_local_root_path
+        path = Path(self.object_storage_local_root)
+        if not path.is_absolute():
+            raise ValueError("OBJECT_STORAGE_LOCAL_ROOT 必须为绝对路径。")
+        return path
     page_screenshot_browser_executable_path: str | None = None
     page_screenshot_backend_base_url: str | None = None
     page_screenshot_runtime_public_base_url: str | None = None

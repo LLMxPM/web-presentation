@@ -1,11 +1,15 @@
 <!-- 文件功能：管理员备份概览、恢复点预检、任务反馈及安全的离线恢复引导。 -->
 <template>
   <div class="min-w-0 space-y-4 pb-10 text-sm">
-    <SettingsPageHeader title="备份与恢复" description="备份整个平台的数据。相同文件只保存一次，每个恢复点均可独立选择。">
+    <SettingsPageHeader title="备份与恢复" description="独立备份可用于迁移。轻量回滚点依赖现有对象存储。">
       <template #actions>
         <UiButton size="sm" variant="secondary" :loading="isFetching" @click="refetch()"><RefreshCw class="h-3.5 w-3.5" />刷新</UiButton>
         <UiButton v-if="data && data.state !== 'unsupported'" size="sm" variant="secondary"
           :disabled="busy" @click="wizard?.open()">从文件恢复</UiButton>
+        <UiButton v-if="data?.available" size="sm" variant="secondary" :disabled="busy"
+          @click="execute('create', undefined, otherMode)">
+          {{ otherMode === 'lightweight' ? '创建轻量回滚点' : '创建独立备份' }}
+        </UiButton>
         <UiButton v-if="data?.available" size="sm" :disabled="busy" @click="execute('create')"><DatabaseBackup class="h-3.5 w-3.5" />立即备份</UiButton>
       </template>
     </SettingsPageHeader>
@@ -16,6 +20,7 @@
     <p v-if="data?.restore_result" role="status" :class="data.restore_result === 'activated' ? 'text-success' : 'text-warning-strong'">
       {{ data.restore_result === 'activated' ? '上次恢复已启用，请检查项目、文件和自动备份计划。' : '上次恢复启动失败或中断，已回退至切换前的数据。' }}
     </p>
+    <BackupExceptions v-if="data" :overview="data" :busy="busy" @refresh="refetch()" />
     <BackupSetup v-if="data && !data.available" :overview="data" :busy="busy" @refresh="refetch()" />
 
     <template v-if="data">
@@ -55,11 +60,12 @@
         <div v-if="data.snapshots?.length" class="overflow-x-auto">
           <table class="w-full whitespace-nowrap text-left tabular-nums">
             <thead class="bg-surface-muted text-xs text-text-muted">
-              <tr><th v-for="title in ['备份时间', '来源', '对象数', '逻辑大小', '本次新增', '操作']" :key="title" class="px-4 py-2 font-medium">{{ title }}</th></tr>
+              <tr><th v-for="title in ['备份时间', '类型', '来源', '对象数', '逻辑大小', '本次新增', '操作']" :key="title" class="px-4 py-2 font-medium">{{ title }}</th></tr>
             </thead>
             <tbody class="divide-y divide-border-muted">
               <tr v-for="item in data.snapshots" :key="item.id">
                 <td class="px-4 py-3">{{ formatDateTime(item.created_at) }}</td>
+                <td class="px-4">{{ item.mode === 'lightweight' ? '轻量回滚点' : '独立备份' }}</td>
                 <td class="px-4">{{ item.automatic ? '自动' : '手动' }}</td>
                 <td class="px-4">{{ item.count }}</td>
                 <td class="px-4">{{ backupSize(item.logical_bytes) }}</td>
@@ -94,7 +100,7 @@
           <a v-if="downloadable(job)" class="shrink-0 text-sm text-accent hover:underline" :href="downloadUrl(job.id)"
             download>下载加密包 · {{ backupSize(job.archive_bytes) }}</a>
           <UiButton v-if="job.status === 'failed' && job.action !== 'delete'" size="sm" variant="secondary"
-            :disabled="busy" @click="execute(job.action, job.snapshot_id)">重试</UiButton>
+            :disabled="busy" @click="execute(job.action, job.snapshot_id, job.mode ?? undefined)">重试</UiButton>
         </div>
       </section>
     </template>
@@ -102,11 +108,12 @@
     <UiDialog :open="!!selected" title="恢复点详情" @update:open="!$event && (selected = undefined)">
       <div v-if="selected" class="space-y-3 text-sm leading-6">
         <p>{{ formatDateTime(selected.created_at) }} · {{ selected.database }} · {{ selected.source }} · 应用 {{ selected.version }}</p>
-        <p>数据库版本 {{ selected.revision }}，截图{{ selected.screenshots ? '已包含' : '已排除' }}，构建产物{{ selected.builds ? '已包含' : '已排除' }}。</p>
+        <p v-if="selected.mode === 'lightweight'" class="text-warning-strong">轻量回滚点只含文件引用。恢复前请核对目标实例的对象目录或 S3 连接。</p>
+        <p v-else>数据库版本 {{ selected.revision }}，截图{{ selected.screenshots ? '已包含' : '已排除' }}，构建产物{{ selected.builds ? '已包含' : '已排除' }}。</p>
         <p>准备至少 {{ backupSize(selected.logical_bytes + selected.database_bytes) }} 可用空间。在对应版本的独立环境中挂载仓库和恢复密钥，设置 BACKUP_ROOT 和 BACKUP_KEY_FILE。</p>
         <p v-if="selected.database === 'postgresql'">通过 WP_RESTORE_DATABASE_URL 指定新库，连接用户需要建库权限。数据库空间需另外预留。</p>
         <code class="block break-all rounded-ui-md bg-surface-muted p-3 text-xs">python -m app.scripts.backup restore --snapshot {{ selected.id }} --destination /restore/new-data</code>
-        <p>仅恢复到新目录，文件统一回填到本地。请先隔离原服务、数据库和对象桶，验证恢复结果后再切换。</p>
+        <p v-if="selected.mode !== 'lightweight'">仅恢复到新目录，文件统一回填到本地。请先隔离原服务、数据库和对象桶，验证恢复结果后再切换。</p>
       </div>
       <template #footer>
         <UiButton variant="secondary" size="sm" @click="selected = undefined">关闭</UiButton>
@@ -124,6 +131,7 @@ import { backupSize, fetchBackups, runBackup, saveBackupPolicy } from '@/api/adm
 import SettingsPageHeader from '@/components/layout/SettingsPageHeader.vue'
 import BackupPolicyForm from '@/components/settings/BackupPolicyForm.vue'
 import BackupSetup from '@/components/settings/BackupSetup.vue'
+import BackupExceptions from '@/components/settings/BackupExceptions.vue'
 import BackupRestore from '@/components/settings/BackupRestore.vue'
 import { resolveApiBaseUrl } from '@/api/http'
 import { parseApiDate } from '@/utils/timezone'
@@ -143,6 +151,7 @@ const { data, isError, isFetching, refetch } = useQuery({
   queryKey: ['admin-backups'], queryFn: fetchBackups,
   refetchInterval: query => query.state.data?.jobs?.some(job => job.status === 'running') ? 1500 : 30000,
 })
+const otherMode = computed(() => data.value?.policy?.mode === 'lightweight' ? 'independent' : 'lightweight')
 const running = computed(() => data.value?.jobs?.find(job => job.status === 'running'))
 /** 使用同源附件流，下载过程中不在前端缓存整个备份。 */
 function downloadUrl(id: string) {
@@ -178,12 +187,14 @@ const stats = computed(() => {
 })
 
 /** 手动备份和永久删除均先提示影响范围。 */
-async function execute(action: BackupJob['action'] | 'cancel', id?: string) {
-  if (action === 'create' && !await createConfirm('将按已保存的策略备份所有工作空间。生成快照期间会暂停写入，请先保存正在编辑的内容。', '立即备份')) return
+async function execute(action: BackupJob['action'] | 'cancel', id?: string, mode?: BackupPolicy['mode']) {
+  const kind = mode ?? data.value?.policy?.mode ?? 'independent'
+  const scope = kind === 'lightweight' ? '创建轻量回滚点，不复制对象文件。' : '创建独立备份，包含素材和 AI 附件。'
+  if (action === 'create' && !await createConfirm(scope + '生成快照期间会暂停写入。手动备份需要自行删除。', '立即备份')) return
   if (action === 'delete' && !await createConfirm('永久删除恢复点 ' + id?.slice(0, 8) + ' 和仅由它引用的文件？', '删除恢复点', { dangerous: true, confirmLabel: '永久删除' })) return
   pending.value = true
   try {
-    const result = await runBackup(action, id)
+    const result = await runBackup(action, id, action === 'create' ? kind : undefined)
     if (action === 'export') {
       awaitingDownload.value = result.id
       Message.success('正在打包，完成后将自动下载。请单独保管原恢复密钥。')

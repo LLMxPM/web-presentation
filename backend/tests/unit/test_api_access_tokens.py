@@ -74,7 +74,8 @@ async def test_pat_creation_and_authentication(app_session: AsyncSession) -> Non
     assert authenticated_token.name == "CLI-Token"
     assert authenticated_token.is_active is True
     await app_session.rollback()
-    persisted_token = await app_session.get(ApiAccessToken, res.id)
+    # 使用记录由独立短事务提交，强制读取数据库而非鉴权时的身份映射。
+    persisted_token = await app_session.get(ApiAccessToken, res.id, populate_existing=True)
     assert persisted_token is not None
     assert persisted_token.last_used_at is not None
     assert persisted_token.last_used_ip == "192.0.2.10"
@@ -384,7 +385,7 @@ async def test_pat_reset_token_in_place(app_session: AsyncSession) -> None:
     auth_old = await service.authenticate_pat(old_plain_token, ip="192.0.2.1")
     assert auth_old.id == orig_res.id
     await app_session.rollback()
-    token_in_db = await app_session.get(ApiAccessToken, orig_res.id)
+    token_in_db = await app_session.get(ApiAccessToken, orig_res.id, populate_existing=True)
     assert token_in_db is not None
     assert token_in_db.last_used_at is not None
     assert token_in_db.last_used_ip == "192.0.2.1"

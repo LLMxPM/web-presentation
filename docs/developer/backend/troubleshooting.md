@@ -4,6 +4,14 @@
 
 检查 `DATABASE_URL`、数据库网络、账号权限和 Alembic migration。生产环境如果 migration 失败，应先确认平台镜像内是否包含当前数据库 `alembic_version` 指向的 revision 文件。
 
+## 数据库连接池等待超时
+
+HTTP 请求日志中的 `event=db.pool.timeout` 表示请求等待借用连接超时，接口返回 503 和 `DATABASE_UNAVAILABLE`。后台循环保留原事件名，两者都可按 `db_error=pool_timeout` 筛选。即使关闭访问日志，也可以从 HTTP 错误记录的 `method`、路由模板 `path` 和 `request_id` 定位请求。
+
+检查 `pool_size`（常驻容量）、`pool_checked_out`（借出连接数）、`pool_overflow`（当前额外连接数）和 `pool_timeout_seconds`（取连接等待上限）。这些值在异常处理时采集，部分连接可能已经归还。`duration_ms` 记录 HTTP 请求开始到捕获异常的总耗时。`DATABASE_CONNECT_TIMEOUT_SECONDS` 在 SQLite 下控制锁等待，调整它不会延长连接池取连接的等待上限。
+
+优先排查同一请求持有连接时又申请独立会话，以及文件传输或远程调用期间未结束的读事务。Editor 和 External API 的页面截图读取复用鉴权会话查找历史映射，解析好文件键、名称和内容身份后通过 `commit_end_read` 归还连接。文件读占用仍由响应保持至传输结束。
+
 ## Redis / 运行态不可用
 
 运行态按 `REDIS_URL` 选择后端：`redis://`、`rediss://` 走真实 Redis；`memory://<name>` 走进程内适配器（SQLite Lite 的正式形态）。先看后端类型是否与部署形态一致：`/readyz` 的 `runtime_state_backend` / `runtime_state_ephemeral` 与 `/metrics/runtime-state` 能直接回答，且不会泄露连接串。

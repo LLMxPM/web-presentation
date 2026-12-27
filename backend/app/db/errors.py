@@ -6,6 +6,7 @@ from collections.abc import Iterable
 
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
+from sqlalchemy.exc import TimeoutError as SQLAlchemyTimeoutError
 
 
 class DatabaseConnectivityError(RuntimeError):
@@ -31,10 +32,16 @@ _TIMEOUT_KEYWORDS = (
 )
 
 
+def is_pool_timeout(error: BaseException) -> bool:
+    """按 SQLAlchemy 的 QueuePool 错误码识别取连接超时，避免误判驱动和 SQL 超时。"""
+
+    return isinstance(error, SQLAlchemyTimeoutError) and error.code == "3o7r"
+
+
 def is_database_connectivity_error(error: BaseException) -> bool:
     """判断异常是否属于数据库连接不可用，避免把普通 SQL 语法错误误报为连库问题。"""
 
-    if isinstance(error, DatabaseConnectivityError):
+    if isinstance(error, DatabaseConnectivityError) or is_pool_timeout(error):
         return True
     if not isinstance(error, SQLAlchemyError):
         return False
@@ -52,8 +59,13 @@ def is_database_connectivity_error(error: BaseException) -> bool:
 def format_database_connectivity_error(error: BaseException, database_url: str, *, phase: str) -> str:
     """生成数据库连接错误日志；输入原始异常和 URL，输出隐藏敏感信息后的中文说明。"""
 
-    reason = "数据库连接超时" if is_database_timeout_error(error) else "数据库连接失败"
     target = describe_database_target(database_url)
+    if is_pool_timeout(error):
+        return (
+            f"{phase}数据库连接池等待超时（QueuePool）；目标={target}。"
+            "请检查并发请求、嵌套会话及跨文件或网络操作持有的连接。"
+        )
+    reason = "数据库连接超时" if is_database_timeout_error(error) else "数据库连接失败"
     detail = _summarize_error(error)
     return (
         f"{phase}{reason}：{detail}；目标={target}。"

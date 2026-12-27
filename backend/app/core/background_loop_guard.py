@@ -7,7 +7,12 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from app.db.errors import format_database_connectivity_error, is_database_connectivity_error
+from app.db.errors import (
+    format_database_connectivity_error,
+    is_database_connectivity_error,
+    is_pool_timeout,
+)
+from app.db.session import pool_timeout_log_fields
 
 
 class BackgroundLoopErrorGuard:
@@ -75,7 +80,7 @@ class BackgroundLoopErrorGuard:
         self.consecutive_failures += 1
         backoff = self._compute_backoff()
         is_db_connectivity = is_database_connectivity_error(exc)
-        signature = f"{int(is_db_connectivity)}:{type(exc).__name__}"
+        signature = f"{int(is_db_connectivity)}:{type(exc).__name__}:{is_pool_timeout(exc)}"
         now = self._clock()
         is_first = self.consecutive_failures == 1
         signature_changed = signature != self.last_signature
@@ -97,6 +102,8 @@ class BackgroundLoopErrorGuard:
             log_extra.update(extra)
 
         if is_db_connectivity:
+            if is_pool_timeout(exc):
+                log_extra.update(pool_timeout_log_fields())
             summary = (
                 format_database_connectivity_error(
                     exc,

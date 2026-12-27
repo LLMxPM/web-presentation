@@ -2,6 +2,9 @@
 # 文件功能：升级前核对服务端口与旧配置中的主机名，避免沿用浏览器会重新解释的地址。
 set -euo pipefail
 . "$(dirname -- "$0")/install_parameters"
+. "$(dirname -- "$0")/storage_layout"
+. "$(dirname -- "$0")/upgrade_storage"
+inspect_upgrade
 
 [[ -n ${TRIM_PKGVAR:-} && -s $TRIM_PKGVAR/web-presentation.env ]] || fail_install '找不到现有工作台配置。'
 current_port=$(sed -n 's/^WP_FNOS_SERVICE_PORT=//p' "$TRIM_PKGVAR/web-presentation.env")

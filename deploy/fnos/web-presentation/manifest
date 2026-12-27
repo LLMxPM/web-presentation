@@ -1,7 +1,7 @@
 appname=com.llmxpm.web-presentation
 version=@RELEASE_VERSION@
 display_name=Web Presentation
-desc=在飞牛 NAS 上搭建自己的 AI 演示文稿工作台，用浏览器制作幻灯片、图文卡片和专题报告。接入 AI 模型后，输入提纲即可生成初稿，再用对话调整文案和排版，实时预览效果。在电脑上另装官方命令行工具（wp CLI）后，还可通过脚本或桌面 AI 助手批量创建和更新页面。项目和素材保存在 NAS，可跨项目复用。使用 AI 会将相关内容发往所选模型服务，可能产生费用。支持在线放映和导出 PDF、PPTX。需联网拉取镜像和更新模型目录。官网与文档：https://wp.llmxpm.com | 开源仓库：https://github.com/LLMxPM/web-presentation
+desc=准备工作汇报时，有一份提纲就能开始。接入 AI 模型后，在浏览器里把提纲交给 AI，就能生成一版幻灯片。<br><br>哪一页还不满意？试着说一句“把这页缩成三个要点，给右边的图片多留点空间”，就能预览调整后的效果。改好后可以直接放映，也可以导出为 PPTX 或 PDF。<br><br>项目和素材都保存在飞牛 NAS 上。下次做汇报，或是制作图文卡片、专题报告时，可以继续用熟悉的图片、组件和主题。<br><br>提供 wp CLI 和配套 Skill。桌面 Agent 可直接调用 CLI，在授权范围内管理项目、页面、素材、组件、主题和样式等几乎所有工作空间数据。<br><br>拉取镜像和更新模型目录需要联网。使用 AI 时，相关内容会发送至所选模型服务，可能产生费用。<br><br><a href="https://wp.llmxpm.com/" target="_blank" rel="noopener noreferrer">官网</a> · <a href="https://wp.llmxpm.com/docs/user/" target="_blank" rel="noopener noreferrer">使用文档</a> · <a href="https://github.com/LLMxPM/web-presentation" target="_blank" rel="noopener noreferrer">GitHub 源码</a>
 source=thirdparty
 platform=all
 maintainer=LLMxPM
@@ -13,5 +13,5 @@ os_min_version=1.2.1200
 service_port=${wizard_port}
 checkport=true
 disable_authorization_path=true
-changelog=服务端口仅使用 IPv4，内部服务仅在容器内回环访问。新增隐私说明，新安装需明确填写预览入口，升级保留原配置。
+changelog=修复应用文件已创建但容器找不到备份或素材目录的问题。支持从 v0.5.3 原地升级，保留账号、项目、素材、备份和原设置。升级前请停用应用、另存备份和密钥，并为数据副本预留空间。新版安装向导支持单域名 HTTPS 反代，默认使用独立预览地址。
 ctl_stop=true

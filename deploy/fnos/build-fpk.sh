@@ -57,7 +57,7 @@ sed -i -e "s/@APP_NAME@/$app_name/g" -e "s|@GATEWAY_PREFIX@|$gateway_prefix|g" \
   "$package_dir/manifest" "$package_dir/app/ui/config" "$package_dir/app/docker/docker-compose.yaml"
 sed -i "s/@RELEASE_VERSION@/${release_tag#v}/g" "$package_dir/manifest"
 sed -i -e "s/@RELEASE_TAG@/$release_tag/g" -e "s/@LITE_DIGEST@/$lite_digest/g" \
-  "$package_dir/app/docker/docker-compose.yaml"
+  "$package_dir/app/docker/docker-compose.yaml" "$package_dir/cmd/storage_checks"
 
 # fnpack 把输出写到进程工作目录，从临时目录取得完整产物后再移到目标目录。
 cd -- "$stage"

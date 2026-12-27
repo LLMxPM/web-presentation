@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+from sqlalchemy.pool import QueuePool
 
 from app.ai.run_write_fence import AgentRunWriteFenceLost, current_agent_run_write_fence
 from app.core.config import get_settings
@@ -76,6 +77,21 @@ def get_engine() -> AsyncEngine:
             write_path_metrics.set_metrics_enabled(True)
             _install_sql_metrics_listeners(_engine)
     return _engine
+
+
+def pool_timeout_log_fields() -> dict[str, int | float | str]:
+    """超时后只采集现有池的瞬时状态，避免异常处理再次初始化引擎或借连接。"""
+
+    fields: dict[str, int | float | str] = {"db_error": "pool_timeout"}
+    pool = _engine.pool if _engine is not None else None
+    if isinstance(pool, QueuePool):
+        fields.update(
+            pool_size=pool.size(),
+            pool_checked_out=pool.checkedout(),
+            pool_overflow=max(0, pool.overflow()),
+            pool_timeout_seconds=pool.timeout(),
+        )
+    return fields
 
 
 def get_session_factory() -> async_sessionmaker[AsyncSession]:

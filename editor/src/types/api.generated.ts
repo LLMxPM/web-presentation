@@ -1,5 +1,10 @@
 /** 文件功能：由 Backend OpenAPI 生成的 API 类型，勿手改；运行 pnpm run codegen:editor-api。 */
 
+export type AbandonMissing = {
+  "password": string
+  "record": MissingRecord
+}
+
 export type AgentActiveRunItem = {
   "run_id": string
   "session_id": string
@@ -212,6 +217,7 @@ export type AgentMessageAttachmentItem = {
   "width"?: (number) | (null)
   "height"?: (number) | (null)
   "url": string
+  "missing_confirmed"?: boolean
   "preview_available"?: boolean
   "promoted_asset_id"?: (number) | (null)
   "promotion_status"?: "never" | "promoted" | "deleted"
@@ -774,6 +780,8 @@ export type BackupJob = {
   "id": string
   "action": "create" | "verify" | "delete" | "export"
   "download_until"?: (string) | (null)
+  "mode"?: ("independent" | "lightweight") | (null)
+  "missing"?: (MissingRecord)[]
   "archive_bytes"?: number
   "snapshot_id": string
   "operator": string
@@ -809,6 +817,7 @@ export type BackupOverview = {
   "maintenance"?: boolean
   "restore_result"?: ("activated" | "rolled_back") | (null)
   "restore_id"?: (string) | (null)
+  "can_rebind"?: boolean
   "restore_session_id"?: (string) | (null)
 }
 
@@ -818,6 +827,7 @@ export type BackupPolicy = {
   "daily"?: number
   "weekly"?: number
   "monthly"?: number
+  "mode"?: "independent" | "lightweight"
   "screenshots"?: boolean
   "builds"?: boolean
 }
@@ -825,6 +835,7 @@ export type BackupPolicy = {
 export type BackupSnapshot = {
   "id": string
   "created_at": string
+  "mode"?: "independent" | "lightweight"
   "automatic": boolean
   "database": "sqlite" | "postgresql"
   "revision": string
@@ -1760,6 +1771,13 @@ export type MemberItem = {
 
 export type MessageResponse = {
   "message": string
+}
+
+export type MissingRecord = {
+  "kind": "history" | "attachment"
+  "record_id": number
+  "workspace_id": number
+  "digest": string
 }
 
 export type ModelCatalogSyncItem = {
@@ -2824,6 +2842,12 @@ export type RestoreConfirmation = {
   "confirmation": string
 }
 
+export type RestoreExecution = {
+  "password": string
+  "confirmation": string
+  "use_historical"?: boolean
+}
+
 export type RestoreKey = {
   "key"?: (string) | (null)
 }
@@ -2847,6 +2871,9 @@ export type RestoreStatus = {
   "confirmation"?: string
   "expires_at": string
   "can_activate"?: boolean
+  "storage_target"?: string
+  "historical_target"?: string
+  "use_historical"?: boolean
   "required_bytes"?: number
   "free_bytes"?: number
 }
@@ -2921,6 +2948,16 @@ export type SlideshowSettings = {
 export type SlideshowTransition = {
   "effect": "none" | "fade" | "push"
   "duration_ms": number
+}
+
+export type StorageRebind = {
+  "password": string
+  "driver": "local" | "s3"
+  "endpoint"?: string
+  "bucket"?: string
+  "access_key"?: string
+  "secret_key"?: string
+  "region"?: string
 }
 
 export type StyleConfiguration = {

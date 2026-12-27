@@ -15,7 +15,7 @@ from render_contracts.constants import REQUEST_TERMINAL_STATUSES
 from sqlalchemy.engine import make_url
 
 from app.db.profile import is_postgresql_database_url
-from app.schemas.backup import BackupPolicy
+from app.schemas.backup import BackupPolicy, MissingRecord
 
 
 class SnapshotError(Exception):
@@ -64,15 +64,45 @@ def busy(url: str) -> bool:
         )
 
 
+def missing_candidates(url: str, name: str, digest: str) -> list[MissingRecord]:
+    """只查询指定文件曾绑定的历史引用，不把待发送或运行中图片公开为候选。"""
+    with connect(url) as conn:
+        token = "%s" if is_postgresql_database_url(url) else "?"
+        items = []
+        parts = name.split("/")
+        if len(parts) == 3 and parts[0] == "assets" and parts[1].isdigit():
+            rows = conn.execute(
+                f"SELECT id,workspace_id FROM workspace_assets WHERE file_hash={token} AND file_name={token} "
+                f"AND workspace_id={token} AND status='archived' AND source_asset_id IS NOT NULL "
+                "AND history_kind='write_snapshot' LIMIT 32",
+                (digest, parts[2], int(parts[1])),
+            )
+            items = [MissingRecord(kind="history", record_id=i, workspace_id=w, digest=digest) for i, w in rows]
+        attachments = conn.execute(
+            f"SELECT id,workspace_id FROM ai_agent_image_attachments WHERE sha256={token} AND storage_key={token} "
+            "AND ((status='archived' AND run_id IS NULL) OR (status IN ('active','archived') AND run_id IN "
+            "(SELECT run_id FROM ai_agent_runs WHERE status IN ('completed','cancelled','failed')))) LIMIT 32",
+            (digest, name),
+        ).fetchall()
+        return items + [
+            MissingRecord(kind="attachment", record_id=i, workspace_id=w, digest=digest)
+            for i, w in attachments
+        ]
+
+
 def references(conn, policy: BackupPolicy) -> list[tuple]:
     """按持久引用列举所有历史版本，已发布 staged 截图也必须保留。"""
+    # 轻量点只保留快照数据库里的原始引用，禁止遍历、复制任何外部文件。
+    if policy.mode == "lightweight":
+        return []
     rows = [
         (f"assets/{workspace}/{name}", digest, size)
         for workspace, name, digest, size in conn.execute(
-            "SELECT workspace_id, file_name, file_hash, file_size FROM workspace_assets"
+            "SELECT workspace_id, file_name, file_hash, file_size FROM workspace_assets "
+            "WHERE source_asset_id IS NULL OR COALESCE(history_kind, '') <> 'missing_confirmed'"
         )
     ]
-    rows.extend(conn.execute("SELECT storage_key, sha256, file_size FROM ai_agent_image_attachments"))
+    rows.extend(conn.execute("SELECT storage_key, sha256, file_size FROM ai_agent_image_attachments WHERE status <> 'missing_confirmed'"))
     if policy.screenshots:
         rows.extend(
             conn.execute(
@@ -99,6 +129,39 @@ def references(conn, policy: BackupPolicy) -> list[tuple]:
     return rows
 
 
+def _pg_executable(command: str, version: int) -> str:
+    """检测、备份与恢复共用客户端选择，避免新版恢复工具发送旧服务不支持的 transaction_timeout。"""
+    legacy = Path("/usr/local/lib/wp-pg16") / command
+    return str(legacy) if version < 170000 and legacy.is_file() else command
+
+
+def check_dump_client(url: str) -> str:
+    """主动复检时只读获取服务版本并试运行导出工具，不创建快照或向子进程传入连接串。"""
+    if not is_postgresql_database_url(url):
+        return ""
+    try:
+        with connect(url) as conn:
+            version = conn.info.server_version
+    except psycopg.Error as exc:
+        raise SnapshotError("无法读取 PostgreSQL 服务端版本，请检查数据库连接。") from exc
+    try:
+        output = subprocess.check_output(
+            [_pg_executable("pg_dump", version), "--version"], stderr=subprocess.DEVNULL, timeout=5
+        )
+    except FileNotFoundError as exc:
+        raise SnapshotError("找不到 pg_dump，请安装兼容的 PostgreSQL 客户端。") from exc
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise SnapshotError("无法运行 pg_dump，请检查客户端依赖和执行权限。") from exc
+    match = re.match(rb"pg_dump \(PostgreSQL\) (\d{1,3}(?:\.\d{1,3})*)\b", output)
+    if not match:
+        raise SnapshotError("无法识别 pg_dump 版本，请检查 PostgreSQL 客户端。")
+    client = match[1].decode("ascii")
+    major = version // 10000
+    if int(client.split(".")[0]) < major:
+        raise SnapshotError(f"pg_dump {client} 版本过低，请安装 PostgreSQL {major} 或更高版本的客户端。")
+    return f"pg_dump {client} 可用，PostgreSQL 服务端主版本为 {major}。"
+
+
 def _pg(command: str, url: str, *args: str, version: int, check: Callable[[], None]) -> None:
     """传给子进程的参数不含口令，取消时先终止并等候退出再释放快照。"""
     target = make_url(url)
@@ -106,9 +169,7 @@ def _pg(command: str, url: str, *args: str, version: int, check: Callable[[], No
     if target.password:
         env["PGPASSWORD"] = target.password
     dsn = target._replace(drivername="postgresql", password=None).render_as_string()
-    # PG17+ 恢复客户端会发送旧服务无法识别的 transaction_timeout 设置。
-    legacy = Path("/usr/local/lib/wp-pg16") / command
-    executable = str(legacy) if version < 170000 and legacy.is_file() else command
+    executable = _pg_executable(command, version)
     try:
         with subprocess.Popen(
             [executable, "--no-password", "--dbname", dsn, *args],
@@ -189,6 +250,12 @@ def _normalize(conn, summary, ai_secret: str) -> None:
     conn.execute("DELETE FROM system_settings WHERE category = 'storage'")
     conn.execute("UPDATE ai_agent_image_attachments SET model_url=NULL, model_url_expires_at=NULL")
     conn.execute("DELETE FROM page_screenshot_artifacts WHERE page_id IS NULL")
+    conn.execute("DELETE FROM system_settings WHERE key = '_restore_storage_rebind'")
+    if summary.mode == "lightweight":
+        from .backup_binding import authorize_rebind
+        authorize_rebind(conn, postgres=summary.database == "postgresql")
+        # 截图和构建记录仍可指向已接入的对象，恢复时不触碰外部存储。
+        return
     if not summary.screenshots:
         conn.execute("DELETE FROM page_screenshot_artifacts")
         conn.execute(
@@ -204,8 +271,12 @@ def _normalize(conn, summary, ai_secret: str) -> None:
         )
 
 
-def restore_database(path: Path, summary, pg_url: str | None, ai_secret: str) -> None:
+def restore_database(path: Path, summary, pg_url: str | None, ai_secret: str, *, storage_source: str | None = None) -> None:
     """SQLite 指向已验证的新副本；PG 通过 CREATE DATABASE 保证绝不覆盖既有库。"""
+    from .backup_binding import transfer
+
+    if storage_source and summary.mode != "lightweight":
+        raise SnapshotError("独立恢复不可继承外部存储。")
     if summary.database == "sqlite":
         with closing(sqlite3.connect(path)) as conn, conn:
             conn.execute("PRAGMA trusted_schema = OFF")
@@ -214,6 +285,8 @@ def restore_database(path: Path, summary, pg_url: str | None, ai_secret: str) ->
             if conn.execute("PRAGMA integrity_check").fetchone() != ("ok",):
                 raise SnapshotError("SQLite 完整性校验失败。")
             _normalize(conn, summary, ai_secret)
+            if storage_source:
+                transfer(storage_source, conn, postgres=False)
         return
     if not pg_url or not is_postgresql_database_url(pg_url):
         raise SnapshotError("请用 WP_RESTORE_DATABASE_URL 指定新建 PostgreSQL 库的地址。")
@@ -237,3 +310,5 @@ def restore_database(path: Path, summary, pg_url: str | None, ai_secret: str) ->
     )
     with psycopg.connect(target.render_as_string(hide_password=False)) as conn:
         _normalize(conn, summary, ai_secret)
+        if storage_source:
+            transfer(storage_source, conn, postgres=True)

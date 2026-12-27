@@ -675,7 +675,7 @@ class RunTimelineProjector:
                 AiAgentImageAttachment.user_id == self._user_id,
                 AiAgentImageAttachment.source_kind == "tool_output",
                 AiAgentImageAttachment.run_id.is_not(None),
-                AiAgentImageAttachment.status == RecordStatus.ACTIVE.value,
+                AiAgentImageAttachment.status.in_((RecordStatus.ACTIVE.value, "missing_confirmed")),
             )
             .order_by(AiAgentImageAttachment.id.asc())
         )
@@ -698,7 +698,7 @@ class RunTimelineProjector:
             select(AiAgentImageAttachment).where(
                 AiAgentImageAttachment.session_id == session_id,
                 AiAgentImageAttachment.user_id == self._user_id,
-                AiAgentImageAttachment.status == RecordStatus.ACTIVE.value,
+                AiAgentImageAttachment.status.in_((RecordStatus.ACTIVE.value, "missing_confirmed")),
             )
         )
         service = AgentImageAttachmentService(self._session, user_id=self._user_id)

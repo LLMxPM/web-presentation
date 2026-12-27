@@ -70,7 +70,7 @@ def s3_store(tmp_path, monkeypatch):
     return ObjectStorageService(), objects, reads
 
 
-async def test_screenshot_hash_url_history_and_s3_304(s3_store):
+async def test_screenshot_hash_url_history_and_s3_304(s3_store, app_session):
     """生成的 URL 能读固定字节；更新 current 后旧图仍可读，S3 热缓存可稳定返回 304。"""
     storage, objects, reads = s3_store
     old, new = b"old-png", b"new-png"
@@ -79,30 +79,32 @@ async def test_screenshot_hash_url_history_and_s3_304(s3_store):
     objects[("private", old_key)], objects[("private", new_key)] = old, new
     page = Page(id=7, code="page", title="截图", screenshot_storage_key=old_key)
     assert f"/screenshots/{old_hash}/content" in build_page_screenshot_url(page, "http://backend")
-    first = await serve_screenshot(_request(), page, old_hash)
+    first = await serve_screenshot(_request(), page, old_hash, session=app_session)
     assert await _body(first) == old
-    second = await serve_screenshot(_request({"If-None-Match": first.headers["etag"]}), page, old_hash)
+    second = await serve_screenshot(
+        _request({"If-None-Match": first.headers["etag"]}), page, old_hash, session=app_session,
+    )
     assert second.status_code == 304
     assert len(reads) == 1
     page.screenshot_storage_key = new_key
-    assert await _body(await serve_screenshot(_request(), page, "latest")) == new
-    assert await _body(await serve_screenshot(_request(), page, old_hash)) == old
+    assert await _body(await serve_screenshot(_request(), page, "latest", session=app_session)) == new
+    assert await _body(await serve_screenshot(_request(), page, old_hash, session=app_session)) == old
     assert not storage._read_pins
 
 
-async def test_legacy_latest_bypasses_immutable_cache(s3_store):
+async def test_legacy_latest_bypasses_immutable_cache(s3_store, app_session):
     """旧 key 被覆盖后 latest 必须读取新原件，不能复用历史缓存字节。"""
     storage, objects, _ = s3_store
     key = "page-screenshots/7/v1/config/10x10.png"
     page = Page(id=7, code="page", title="截图", screenshot_storage_key=key)
     await storage.put_object(key, b"old-png")
-    assert await _body(await serve_screenshot(_request(), page, "latest")) == b"old-png"
+    assert await _body(await serve_screenshot(_request(), page, "latest", session=app_session)) == b"old-png"
     await storage.put_object(key, b"new-png")
-    assert await _body(await serve_screenshot(_request(), page, "latest")) == b"new-png"
+    assert await _body(await serve_screenshot(_request(), page, "latest", session=app_session)) == b"new-png"
     assert build_page_screenshot_url(page, "http://backend").endswith("/screenshots/latest/content")
 
 
-async def test_cache_sweep_keeps_active_stream(s3_store):
+async def test_cache_sweep_keeps_active_stream(s3_store, app_session):
     """容量清理不能删掉已经交给响应、尚未开始发送的文件。"""
     storage, objects, _ = s3_store
     content = b"stream-png"
@@ -110,7 +112,7 @@ async def test_cache_sweep_keeps_active_stream(s3_store):
     key = screenshot_object_key(7, digest)
     objects[("private", key)] = content
     page = Page(id=7, code="page", title="截图", screenshot_storage_key=key)
-    response = await serve_screenshot(_request(), page, digest)
+    response = await serve_screenshot(_request(), page, digest, session=app_session)
     storage.settings.object_cache_max_bytes = 0
     storage.sweep_object_cache()
     assert await _body(response) == content

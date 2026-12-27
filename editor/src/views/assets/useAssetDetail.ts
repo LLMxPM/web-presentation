@@ -554,6 +554,7 @@ export function useAssetDetail(options: AssetDetailOptions) {
   }
 
   function resolveAssetStatusBadgeText(asset: AssetResponse): string {
+    if (asset.history_kind === 'missing_confirmed') return '历史文件已确认放弃'
     if (asset.history_kind) return '历史副本'
     return asset.status === 'archived' ? '已归档' : '启用'
   }

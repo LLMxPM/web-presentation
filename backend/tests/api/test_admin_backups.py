@@ -95,6 +95,39 @@ def managed(repo, monkeypatch):
     return settings.page_screenshot_local_root_path / "backup.key"
 
 
+async def test_recheck_dump_client(managed, authenticated_client, monkeypatch):
+    """同一设置批次先缺工具后修复，复检不创建任务、不启用计划，轮询不执行子进程。"""
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from app.db import backup
+
+    client = authenticated_client
+    setup = (await client.post(URL + "/initialize")).json()
+    monkeypatch.setattr(get_settings(), "database_url", "postgresql://localhost/example")
+    server = SimpleNamespace(info=SimpleNamespace(server_version=160015))
+    monkeypatch.setattr(backup, "connect", lambda url: nullcontext(server))
+    probe = Mock(side_effect=[
+        FileNotFoundError("private-path"),
+        b"pg_dump (PostgreSQL) 15.9\n",
+        b"unknown private-path",
+        b"pg_dump (PostgreSQL) 16.16 (Debian)\n",
+    ])
+    monkeypatch.setattr(backup.subprocess, "check_output", probe)
+    await client.get(URL)
+    probe.assert_not_called()
+    for reason in ("找不到 pg_dump", "版本过低", "无法识别"):
+        response = await client.post(URL + "/check")
+        assert response.status_code == 409 and reason in response.text
+        assert "private-path" not in response.text
+    result = (await client.post(URL + "/check")).json()
+    assert "pg_dump 16.16" in result["notice"]
+    assert result["setup_id"] == setup["setup_id"] and result["state"] == "key_pending"
+    assert not result["jobs"] and not result["policy"]["enabled"]
+    assert probe.call_args.args[0] == [backup._pg_executable("pg_dump", 160015), "--version"]
+
+
 @pytest.mark.parametrize("automatic", [True, False])
 async def test_setup_and_enable(managed, repo, authenticated_client, automatic):
     """概览不写盘，首次密钥只能在受信来源二次认证后下载，启用成功后封闭。"""
@@ -391,7 +424,7 @@ async def test_overview_snapshot_disappears(repo, authenticated_client, monkeypa
     assert result["state"] == ("storage_unavailable" if persistent else "ready")
 
 
-async def test_exclusive_and_cleanup(repo, authenticated_client):
+async def test_exclusive_and_cleanup(repo, authenticated_client, monkeypatch):
     """并发写被拒绝，最后一个引用删除后回收共享文件。"""
     client = authenticated_client
     with repo.exclusive(initialize=True):
@@ -401,7 +434,13 @@ async def test_exclusive_and_cleanup(repo, authenticated_client):
     assert len(list(repo.objects.glob("*/*"))) == 1
     result = await wait(client, await client.delete(f"{URL}/snapshots/{sid}"))
     assert not result["snapshots"]
-    assert not list(repo.objects.glob("*/*"))
+    from app.services.backups import collection
+
+    blob = next(repo.objects.glob("*/*"))
+    assert blob.name in repo.read("pending-gc")
+    monkeypatch.setattr(collection, "utc_now", lambda: utc_now() + timedelta(days=2))
+    await wait(client, await client.post(URL + "/snapshots?mode=lightweight"))
+    assert not blob.exists() and not repo.read("pending-gc")
 
 
 async def test_unreadable_snapshot_directory_stops_collection(repo, authenticated_client, monkeypatch):
@@ -426,4 +465,10 @@ async def test_unreadable_snapshot_directory_stops_collection(repo, authenticate
         with pytest.raises(BackupError, match="停止清理"):
             repo.collect({sid})
     assert repo.summary(sid).count == 1
+    assert blob.read_bytes() == original
+    await wait(authenticated_client, await authenticated_client.post(URL + "/snapshots?mode=lightweight"))
+    with repo.exclusive(), monkeypatch.context() as patch:
+        patch.setattr(os, "listdir", lambda path: [n for n in listdir(path) if not n.startswith(sid)])
+        with pytest.raises(BackupError, match="登记的恢复点缺失"):
+            repo.collect(set())
     assert blob.read_bytes() == original

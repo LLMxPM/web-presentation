@@ -6,6 +6,7 @@ from app.core.exceptions import AppException
 from app.core.security import hash_session_token
 from app.schemas.restore import (
     RestoreConfirmation,
+    RestoreExecution,
     RestoreKey,
     RestoreSource,
     RestoreStatus,
@@ -63,12 +64,13 @@ async def preflight(request: Request, rid: Identifier, payload: RestoreKey, curr
 
 @router.post("/{rid}/execute", status_code=202)
 async def execute(
-    request: Request, rid: Identifier, payload: RestoreConfirmation, current: Admin
+    request: Request, rid: Identifier, payload: RestoreExecution, current: Admin
 ) -> RestoreStatus:
     """确认后生成新副本。"""
     await confirm_admin(request, current, payload)
     return await _call(
-        request.app.state.backups.restores.advance(owner(current), rid, "restoring", payload.confirmation)
+        request.app.state.backups.restores.advance(owner(current), rid, "restoring", payload.confirmation,
+                                                   use_historical=payload.use_historical)
     )
 
 

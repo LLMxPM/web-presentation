@@ -74,12 +74,12 @@ class ObjectStorageService:
     @property
     def local_root(self) -> Path:
         """动态获取本地对象根路径。"""
-        return self.settings.page_screenshot_local_root_path
+        return self.settings.object_storage_local_path
 
     @property
     def cache_root(self) -> Path:
         """动态获取对象缓存根路径。"""
-        return self.local_root / "_object-cache"
+        return self.settings.page_screenshot_local_root_path / "_object-cache"
 
     async def put_object(
         self,
@@ -181,6 +181,8 @@ class ObjectStorageService:
             file_path = self.resolve_local_path(normalized_key)
             if not file_path.is_file():
                 raise AppException(status_code=404, code="OBJECT_NOT_FOUND", detail="对象文件不存在。")
+            if expected_size is not None and file_path.stat().st_size != expected_size:
+                raise AppException(409, "OBJECT_SIZE_MISMATCH", "文件大小与记录不符，请补回原件或替换素材。")
             yield file_path
             return
 
@@ -391,12 +393,44 @@ class ObjectStorageService:
         """把对象 key 映射成本地磁盘路径。"""
 
         normalized_key = self.normalize_storage_key(storage_key)
-        return self.ensure_local_root() / Path(normalized_key)
+        root = self.ensure_local_root()
+        path = root / normalized_key
+        if self.settings.object_storage_local_root:
+            cursor = root
+            for part in Path(normalized_key).parts:
+                cursor /= part
+                if cursor.is_symlink():
+                    raise AppException(400, "OBJECT_STORAGE_KEY_INVALID", "共享对象路径不能包含软链接。")
+        return path
 
     def ensure_local_root(self) -> Path:
         """确保本地对象根目录存在。"""
 
-        self.local_root.mkdir(parents=True, exist_ok=True)
+        if self.settings.object_storage_local_root:
+            root = self.local_root
+            # 显式挂载必须独立。旧的单卷 Lite 回滚允许继续读原私有版本中的对象。
+            if not (os.getenv("WP_LITE_VOLUME") and not os.getenv("WP_LITE_OBJECT_BASE")):
+                private = self.settings.page_screenshot_local_root_path.resolve()
+                base = Path(os.getenv("WP_LITE_OBJECT_BASE") or root)
+                if (base.is_symlink() or root.parent.is_symlink() or root.resolve() != root
+                        or base.is_relative_to(private) or private.is_relative_to(base)):
+                    raise AppException(503, "OBJECT_STORAGE_UNAVAILABLE", "本地对象卷路径不安全或与私有目录重叠。")
+                if self.settings.backup_root:
+                    vault = Path(self.settings.backup_root).absolute()
+                    if base.is_relative_to(vault) or vault.is_relative_to(base):
+                        raise AppException(503, "OBJECT_STORAGE_UNAVAILABLE", "对象卷和备份仓库必须独立。")
+            expected = os.getenv("WP_OBJECT_MARKER")
+            if expected:
+                try:
+                    marker = self.local_root / ".wp-ready"
+                    if marker.is_symlink() or not marker.is_file() or marker.stat().st_size > 64 or marker.read_text() != expected:
+                        raise ValueError
+                except (OSError, ValueError) as exc:
+                    raise AppException(503, "OBJECT_STORAGE_UNAVAILABLE", "对象卷未就绪，请检查挂载。") from exc
+            if not self.local_root.is_dir() or self.local_root.is_symlink():
+                raise AppException(503, "OBJECT_STORAGE_UNAVAILABLE", "本地对象存储未挂载，请检查存储连接。")
+        else:
+            self.local_root.mkdir(parents=True, exist_ok=True)
         return self.local_root
 
     async def generate_presigned_url(

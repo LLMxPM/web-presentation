@@ -275,7 +275,7 @@ class AgentImageAttachmentService:
                 AiAgentImageAttachment.workspace_id == workspace_id,
                 AiAgentImageAttachment.session_id == session_id,
                 AiAgentImageAttachment.run_id.is_not(None),
-                AiAgentImageAttachment.status == _ATTACHMENT_STATUS_ACTIVE,
+                AiAgentImageAttachment.status.in_((_ATTACHMENT_STATUS_ACTIVE, "missing_confirmed")),
             )
             .order_by(AiAgentImageAttachment.id.asc())
         )
@@ -664,6 +664,7 @@ class AgentImageAttachmentService:
             width=attachment.width,
             height=attachment.height,
             url=self._build_attachment_url(attachment),
+            missing_confirmed=attachment.status == "missing_confirmed",
             preview_available=attachment.status == _ATTACHMENT_STATUS_ACTIVE,
             promoted_asset_id=attachment.promoted_asset_id,
             promotion_status=self._resolve_promotion_status(attachment),

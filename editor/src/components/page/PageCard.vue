@@ -8,7 +8,8 @@
   >
     <div class="relative overflow-hidden bg-surface-muted" :style="{ aspectRatio: screenshotAspectRatio }">
       <img
-        v-if="page.screenshot_url"
+        v-if="page.screenshot_url && failedUrl !== page.screenshot_url"
+        @error="failedUrl = page.screenshot_url"
         :src="page.screenshot_url"
         :alt="`${page.title} 截图`"
         class="h-full w-full object-cover transition-transform duration-300 group-hover/card:scale-[1.02]"
@@ -16,7 +17,7 @@
       >
       <div v-else class="pointer-events-none flex h-full w-full flex-col items-center justify-center gap-1.5 text-text-disabled">
         <Layout class="h-6 w-6" />
-        <span class="text-[10px] font-semibold tracking-wide">尚未保存截图</span>
+        <span class="text-[10px] font-semibold tracking-wide">{{ page.screenshot_url ? '截图不可用，请重试或重新截图' : '尚未保存截图' }}</span>
       </div>
 
       <span v-if="showStaleBadge" class="page-card-stale-ribbon">
@@ -141,7 +142,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { Archive, Camera, Check, Copy, Layout, LoaderCircle, Route as RouteIcon } from '@lucide/vue'
 
 import CardActionBar from '@/components/patterns/CardActionBar.vue'
@@ -149,6 +150,7 @@ import { UiButton, UiCheckbox, UiIconButton } from '@/components/ui'
 import type { PageItem } from '@/types/api'
 import { Message } from '@/utils/message'
 
+const failedUrl = ref<string | null>()
 const props = withDefaults(defineProps<{
   page: PageItem
   mode: 'routed' | 'unrouted'
